@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { Config } from '@react-router/dev/config'
 
 /**
@@ -6,9 +6,14 @@ import type { Config } from '@react-router/dev/config'
  * publique est prérendue au build depuis le catalogue figé par
  * `scripts/catalog.ts` — une page par soin comprise.
  */
-const catalog = JSON.parse(
-  readFileSync('src/content/catalog.json', 'utf8'),
-) as { categories: { services: { slug: string }[] }[] }
+// Avant le premier build (lint, analyse du code mort), le catalogue n'est pas
+// encore figé : l'instantané versionné en tient lieu.
+const catalogFile = existsSync('src/content/catalog.json')
+  ? 'src/content/catalog.json'
+  : 'src/content/catalog.snapshot.json'
+const catalog = JSON.parse(readFileSync(catalogFile, 'utf8')) as {
+  categories: { services: { slug: string }[] }[]
+}
 
 const servicePaths = catalog.categories.flatMap(category =>
   category.services.map(service => `/prestations/${service.slug}`),
