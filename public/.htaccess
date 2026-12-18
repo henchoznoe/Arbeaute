@@ -1,0 +1,54 @@
+Options -Indexes
+DirectorySlash Off
+DirectoryIndex index.html
+ErrorDocument 404 /404/index.html
+RewriteEngine On
+
+# Un seul hôte public : www et http redirigent vers https://arbeaute-bulle.ch.
+# Les hôtes locaux et le domaine temporaire Hostinger ne sont pas touchés.
+RewriteCond %{HTTP_HOST} ^www\.arbeaute-bulle\.ch$ [NC]
+RewriteRule ^ https://arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
+RewriteCond %{HTTP_HOST} ^arbeaute-bulle\.ch$ [NC]
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
+
+# L'API a son propre contrôleur frontal et ses propres protections.
+RewriteRule ^api(?:/|$) - [L]
+RewriteRule (^|/)\. - [F,L]
+
+# Les adresses explicites en index.html redirigent vers l'adresse propre.
+RewriteCond %{THE_REQUEST} \s/+[^?\ ]*index\.html[?\ ]
+RewriteRule ^(?:(.+)/)?index\.html$ /$1 [R=301,L,NE]
+
+# Adresses canoniques sans slash final.
+RewriteCond %{THE_REQUEST} \s/+([^?\ ]*?)/+[?\ ]
+RewriteRule ^(.+)/$ /$1 [R=301,L,NE]
+
+# Pages prérendues servies telles quelles.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{DOCUMENT_ROOT}/$1/index.html -f
+RewriteRule ^(.+)$ $1/index.html [END]
+
+# Écrans rendus côté client (réservation, espace client, administration) :
+# la coquille SPA, jamais indexée. Toute autre adresse reste un vrai 404.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(reservation|mes-rendez-vous|admin)(/.*)?$ __spa-fallback.html [END]
+
+<IfModule mod_headers.c>
+  # Repris des en-têtes de next.config.ts de la version Vercel.
+  Header always set Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" "expr=%{HTTPS} == 'on'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "__spa-fallback\.html$">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </FilesMatch>
+  SetEnvIf Request_URI "^/assets/" immutable_asset
+  Header set Cache-Control "public, max-age=31536000, immutable" env=immutable_asset
+</IfModule>

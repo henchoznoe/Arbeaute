@@ -1,0 +1,43 @@
+{
+  "name": "arbeaute/api",
+  "description": "API de réservation d'Arbeauté (Slim 4, MariaDB)",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "~8.5.0",
+    "ext-json": "*",
+    "ext-mbstring": "*",
+    "ext-pdo": "*",
+    "slim/psr7": "^1.7",
+    "slim/slim": "^4.14",
+    "vlucas/phpdotenv": "^5.6"
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^13.4"
+  },
+  "autoload": {
+    "psr-4": {
+      "Arbeaute\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Arbeaute\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit",
+    "analyse": "phpstan analyse --no-progress --memory-limit=512M",
+    "lint": "find src tests index.php -name \"*.php\" -print0 | xargs -0 -n1 php -l",
+    "check": [
+      "@lint",
+      "@analyse",
+      "@test"
+    ]
+  },
+  "config": {
+    "sort-packages": true,
+    "optimize-autoloader": true
+  }
+}

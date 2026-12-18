@@ -5,6 +5,7 @@
 Arbeauté (salon d'Arzu à Bulle) tourne aujourd'hui sur le Vercel perso de Noé : Next.js 16 avec Cache Components, deux bases Neon (prod et preview), Resend, Vercel Blob, des crons Vercel et Vercel Analytics. Noé veut se retirer de l'hébergement : Arzu doit payer et posséder l'hébergement, et le projet ne doit plus consommer son quota Vercel Hobby.
 
 Ce qui est décidé :
+
 - **Réécriture complète**, sur le modèle de `Lecaramelartisanal` : React Router v8 + Vite pour les pages prérendues et les écrans client, une API **PHP 8.5 en Slim 4** et **MariaDB**, l'hébergement mutualisé Hostinger ne proposant ni PostgreSQL ni serveur Node persistant ;
 - les e-mails partent par le **SMTP Hostinger** (PHPMailer), Resend est abandonné ;
 - **plus de previews** : CI sur `develop` et sur les PR, déploiement de `main` uniquement ;
@@ -17,15 +18,15 @@ L'ancien dépôt `Arbeaute` et la prod Vercel restent en ligne sans changement j
 
 ## Limites du plan Premium (doc Hostinger v6) et leurs conséquences
 
-| Limite Premium | Conséquence |
-|---|---|
-| SSH disponible (vérifié) | Déploiement par rsync/SSH comme Caramel, migrations lancées en SSH. |
-| 3 sites, 20 Go, 400 000 inodes | `vendor/` + build + images + sauvegardes tiennent largement. Pas de staging permanent (choix « plus de preview ») : la recette se fait sur le domaine temporaire Hostinger avant la bascule DNS. |
-| 10 bases MariaDB, 3 Go max chacune | Une base prod, une base de recette à supprimer après la bascule. |
-| 1 cœur / 2 Go RAM / 40 workers PHP | Largement assez pour un salon, à condition que les créneaux restent calculés en mémoire avec 4 requêtes, comme aujourd'hui. |
-| 2 boîtes mail par site | `noreply@arbeaute-bulle.ch` pour l'envoi, la 2e reste libre pour Arzu. |
-| Débit d'envoi SMTP : 10/min et 100/jour sur Single, **valeur Premium à relever dans hPanel** | L'envoi passe par une file à débit limité (voir e-mails). Le quota affiché dans `/admin/emails` vient d'une variable `.env` et remplace les 100/3000 de Resend. |
-| À vérifier en phase 0 | PHP 8.5, version de MariaDB, droit `CREATE TRIGGER`, chemin du binaire PHP en ligne de commande, fréquence minimale des crons, fréquence des sauvegardes Hostinger. |
+| Limite Premium                                                                               | Conséquence                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SSH disponible (vérifié)                                                                     | Déploiement par rsync/SSH comme Caramel, migrations lancées en SSH.                                                                                                                              |
+| 3 sites, 20 Go, 400 000 inodes                                                               | `vendor/` + build + images + sauvegardes tiennent largement. Pas de staging permanent (choix « plus de preview ») : la recette se fait sur le domaine temporaire Hostinger avant la bascule DNS. |
+| 10 bases MariaDB, 3 Go max chacune                                                           | Une base prod, une base de recette à supprimer après la bascule.                                                                                                                                 |
+| 1 cœur / 2 Go RAM / 40 workers PHP                                                           | Largement assez pour un salon, à condition que les créneaux restent calculés en mémoire avec 4 requêtes, comme aujourd'hui.                                                                      |
+| 2 boîtes mail par site                                                                       | `noreply@arbeaute-bulle.ch` pour l'envoi, la 2e reste libre pour Arzu.                                                                                                                           |
+| Débit d'envoi SMTP : 10/min et 100/jour sur Single, **valeur Premium à relever dans hPanel** | L'envoi passe par une file à débit limité (voir e-mails). Le quota affiché dans `/admin/emails` vient d'une variable `.env` et remplace les 100/3000 de Resend.                                  |
+| À vérifier en phase 0                                                                        | PHP 8.5, version de MariaDB, droit `CREATE TRIGGER`, chemin du binaire PHP en ligne de commande, fréquence minimale des crons, fréquence des sauvegardes Hostinger.                              |
 
 ## Architecture cible (nouveau dépôt, structure calquée sur Caramel)
 
@@ -40,6 +41,7 @@ public/.htaccess  hôte canonique, slash final, pages prérendues, fallback SPA,
 ```
 
 ### Frontend (`src/`)
+
 - `react-router.config.ts` : `ssr: false`. Le prérendu couvre `/`, `/prestations`, `/prestations/:slug`, `/forfaits`, `/institut`, `/contact`, les pages légales, `/offline` et `/404`. La liste des slugs vient de `GET /api/public/catalog` au build, avec en secours un instantané JSON commité pour le tout premier build.
 - `/reservation`, `/mes-rendez-vous` et `/admin/*` sont des routes client (`clientLoader`/`clientAction` qui appellent l'API). Le HTML qu'elles servent est la coquille SPA, en `noindex` pour l'espace client et l'admin.
 - Les composants sont repris de `components/` (shadcn, radix-ui, Tailwind 4, lucide). Ce qui touche à Next est remplacé : `next/link` → `Link`, `next/navigation` → hooks React Router, `next/image` → `<img srcset>` avec les variantes générées. La logique purement d'affichage est copiée telle quelle : `lib/utils/format.ts`, `lib/reservation/calendar-view.ts`, `confirmation-wording.ts`, `lib/admin/booking-settings-wording.ts`, `docs/vocabulaire.md`.
@@ -49,6 +51,7 @@ public/.htaccess  hôte canonique, slash final, pages prérendues, fallback SPA,
 - Le budget JS par route est vérifié par `scripts/verify-build.ts`, qui remplace `scripts/verify-build-quality.ts`.
 
 ### API PHP (`api/`, Slim 4)
+
 - Middlewares : JSON, session admin/client, **CSRF** (vérification `Origin`/`Host` comme `hasSameOrigin()` + en-tête `X-Requested-With` obligatoire sur les mutations), rate limit, erreurs JSON homogènes.
 - Modules, un par fichier d'actions actuel (`lib/actions/*.ts` → `api/src/Action/*`) : reservation, late-requests, catalog, packages, admin-agenda, admin-agenda-settings, admin-booking-settings, admin-reschedule, admin-appointment-status, admin-customers, admin-data (exports CSV), admin-emails, admin-late-requests, admin-search, admin-auth, messages. Les modules domaine `lib/reservation`, `lib/admin`, `lib/packages`, `lib/email` → `api/src/Domain/*`.
 - **Ports TS → PHP à faire en priorité, tests compris** (les tests Vitest actuels servent de spécification et sont traduits en PHPUnit avec les mêmes cas) :
@@ -60,35 +63,40 @@ public/.htaccess  hôte canonique, slash final, pages prérendues, fallback SPA,
 - Images : l'upload admin passe en multipart vers PHP. GD ou Imagick génère des variantes WebP/JPEG (96, 192, 384, 828, 1080). Les fichiers vont dans `public_html/media/uploads/`, que le déploiement conserve. Le chemin est stocké en base à la place de l'URL Blob. `ServiceImageDisplayMode` et la politique `service-image-policy.ts` sont conservés.
 
 ### Base MariaDB : comment remplacer les fonctions propres à PostgreSQL
-| PostgreSQL aujourd'hui | Remplacement MariaDB |
-|---|---|
-| `EXCLUDE USING GIST` `appointment_no_confirmed_overlap` | Il n'y a qu'une praticienne, donc **un verrou global de réservation** suffit : chaque écriture qui touche un rendez-vous confirmé fait `SELECT … FOR UPDATE` sur la ligne singleton `booking_settings`, vérifie le chevauchement sur `occupiedStartsAt/EndsAt`, puis écrit. La dérogation admin (`admin_overlap_override`) est conservée. Un test PHPUnit et `bin/verify-concurrency.php` (portage de `prisma/verify-concurrency.ts`) vérifient deux réservations en parallèle. |
-| Transactions `Serializable` + retry `P2034` | InnoDB `REPEATABLE READ` + verrou ci-dessus. Retry sur deadlock 1213 et sur timeout de verrou 1205 (`MAX_ATTEMPTS`). |
-| Trigger `customer_identity_version_trigger` | Trigger MariaDB `BEFORE UPDATE` **si le compte a le droit TRIGGER** (binlog : à tester en phase 0). Sinon, incrément dans le seul repository qui modifie l'adresse ou le téléphone, avec un test. |
-| Triggers d'immuabilité de `audit_event`, de validation `package_session` et `linked_package_appointment` | Triggers MariaDB si autorisés, et dans tous les cas des invariants dans les services PHP, testés. |
-| `pg_trgm` + index GIN (recherche admin) | `LIKE` sur colonnes normalisées (`customerSearchName`). Le volume reste faible. |
-| `tstzrange`, `timestamptz` | `DATETIME(3)` en UTC (`SET time_zone = '+00:00'` à la connexion). |
-| `CHECK`, enums Prisma | `CHECK` (MariaDB ≥ 10.2) ; enums en `VARCHAR` + `CHECK`, ou `ENUM`. On garde les valeurs mortes (`MERGED`, `DAILY_DIGEST`) pour importer l'historique. |
+
+| PostgreSQL aujourd'hui                                                                                   | Remplacement MariaDB                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXCLUDE USING GIST` `appointment_no_confirmed_overlap`                                                  | Il n'y a qu'une praticienne, donc **un verrou global de réservation** suffit : chaque écriture qui touche un rendez-vous confirmé fait `SELECT … FOR UPDATE` sur la ligne singleton `booking_settings`, vérifie le chevauchement sur `occupiedStartsAt/EndsAt`, puis écrit. La dérogation admin (`admin_overlap_override`) est conservée. Un test PHPUnit et `bin/verify-concurrency.php` (portage de `prisma/verify-concurrency.ts`) vérifient deux réservations en parallèle. |
+| Transactions `Serializable` + retry `P2034`                                                              | InnoDB `REPEATABLE READ` + verrou ci-dessus. Retry sur deadlock 1213 et sur timeout de verrou 1205 (`MAX_ATTEMPTS`).                                                                                                                                                                                                                                                                                                                                                            |
+| Trigger `customer_identity_version_trigger`                                                              | Trigger MariaDB `BEFORE UPDATE` **si le compte a le droit TRIGGER** (binlog : à tester en phase 0). Sinon, incrément dans le seul repository qui modifie l'adresse ou le téléphone, avec un test.                                                                                                                                                                                                                                                                               |
+| Triggers d'immuabilité de `audit_event`, de validation `package_session` et `linked_package_appointment` | Triggers MariaDB si autorisés, et dans tous les cas des invariants dans les services PHP, testés.                                                                                                                                                                                                                                                                                                                                                                               |
+| `pg_trgm` + index GIN (recherche admin)                                                                  | `LIKE` sur colonnes normalisées (`customerSearchName`). Le volume reste faible.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `tstzrange`, `timestamptz`                                                                               | `DATETIME(3)` en UTC (`SET time_zone = '+00:00'` à la connexion).                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `CHECK`, enums Prisma                                                                                    | `CHECK` (MariaDB ≥ 10.2) ; enums en `VARCHAR` + `CHECK`, ou `ENUM`. On garde les valeurs mortes (`MERGED`, `DAILY_DIGEST`) pour importer l'historique.                                                                                                                                                                                                                                                                                                                          |
 
 Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_initial.sql`. La règle des suppressions en deux releases est maintenue : les migrations tournent dans `remote-release.sh` **avant** la publication.
 
 ### E-mails (SMTP Hostinger)
+
 - `api/src/Email/Templates.php` porte les 9 gabarits de `lib/email/templates.ts` (texte et HTML), avec des tests d'instantané. Les pièces jointes `.ics` viennent de `attachments.ts`.
 - La **file d'envoi** est la table `email_delivery` (statut `PENDING`). Après la réponse HTTP (`litespeed_finish_request()` ou `fastcgi_finish_request()`), PHP tente l'envoi. `bin/cron.php outbox`, lancé toutes les 5 min, reprend les `PENDING`/`FAILED` sans dépasser 10/min et 100/jour. Une réservation n'attend jamais le SMTP. Les règles `isResendableKind` et de déduplication des rappels sont conservées.
 - DNS chez Hostinger : SPF, DKIM et DMARC pour la boîte Hostinger. Les enregistrements Resend sont supprimés après la bascule.
 
 ### Crons (hPanel, en ligne de commande, sans HTTP ni `CRON_SECRET`)
+
 - `0 5 * * *` → `php api/bin/cron.php reminders` ; `0 18 * * 0` → `weekly-digest` (calcul par clés de date locales, comme aujourd'hui) ;
 - `*/5 * * * *` → `outbox` et `publish` (voir rebuild) ;
 - `30 2 * * *` → `backup` : `mysqldump` compressé dans un dossier privé hors `public_html`, avec 14 jours de rotation. Il remplace `scripts/backup-local.sh`, et les sauvegardes Hostinger du plan Premium sont hebdomadaires (à confirmer en phase 0).
 
 ### Rebuild automatique après modification du catalogue
+
 1. Les mutations du catalogue, des forfaits, des horaires et des réglages publics posent `publish_requested_at` (ligne singleton).
 2. `cron.php publish` déclenche une seule fois `POST /repos/henchoznoe/ArbeauteV2/actions/workflows/ci.yml/dispatches` (ref `main`) si la demande est plus récente que le dernier envoi. Cela regroupe une rafale de modifications en un seul build. Le jeton GitHub est **fine-grained**, limité à ce dépôt et à « Actions: write », et stocké dans `api/.env` sur le serveur.
 3. Le job de déploiement a déjà `concurrency: hostinger-production`. Le build lit `https://arbeaute-bulle.ch/api/public/catalog`.
 4. Dans l'admin, une ligne discrète indique « Mise en ligne en cours… / Site à jour », lue depuis la ligne singleton. Le libellé suit `docs/vocabulaire.md`.
 
 ### CI/CD et versions (repris de Caramel, plus semantic-release)
+
 - `.github/workflows/ci.yml`, sur PR, `develop` et `main` : `pnpm check:com` (biome, knip, typecheck, vitest, build, verify-build), puis `composer check` (lint, PHPStan, PHPUnit contre MariaDB en conteneur), puis la recette Apache + Mailpit (`scripts/smoke.mjs`), puis le test de déploiement/rollback en fixture (`scripts/test-deploy.sh`).
 - Sur `main` : paquet `dist/hostinger` (statique + `api/` sans dev + migrations), déploiement SSH (`deploy.sh` → `remote-release.sh` : préflight, sauvegarde, **migrations**, publication ordonnée, conservation de `api/.env`, `media/uploads`, `storage/`), contrôle (`check-deployment.sh`), puis **semantic-release** (`.releaserc.json` actuel, PR titles Conventional Commits via `pr-title.yml`).
 - Secrets de l'environnement GitHub `production` : `HOSTINGER_HOST`, `USER`, `SSH_KEY`, `KNOWN_HOSTS`, `DEPLOY_PATH`.
@@ -113,10 +121,12 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 10. **Démantèlement Vercel** (après 2 à 4 semaines de recul) : dump final de Neon archivé, puis suppression du domaine du projet Vercel, du projet `arbeaute-bulle`, des bases Neon `arbeaute-db-prod` et `-preview`, du store Blob et de l'intégration Resend. Ancien dépôt archivé.
 
 ## Fichiers de référence à réutiliser
+
 - `Lecaramelartisanal/` : `.github/workflows/ci.yml`, `scripts/deploy.sh`, `remote-release.sh`, `rollback.sh`, `check-deployment.sh`, `deployment-target.sh`, `test-deploy.sh`, `package.ts`, `media.ts`, `seo.ts`, `verify-build.ts`, `smoke.mjs`, `public/.htaccess`, `docker/*`, `compose.yaml`, `docs/deployment.md`.
 - `Arbeaute/` : `prisma/schema.prisma` et `prisma/migrations/*` (contraintes à reproduire), `lib/reservation/*`, `lib/admin/*`, `lib/packages/*`, `lib/email/templates.ts`, `lib/core/session.ts`, `lib/config/seo.ts`, `lib/config/pwa.ts`, `app/sitemap.ts`, `app/robots.ts`, les en-têtes de `next.config.ts`, `tests/**` (spécification), `docs/vocabulaire.md`, `SECURITY.md`, `.releaserc.json`, `.github/workflows/pr-title.yml`.
 
 ## Vérification
+
 - `pnpm check:com` et `composer check` au vert en CI à chaque PR.
 - PHPUnit : parité avec les tests Vitest actuels (créneaux, fuseau, demandes tardives, forfaits, sessions, gabarits d'e-mails). `bin/verify-concurrency.php` contre MariaDB locale : deux réservations simultanées sur le même créneau donnent une seule réussite.
 - `smoke.mjs` sur le preview Apache + Mailpit : routes directes, 404 réels, redirections canoniques, PHP protégé, réservation de bout en bout par HTTP, e-mails reçus dans Mailpit, rate limit.
@@ -125,6 +135,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 - Après bascule : Lighthouse SEO et performance sur l'accueil et un soin, aperçu WhatsApp d'une URL de soin, Search Console sans erreurs, premier rappel et premier bilan hebdomadaire vérifiés dans les journaux cron hPanel et dans `/admin/emails`.
 
 ## Risques à garder en tête
+
 - **Ampleur** : ~46 000 lignes à réécrire. L'admin (~30 écrans) représente la plus grosse partie et la plus longue.
 - La disparition de la contrainte d'exclusion déplace la garantie anti double réservation dans le code PHP (verrou global). Elle doit être testée en concurrence réelle.
 - Le quota SMTP de Hostinger est bas. La file d'envoi reporte ce qui dépasse sans rien perdre.
@@ -132,9 +143,15 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 - Le rebuild automatique dépend de GitHub Actions sur le compte de Noé (2 000 min/mois en dépôt privé, environ 5 min par build).
 
 ## Questions ouvertes (phase 0)
+
 - [ ] Arzu a acheté Hostinger Premium, et Noé a reçu un accès à hPanel.
 - [ ] PHP 8.5 disponible, chemin du binaire en ligne de commande relevé.
 - [ ] Version de MariaDB relevée, droit `CREATE TRIGGER` testé.
 - [ ] Débit d'envoi SMTP du plan Premium relevé (par minute et par jour).
 - [ ] Fréquence minimale des crons hPanel et fréquence des sauvegardes Hostinger relevées.
 - [ ] Prix en CHF confirmés sur hostinger.ch.
+
+## Avancement
+
+- [x] **Phase 1 — socle** : React Router v8 prérendu (`/`, `/404`), API Slim 4 avec `GET /api/health`, PHPStan au niveau max, PHPUnit, pile Docker (MariaDB 11.4, Mailpit, preview Apache), `.htaccess` racine, `scripts/smoke.mjs`, CI avec semantic-release sur `main`. Le job de déploiement SSH attend la phase 0.
+- [ ] Phase 0 — prérequis Hostinger (en cours, côté Noé)

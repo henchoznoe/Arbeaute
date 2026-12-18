@@ -1,0 +1,72 @@
+name: Qualité et publication
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, types, tests, build et recette HTTP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Frontend (biome, knip, types, vitest, build)
+        run: |
+          pnpm check:ci
+          pnpm knip
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: API (lint, PHPStan, PHPUnit)
+        run: |
+          docker compose run --build --rm --no-deps api composer install --no-interaction --prefer-dist
+          docker compose run --rm --no-deps api composer validate --strict
+          docker compose run --rm --no-deps api composer check
+      - name: Recette HTTP du preview Apache
+        run: |
+          docker compose --profile preview up -d --build --wait preview
+          node scripts/smoke.mjs
+      - name: Arrêt des services locaux
+        if: always()
+        run: docker compose --profile preview down
+
+  # Le déploiement SSH vers Hostinger s'insérera entre `quality` et `release`
+  # dès que l'hébergement sera configuré (phase 0 du plan de migration).
+
+  release:
+    name: Semantic Release
+    needs: quality
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -7,7 +7,17 @@ Site et système de réservation d'**Arbeauté**, institut de beauté à Bulle. 
 - les e-mails par le **SMTP Hostinger** ;
 - un déploiement automatique par **SSH** depuis `main`, versionné par **semantic-release**.
 
-Le projet en est au stade du plan. Les décisions, l'architecture et les étapes sont dans [docs/migration-hostinger.md](docs/migration-hostinger.md).
+Le socle (phase 1) est en place : frontend prérendu, API Slim, pile Docker et CI. Les décisions, l'architecture et les étapes sont dans [docs/migration-hostinger.md](docs/migration-hostinger.md).
+
+## Démarrer
+
+```bash
+pnpm install
+docker compose up api      # API sur :8080, MariaDB sur :3307, Mailpit sur :8025
+pnpm dev                   # site sur :5173
+```
+
+Contrôles : `pnpm check:com` (frontend) et `pnpm api:check` (API, dans Docker). Les consignes de travail sont dans [AGENTS.md](AGENTS.md).
 
 ## Branches
 

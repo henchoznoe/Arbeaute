@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude Code, Copilot, Cursor, etc.) working in
+this repository. `CLAUDE.md` is a symlink to this file.
+
+## Fast start
+
+- Website and booking system for **Arbeauté**, a beauty salon in Bulle
+  (Switzerland). This repository **replaces** the Next.js version in
+  `henchoznoe/Arbeaute`, which still serves production on Vercel until the
+  cutover. Read [docs/migration-hostinger.md](docs/migration-hostinger.md)
+  first: it holds every decision and the phase we are in.
+- Production is **Hostinger Premium shared hosting** owned by the salon:
+  Apache + PHP 8.5 + MariaDB, **no Node.js at runtime**, deployed over SSH.
+- All user-facing copy is in **French (fr-CH)**, and so are code comments.
+  Wording follows [docs/vocabulaire.md](docs/vocabulaire.md): no screen may
+  expose data-model vocabulary.
+- Boundaries:
+  - `src/` — React Router v8 in framework mode with `ssr: false`. Public pages
+    are **prerendered** at build (`react-router.config.ts`); booking, customer
+    area and admin are client-rendered behind `__spa-fallback.html`.
+  - `api/` — Slim 4 API (`Arbeaute\` PSR-4), served under `/api`.
+    `api/src/Http/ApplicationFactory.php` is the single place routes and
+    middlewares are assembled; tests go through it.
+  - `public/.htaccess` — canonical host, trailing slashes, prerendered pages,
+    SPA fallback, real 404s, security headers, immutable assets.
+  - `docker/`, `compose.yaml` — local stack and the production-like preview.
+  - `scripts/smoke.mjs` — HTTP checks against the preview.
+
+## Commands
+
+```bash
+pnpm dev                 # Vite on :5173, proxies /api to :8080
+docker compose up api    # API + MariaDB (:3307) + Mailpit (:8025)
+pnpm check:com           # biome + knip + typecheck + vitest + build
+pnpm api:check           # php -l + PHPStan (level max) + PHPUnit, in Docker
+docker compose --profile preview up -d --build --wait preview
+node scripts/smoke.mjs   # against http://localhost:8081
+```
+
+PHP is not installed on the host: run every PHP command through
+`docker compose run --rm --no-deps api …`.
+
+CI (`.github/workflows/ci.yml`) runs the frontend gate, the API gate and the
+smoke checks on every PR and push. On `main` it then runs semantic-release, so
+**PR titles must follow Conventional Commits** (`feat`, `fix`, `chore`, `ci`,
+`docs`, `refactor`, `test`, `perf`). `develop` is the working branch.
+
+### No end-to-end browser tests — do not add any
+
+Vitest and PHPUnit are the automated suites, plus the HTTP-only
+`scripts/smoke.mjs`. Do not add Playwright, Cypress, Puppeteer or reference
+screenshots: the previous project removed them because their maintenance
+outweighed the regressions they caught. If a regression escapes, add a unit
+test on the function responsible.
+
+## Rules that carry over from the Next.js version
+
+- **Availability slots are never cached** — stale slots cause double bookings.
+- **Everything is anchored to `Europe/Zurich`**, dates travel as `YYYY-MM-DD`
+  date keys, and the customer change deadline is 24 real hours. The API runs
+  with `date_default_timezone_set('UTC')`; convert explicitly.
+- **Schema changes that remove something ship in two releases**: migrations run
+  before the new code is published, so dropping a column the live code still
+  uses breaks bookings during the deployment.
+- Mutations re-check the session **and** the request origin (CSRF defence).
+- The TypeScript domain logic and its Vitest tests in `henchoznoe/Arbeaute` are
+  the **specification** for the PHP port: port the test cases with the code.
+
+## Conventions
+
+- Biome: no semicolons, single quotes, no parens on single arrow params.
+  Run `pnpm check` rather than hand-formatting. `@/` maps to `src/`.
+- **knip is CI-blocking**: don't export what nothing imports.
+- PHP: `declare(strict_types=1)`, `final` classes, readonly where possible,
+  PHPStan at level max with no baseline.
+- Dependencies are pinned to exact versions (`saveExact` in
+  `pnpm-workspace.yaml`, `minimumReleaseAge` of one day).
+- Comments explain _why_, in French, sparingly.
