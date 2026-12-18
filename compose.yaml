@@ -49,9 +49,9 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
-  # Version à aligner sur celle de Hostinger, relevée en phase 0.
+  # Même version que Hostinger (relevée le 18.12.2026 : 12.3.4-MariaDB-log).
   mariadb:
-    image: mariadb:11.4
+    image: mariadb:12.3.4
     ports: ["127.0.0.1:3307:3306"]
     environment:
       MARIADB_DATABASE: arbeaute
