@@ -19,6 +19,9 @@ this repository. `CLAUDE.md` is a symlink to this file.
   - `src/` — React Router v8 in framework mode with `ssr: false`. Public pages
     are **prerendered** at build (`react-router.config.ts`); booking, customer
     area and admin are client-rendered behind `__spa-fallback.html`.
+  - `api/migrations/` — numbered SQL files applied by `api/bin/migrate.php`
+    (DELIMITER-aware, checksummed, never edited once applied). Deployment runs
+    it before publishing.
   - `api/` — Slim 4 API (`Arbeaute\` PSR-4), served under `/api`.
     `api/src/Http/ApplicationFactory.php` is the single place routes and
     middlewares are assembled; tests go through it.
@@ -42,7 +45,10 @@ node scripts/smoke.mjs   # against http://localhost:8081
 ```
 
 PHP is not installed on the host: run every PHP command through
-`docker compose run --rm --no-deps api …`.
+`docker compose run --rm api …`. Tests extending
+`tests/Database/DatabaseTestCase.php` run against a throwaway
+`arbeaute_test` MariaDB database (recreated and migrated on each run) and are
+skipped when `DB_TEST_NAME` is absent.
 
 CI (`.github/workflows/ci.yml`) runs the frontend gate, the API gate and the
 smoke checks and the deployment fixture on every PR and push. On `main` it
@@ -57,6 +63,18 @@ Vitest and PHPUnit are the automated suites, plus the HTTP-only
 screenshots: the previous project removed them because their maintenance
 outweighed the regressions they caught. If a regression escapes, add a unit
 test on the function responsible.
+
+## Database invariants live in triggers
+
+MariaDB has no exclusion constraint, so `api/migrations/0001_initial.sql`
+replaces `appointment_no_confirmed_overlap` with triggers that lock the
+`booking_settings` row and re-read overlapping confirmed appointments with a
+locking read. Triggers also keep `identityVersion`, the append-only audit log
+and the package-session rules. They refuse writes with
+`SIGNAL SQLSTATE '45000'` and a stable code (`appointment_overlap`,
+`customer_package_no_credit`, …) that the API maps to French messages. Keep the
+PHP checks too — they give the readable message; the trigger is the last line.
+Cascading foreign-key actions do not fire triggers in MariaDB.
 
 ## Rules that carry over from the Next.js version
 

@@ -21,26 +21,14 @@ final readonly class Config
     public static function fromEnvironment(): self
     {
         return new self(
-            environment: self::read('APP_ENV', 'production'),
-            siteOrigin: self::read('SITE_ORIGIN', 'https://arbeaute-bulle.ch'),
-            version: self::read('APP_VERSION', 'dev'),
+            environment: Env::get('APP_ENV') ?? 'production',
+            siteOrigin: Env::get('SITE_ORIGIN') ?? 'https://arbeaute-bulle.ch',
+            version: Env::get('APP_VERSION') ?? 'dev',
         );
     }
 
     public function isProduction(): bool
     {
         return $this->environment === 'production';
-    }
-
-    private static function read(string $name, string $default): string
-    {
-        $value = getenv($name);
-        if (is_string($value) && $value !== '') {
-            return $value;
-        }
-
-        $fromDotenv = $_ENV[$name] ?? null;
-
-        return is_string($fromDotenv) && $fromDotenv !== '' ? $fromDotenv : $default;
     }
 }

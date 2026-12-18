@@ -61,6 +61,12 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
 
 Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de la bascule, on remplace `HOSTINGER_DEPLOY_PATH` et `HOSTINGER_SITE_ORIGIN` par ceux de `arbeaute-bulle.ch`. Les scripts n'acceptent que ces deux formes de domaine.
 
+## Migrations de base
+
+Après les contrôles et la sauvegarde des fichiers, `remote-release.sh` lance `php api/bin/migrate.php <public_html>/api` avec le `.env` du serveur, **avant** de publier le nouveau code. Une migration en échec arrête le déploiement et rien n'est publié. Un retour arrière ne relance pas les migrations et ne les annule pas.
+
+La base n'est **pas** sauvegardée par le déploiement : la sauvegarde nocturne (`cron.php backup`, phase 6) et la sauvegarde hebdomadaire de Hostinger s'en chargent.
+
 ## Ce que le déploiement préserve
 
 - `api/.env`, `api/storage/` et `media/uploads/` (les photos envoyées depuis l'administration) ;

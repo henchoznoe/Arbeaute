@@ -24,7 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:com": "biome check --write . && knip && pnpm typecheck && vitest run && react-router build",
-    "api:check": "docker compose run --rm --no-deps api sh -c 'composer install --no-interaction --prefer-dist && composer check'",
+    "api:check": "docker compose run --rm api sh -c 'composer install --no-interaction --prefer-dist && composer check'",
     "package": "node scripts/package.ts"
   },
   "dependencies": {

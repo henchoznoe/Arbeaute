@@ -31,11 +31,11 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
-      - name: API (lint, PHPStan, PHPUnit)
+      - name: API (lint, PHPStan, PHPUnit avec MariaDB)
         run: |
-          docker compose run --build --rm --no-deps api composer install --no-interaction --prefer-dist
+          docker compose run --build --rm api composer install --no-interaction --prefer-dist
           docker compose run --rm --no-deps api composer validate --strict
-          docker compose run --rm --no-deps api composer check
+          docker compose run --rm api composer check
       - name: Recette HTTP du preview Apache
         run: |
           docker compose --profile preview up -d --build --wait preview

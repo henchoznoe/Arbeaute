@@ -11,6 +11,12 @@ x-api-env: &api-env
   DB_PASSWORD: arbeaute
   MAIL_HOST: mailpit
   MAIL_PORT: "1025"
+  # Base jetable des tests d'intégration, recréée à chaque lancement.
+  DB_TEST_HOST: mariadb
+  DB_TEST_PORT: "3306"
+  DB_TEST_NAME: arbeaute_test
+  DB_TEST_USER: root
+  DB_TEST_PASSWORD: root
 services:
   frontend:
     build:

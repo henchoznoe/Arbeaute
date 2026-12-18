@@ -57,6 +57,12 @@ test ! -e "$BACKUP" || { echo 'Cette release existe déjà ; son instantané de 
 BACKUP_TEMP=$(mktemp "$BASE/backup.XXXXXX")
 tar --exclude='./api/.env' --exclude='./api/.env.*' --exclude='./api/storage' --exclude='./media/uploads' --exclude='./.env' -czf "$BACKUP_TEMP" -C "$TARGET" .
 mv -- "$BACKUP_TEMP" "$BACKUP"
+# Les migrations passent avant la publication : le nouveau code ne sert
+# jamais une base pas encore migrée. Un retour arrière ne les annule pas,
+# d'où la règle des suppressions en deux releases.
+if [[ "$MODE" == deploy && -f "$STAGE/api/bin/migrate.php" ]]; then
+  "$PHP_BIN" "$STAGE/api/bin/migrate.php" "$TARGET/api"
+fi
 # Les ressources versionnées sont conservées pour les onglets déjà ouverts.
 for directory in assets media; do
   if [ -d "$STAGE/$directory" ]; then mkdir -p "$TARGET/$directory"; rsync -ac "$STAGE/$directory/" "$TARGET/$directory/"; fi
