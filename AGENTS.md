@@ -26,6 +26,9 @@ this repository. `CLAUDE.md` is a symlink to this file.
     SPA fallback, real 404s, security headers, immutable assets.
   - `docker/`, `compose.yaml` — local stack and the production-like preview.
   - `scripts/smoke.mjs` — HTTP checks against the preview.
+  - `scripts/package.ts`, `deploy.sh`, `remote-release.sh`, `rollback.sh` —
+    SSH deployment; `test-deploy.sh` replays it in a throwaway container. See
+    [docs/deployment.md](docs/deployment.md).
 
 ## Commands
 
@@ -42,7 +45,8 @@ PHP is not installed on the host: run every PHP command through
 `docker compose run --rm --no-deps api …`.
 
 CI (`.github/workflows/ci.yml`) runs the frontend gate, the API gate and the
-smoke checks on every PR and push. On `main` it then runs semantic-release, so
+smoke checks and the deployment fixture on every PR and push. On `main` it
+then deploys to Hostinger over SSH and runs semantic-release, so
 **PR titles must follow Conventional Commits** (`feat`, `fix`, `chore`, `ci`,
 `docs`, `refactor`, `test`, `perf`). `develop` is the working branch.
 

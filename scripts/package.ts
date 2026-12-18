@@ -1,0 +1,69 @@
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+
+/**
+ * Assemble `dist/hostinger`, copie exacte de ce que reçoit `public_html` :
+ * les pages du build, puis l'API sans ses tests ni ses outils de
+ * développement. Les sommes SHA-256 sont vérifiées sur le serveur avant
+ * publication, et le manifeste permet de ne retirer que nos propres fichiers.
+ */
+
+// Un robots.txt qui interdit tout trahit un build de recette.
+if (existsSync('build/client/robots.txt')) {
+  const robots = await readFile('build/client/robots.txt', 'utf8')
+  if (/^Disallow: \/\s*$/m.test(robots))
+    throw new Error('Construire avec le profil de production avant le paquet.')
+}
+
+const installed = JSON.parse(
+  await readFile('api/vendor/composer/installed.json', 'utf8'),
+) as { dev: boolean }
+if (installed.dev)
+  throw new Error(
+    'Lancer composer install --no-dev avant de préparer le paquet.',
+  )
+
+await rm('dist/hostinger', { recursive: true, force: true })
+await mkdir('dist/hostinger/api', { recursive: true })
+await cp('build/client', 'dist/hostinger', { recursive: true })
+for (const path of [
+  'index.php',
+  '.htaccess',
+  'src',
+  'vendor',
+  'bin',
+  'migrations',
+]) {
+  if (existsSync(`api/${path}`))
+    await cp(`api/${path}`, `dist/hostinger/api/${path}`, { recursive: true })
+}
+
+const files = async (directory: string): Promise<string[]> => {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const nested = await Promise.all(
+    entries.map(entry =>
+      entry.isDirectory()
+        ? files(join(directory, entry.name))
+        : [join(directory, entry.name)],
+    ),
+  )
+  return nested.flat()
+}
+
+const paths = (await files('dist/hostinger')).sort()
+const checksums = await Promise.all(
+  paths.map(
+    async path =>
+      `${createHash('sha256')
+        .update(await readFile(path))
+        .digest('hex')}  ${relative('dist/hostinger', path)}`,
+  ),
+)
+await writeFile('dist/hostinger/SHA256SUMS', `${checksums.join('\n')}\n`)
+await writeFile(
+  'dist/hostinger/deployment-manifest.txt',
+  `${paths.map(path => relative('dist/hostinger', path)).join('\n')}\nSHA256SUMS\ndeployment-manifest.txt\n`,
+)
+console.log(`${paths.length} fichiers prêts dans dist/hostinger.`)

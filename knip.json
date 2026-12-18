@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/pages/**/*.tsx"],
-  "project": ["src/**/*.{ts,tsx,css}", "*.ts"],
+  "entry": ["src/pages/**/*.tsx", "scripts/*.ts"],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "*.ts"],
   "ignoreDependencies": ["@semantic-release/.+", "semantic-release"]
 }

@@ -40,16 +40,75 @@ jobs:
         run: |
           docker compose --profile preview up -d --build --wait preview
           node scripts/smoke.mjs
+      - name: Déploiement et retour arrière dans une fixture jetable
+        run: |
+          docker run --rm -e DEPLOY_FIXTURE=1 -e DEBIAN_FRONTEND=noninteractive -v "$PWD:/workspace:ro" -w /workspace arbeaute-v2-api bash -c 'apt-get update -qq && apt-get install -y -qq rsync > /dev/null && bash scripts/test-deploy.sh'
+      - name: Paquet de production
+        if: github.ref == 'refs/heads/main'
+        run: |
+          docker compose run --rm --no-deps api composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          pnpm package
+          tar -czf dist/hostinger.tar.gz -C dist/hostinger .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: hostinger
+          path: dist/hostinger.tar.gz
+          retention-days: 14
       - name: Arrêt des services locaux
         if: always()
         run: docker compose --profile preview down
 
-  # Le déploiement SSH vers Hostinger s'insérera entre `quality` et `release`
-  # dès que l'hébergement sera configuré (phase 0 du plan de migration).
+  deploy:
+    name: Déploiement Hostinger
+    needs: quality
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: ${{ vars.HOSTINGER_SITE_ORIGIN }}
+    concurrency:
+      group: hostinger-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hostinger
+          path: dist
+      - name: Clé SSH et empreinte vérifiée du serveur
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Publication du paquet vérifié
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          SSH_PORT: ${{ vars.HOSTINGER_PORT || '65002' }}
+          DEPLOY_PATH: ${{ secrets.HOSTINGER_DEPLOY_PATH }}
+          SITE_ORIGIN: ${{ vars.HOSTINGER_SITE_ORIGIN }}
+          RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Un commit dépassé par un plus récent ne se publie pas par-dessus.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          if [ "$latest" != "$GITHUB_SHA" ]; then echo 'Commit dépassé, publication sautée'; exit 0; fi
+          mkdir -p dist/hostinger
+          tar -xzf dist/hostinger.tar.gz -C dist/hostinger
+          bash scripts/deploy.sh
 
   release:
     name: Semantic Release
-    needs: quality
+    needs: deploy
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

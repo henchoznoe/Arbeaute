@@ -1,4 +1,4 @@
-name: arbeaute
+name: arbeaute-v2
 # Valeurs strictement locales : aucune donnée ni identifiant de production.
 x-api-env: &api-env
   APP_ENV: local
