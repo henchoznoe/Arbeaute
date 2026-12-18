@@ -22,7 +22,9 @@ this repository. `CLAUDE.md` is a symlink to this file.
   - `api/migrations/` — numbered SQL files applied by `api/bin/migrate.php`
     (DELIMITER-aware, checksummed, never edited once applied). Deployment runs
     it before publishing.
-  - `api/` — Slim 4 API (`Arbeaute\` PSR-4), served under `/api`.
+  - `api/` — Slim 4 API (`Arbeaute\` PSR-4), served under `/api`, plus the
+    historical `/mes-rendez-vous/connexion` email link. Contract in
+    [docs/api.md](docs/api.md).
     `api/src/Http/ApplicationFactory.php` is the single place routes and
     middlewares are assembled; tests go through it.
   - `public/.htaccess` — canonical host, trailing slashes, prerendered pages,
@@ -88,6 +90,19 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
 - Pass `now` explicitly; never call `new DateTimeImmutable()` inside domain code.
 - Mark methods that read the database `@phpstan-impure` when a test calls them
   twice with the same arguments.
+
+## HTTP layer
+
+- Controllers in `api/src/Http/Controller/` keep the response shapes of the
+  Next.js server actions (`ok`, `message`, `reason`) so the React screens only
+  change transport; HTTP codes are added on top (see `docs/api.md`).
+- Every `/api` write passes `SameOrigin`; reads never need it.
+- Session tokens are byte-compatible with `lib/core/session.ts`: never change
+  the payload order or encoding.
+- `https://www.arbeaute-bulle.ch` (with `www`) is the canonical origin, as it
+  has always been for Google.
+- Tests under `tests/Http/` drive the full Slim app; read JSON with
+  `self::at()`, `self::str()` and `self::arrayAt()` so PHPStan max stays clean.
 
 ## Rules that carry over from the Next.js version
 

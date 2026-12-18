@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Arbeaute;
 
 /**
- * Configuration lue une fois au démarrage. Les variables manquantes
- * prennent une valeur de production sûre plutôt que de laisser l'API
- * démarrer dans un état ambigu.
+ * Configuration lue une fois au démarrage. Un secret manquant ne fait pas
+ * tomber l'API : il désactive ce qui en dépend (une session signée avec un
+ * secret de moins de 32 caractères n'est jamais acceptée).
  */
 final readonly class Config
 {
@@ -15,6 +15,9 @@ final readonly class Config
         public string $environment,
         public string $siteOrigin,
         public string $version,
+        public string $adminSessionSecret = '',
+        public string $customerSessionSecret = '',
+        public string $adminPassword = '',
     ) {
     }
 
@@ -22,8 +25,11 @@ final readonly class Config
     {
         return new self(
             environment: Env::get('APP_ENV') ?? 'production',
-            siteOrigin: Env::get('SITE_ORIGIN') ?? 'https://arbeaute-bulle.ch',
+            siteOrigin: Env::get('SITE_ORIGIN') ?? 'https://www.arbeaute-bulle.ch',
             version: Env::get('APP_VERSION') ?? 'dev',
+            adminSessionSecret: Env::get('ADMIN_SESSION_SECRET') ?? '',
+            customerSessionSecret: Env::get('CUSTOMER_SESSION_SECRET') ?? '',
+            adminPassword: Env::get('ADMIN_PASSWORD') ?? '',
         );
     }
 

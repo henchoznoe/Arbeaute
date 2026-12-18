@@ -59,7 +59,7 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
 
    `gh secret set` sans `--body` demande la valeur au clavier : elle n'apparaît ni dans l'historique du shell ni dans le dépôt.
 
-Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de la bascule, on remplace `HOSTINGER_DEPLOY_PATH` et `HOSTINGER_SITE_ORIGIN` par ceux de `arbeaute-bulle.ch`. Les scripts n'acceptent que ces deux formes de domaine.
+Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de la bascule, `HOSTINGER_DEPLOY_PATH` devient le `public_html` de `arbeaute-bulle.ch` et `HOSTINGER_SITE_ORIGIN` devient `https://www.arbeaute-bulle.ch`, l'adresse canonique. Les scripts n'acceptent que ces deux formes de domaine.
 
 ## Migrations de base
 

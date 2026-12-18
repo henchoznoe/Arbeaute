@@ -3,12 +3,12 @@ import { canonicalUrl, pageMeta } from './seo'
 
 describe('canonicalUrl', () => {
   it("ramène l'accueil à l'hôte nu", () => {
-    expect(canonicalUrl('/')).toBe('https://arbeaute-bulle.ch')
+    expect(canonicalUrl('/')).toBe('https://www.arbeaute-bulle.ch')
   })
 
   it('retire le slash final', () => {
     expect(canonicalUrl('/prestations/')).toBe(
-      'https://arbeaute-bulle.ch/prestations',
+      'https://www.arbeaute-bulle.ch/prestations',
     )
   })
 })

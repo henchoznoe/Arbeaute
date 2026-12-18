@@ -17,9 +17,15 @@ final class SecurityHeaders implements MiddlewareInterface
 {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        return $handler->handle($request)
-            ->withHeader('Cache-Control', 'no-store')
-            ->withHeader('X-Content-Type-Options', 'nosniff')
-            ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response = $handler->handle($request);
+        // Une réponse peut durcir ces valeurs (le lien de connexion impose
+        // `no-referrer`) : on ne pose que ce qui manque.
+        foreach (['Cache-Control' => 'no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'strict-origin-when-cross-origin'] as $name => $value) {
+            if (!$response->hasHeader($name)) {
+                $response = $response->withHeader($name, $value);
+            }
+        }
+
+        return $response;
     }
 }

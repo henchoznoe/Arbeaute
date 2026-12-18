@@ -39,6 +39,7 @@ jobs:
       - name: Recette HTTP du preview Apache
         run: |
           docker compose --profile preview up -d --build --wait preview
+          docker compose exec -T preview php bin/migrate.php
           node scripts/smoke.mjs
       - name: Déploiement et retour arrière dans une fixture jetable
         run: |

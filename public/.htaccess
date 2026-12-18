@@ -4,16 +4,21 @@ DirectoryIndex index.html
 ErrorDocument 404 /404/index.html
 RewriteEngine On
 
-# Un seul hôte public : www et http redirigent vers https://arbeaute-bulle.ch.
+# Un seul hôte public, celui que Google connaît depuis toujours :
+# https://www.arbeaute-bulle.ch. Le domaine nu et http y redirigent.
 # Les hôtes locaux et le domaine temporaire Hostinger ne sont pas touchés.
-RewriteCond %{HTTP_HOST} ^www\.arbeaute-bulle\.ch$ [NC]
-RewriteRule ^ https://arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
 RewriteCond %{HTTP_HOST} ^arbeaute-bulle\.ch$ [NC]
+RewriteRule ^ https://www.arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
+RewriteCond %{HTTP_HOST} ^www\.arbeaute-bulle\.ch$ [NC]
 RewriteCond %{HTTPS} !=on
-RewriteRule ^ https://arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
+RewriteRule ^ https://www.arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
 
 # L'API a son propre contrôleur frontal et ses propres protections.
 RewriteRule ^api(?:/|$) - [L]
+
+# Le lien « Déplacer ou annuler » des e-mails déjà envoyés garde son adresse :
+# c'est l'API qui ouvre la session, puis redirige vers « Mes rendez-vous ».
+RewriteRule ^mes-rendez-vous/connexion$ api/index.php [QSA,END]
 RewriteRule (^|/)\. - [F,L]
 
 # Les adresses explicites en index.html redirigent vers l'adresse propre.

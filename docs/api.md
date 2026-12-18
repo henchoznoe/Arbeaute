@@ -1,0 +1,77 @@
+# API publique
+
+Servie par `api/` (Slim 4) sous `/api`, en JSON. Les réponses des actions
+gardent la forme des actions serveur de la version Next.js — `ok`, `message`,
+et `reason` quand l'écran doit réagir — avec, en plus, un vrai code HTTP.
+
+| Code      | Sens                                                                               |
+| --------- | ---------------------------------------------------------------------------------- |
+| 200 / 201 | Réussite (`ok: true`) ; 201 quand quelque chose a été créé                         |
+| 401       | Session client absente ou expirée (`Messages::CUSTOMER_SESSION_EXPIRED`)           |
+| 403       | Écriture qui ne vient pas d'une page du site (en-tête `Origin` absent ou étranger) |
+| 409       | Refus métier : créneau pris, rendez-vous plus modifiable, forfait épuisé…          |
+| 422       | Saisie invalide ; `reason: "INVALID_CUSTOMER"` quand c'est une coordonnée          |
+| 429       | Trop de tentatives                                                                 |
+
+Toute écriture (`POST`, `DELETE`) exige un en-tête `Origin` qui désigne l'hôte
+appelé. Le cookie de session est `HttpOnly; SameSite=Lax` (et `Secure` en
+production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
+
+## Sans session
+
+| Méthode et chemin                                                | Rôle                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                                                | Version publiée, lue par le contrôle de déploiement                                                                                                                                                                                                                                                                                 |
+| `GET /api/public/catalog`                                        | Catégories et soins visibles, soins réservables (Realdeals compris), forfaits, horaires, entrées du sitemap, bornes et libellés de réservation. Lu par le build pour prérendre, puis par les pages au chargement                                                                                                                    |
+| `GET /api/availability?serviceId=&from=YYYY-MM-DD[&realdeals=1]` | `{ days }` : trois semaines autour de `from` (une avant, une après), état et créneaux de chaque jour                                                                                                                                                                                                                                |
+| `GET /api/availability/next?serviceId=&from=[&realdeals=1]`      | `{ next: { dateKey, slot } \| null }` : le prochain créneau réservable tout de suite                                                                                                                                                                                                                                                |
+| `POST /api/customers/lookup` `{ email }`                         | `{ known }` seulement ; « inconnu » au moindre doute                                                                                                                                                                                                                                                                                |
+| `POST /api/bookings`                                             | Réserver. Corps : `serviceId`, `startsAt` (ISO avec fuseau), `hasRealdeals?`, `email`, `firstName?`, `lastName?`, `phone?`, `comment?`, `consent: true`, `website: ""`. Nom et téléphone sont repris de la fiche si l'adresse est connue. `reason` : `INVALID_CUSTOMER`, `SLOT_CONFLICT`, `PACKAGE_AVAILABLE` (avec `redirectPath`) |
+| `POST /api/late-requests`                                        | Demande de dernière minute, mêmes champs. `reason` : `INVALID_CUSTOMER`, `SLOT_TAKEN`, `TOO_MANY`                                                                                                                                                                                                                                   |
+| `POST /api/package-purchases`                                    | Forfait et première séance : `packageId`, `serviceId`, `startsAt`, `installmentCount` (1, 2 ou 3) et les coordonnées                                                                                                                                                                                                                |
+| `POST /api/session` `{ email, website: "" }`                     | Ouvre « Mes rendez-vous » pour quinze minutes ; 401 si l'adresse est inconnue                                                                                                                                                                                                                                                       |
+| `DELETE /api/session`                                            | Ferme la session client                                                                                                                                                                                                                                                                                                             |
+| `GET /mes-rendez-vous/connexion?email=`                          | Lien des e-mails : ouvre la session puis redirige vers `/mes-rendez-vous` (ou `?error=invalid`)                                                                                                                                                                                                                                     |
+
+Les réservations, demandes et ventes réussies ouvrent aussi la session client,
+comme dans la version Next.js.
+
+## Avec la session client
+
+| Méthode et chemin                                    | Rôle                                                                                                                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me`                                        | Tout l'écran « Mes rendez-vous » : client, forfaits, demandes en attente, rendez-vous à venir (avec `.ics`) et historique (huit derniers), libellés prêts à afficher |
+| `GET /api/me/packages`                               | Forfaits encore utilisables en ligne et leurs soins                                                                                                                  |
+| `POST /api/me/package-sessions`                      | Réserver une séance de forfait : `customerPackageId`, `serviceId`, `startsAt`, `comment?`, `consent: true`                                                           |
+| `GET /api/me/appointments/{id}/availability?from=`   | Calendrier de déplacement (heures réservables seulement)                                                                                                             |
+| `GET /api/me/appointments/{id}/next?from=`           | Prochaine heure de déplacement                                                                                                                                       |
+| `POST /api/me/appointments/{id}/move` `{ startsAt }` | Déplacer, jusqu'à 24 h avant                                                                                                                                         |
+| `POST /api/me/appointments/{id}/cancel`              | Annuler, jusqu'à 24 h avant                                                                                                                                          |
+| `POST /api/me/late-requests/{id}/withdraw`           | Retirer une demande en attente                                                                                                                                       |
+
+## Limites de tentatives
+
+| Action                                    | Clé           | Limite              |
+| ----------------------------------------- | ------------- | ------------------- |
+| Réservation, forfait                      | IP et adresse | 5 par heure chacune |
+| Demande de dernière minute                | IP et adresse | 3 par 24 h chacune  |
+| Reconnaissance d'adresse, connexion, lien | IP            | 10 par 15 min       |
+| Déplacement, annulation                   | client        | 10 par heure        |
+| Séance de forfait                         | client / IP   | 20 / 10 par heure   |
+
+L'adresse IP est `REMOTE_ADDR` ; `X-Forwarded-For` n'est jamais lu, puisque
+n'importe qui peut l'écrire.
+
+## Sessions
+
+Les jetons sont identiques à ceux de la version Next.js (même charge utile,
+même encodage, même HMAC-SHA256) : avec les mêmes `ADMIN_SESSION_SECRET` et
+`CUSTOMER_SESSION_SECRET`, une session ouverte avant la bascule reste valable
+après. `tests/Http/SessionTokenTest.php` le vérifie contre un jeton émis par le
+code d'origine.
+
+## Ce qui viendra
+
+- Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
+  les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
+- L'administration (phase 5), derrière la session `admin`.

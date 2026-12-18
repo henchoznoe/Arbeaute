@@ -15,6 +15,13 @@ const expectations = [
   ['/api/vendor/autoload.php', 403],
   ['/api/.env', 403],
   ['/api/composer.json', 403],
+  ['/api/public/catalog', 200],
+  // Le lien des e-mails garde son adresse historique, servie par l'API.
+  [
+    '/mes-rendez-vous/connexion?email=inconnue%40example.ch',
+    302,
+    '/mes-rendez-vous',
+  ],
 ]
 
 let failures = 0
@@ -35,6 +42,22 @@ const spa = await fetch(`${base}/reservation`)
 if (!spa.headers.get('x-robots-tag')?.includes('noindex')) {
   failures++
   console.log('FAIL /reservation doit porter X-Robots-Tag: noindex')
+}
+
+// Une écriture qui ne vient pas d'une page du site est refusée.
+const foreign = await fetch(`${base}/api/bookings`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    Origin: 'https://ailleurs.example',
+  },
+  body: '{}',
+})
+if (foreign.status !== 403) {
+  failures++
+  console.log(
+    `FAIL POST /api/bookings depuis une autre origine → ${foreign.status}`,
+  )
 }
 
 if (failures > 0) {

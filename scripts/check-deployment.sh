@@ -3,8 +3,8 @@
 set -euo pipefail
 RELEASE=$1
 ORIGIN=${SITE_ORIGIN:?Configurer SITE_ORIGIN}
-[[ "$ORIGIN" =~ ^https://(arbeaute-bulle\.ch|[a-z0-9-]+\.hostingersite\.com)$ ]] || {
-  echo 'SITE_ORIGIN doit être https://arbeaute-bulle.ch ou le domaine temporaire Hostinger' >&2
+[[ "$ORIGIN" =~ ^https://(www\.arbeaute-bulle\.ch|[a-z0-9-]+\.hostingersite\.com)$ ]] || {
+  echo 'SITE_ORIGIN doit être https://www.arbeaute-bulle.ch ou le domaine temporaire Hostinger' >&2
   exit 1
 }
 CURL=(curl --disable --silent --show-error --max-time 20)

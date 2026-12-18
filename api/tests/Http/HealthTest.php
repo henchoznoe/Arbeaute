@@ -6,6 +6,9 @@ namespace Arbeaute\Tests\Http;
 
 use Arbeaute\Config;
 use Arbeaute\Http\ApplicationFactory;
+use Arbeaute\Http\Services;
+use Arbeaute\Notifications\SilentNotifier;
+use Arbeaute\Support\SystemClock;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
 
@@ -13,7 +16,8 @@ final class HealthTest extends TestCase
 {
     private function request(string $method, string $path): \Psr\Http\Message\ResponseInterface
     {
-        $app = ApplicationFactory::create(new Config('test', 'http://localhost', '1.2.3'));
+        $services = new Services(new Config('test', 'http://localhost', '1.2.3'), static fn (): never => throw new \LogicException('Pas de base pour la santé.'), new SystemClock(), new SilentNotifier());
+        $app = ApplicationFactory::create($services);
 
         return $app->handle((new ServerRequestFactory())->createServerRequest($method, $path));
     }
