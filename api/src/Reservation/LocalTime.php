@@ -123,7 +123,7 @@ final class LocalTime
      */
     public static function bookingDateLimits(DateTimeImmutable $now, int $bookingHorizonMonths): array
     {
-        $latest = self::addMonthsClamped($now->setTimezone(self::utc()), $bookingHorizonMonths);
+        $latest = self::addMonths($now->setTimezone(self::utc()), $bookingHorizonMonths);
 
         return ['min' => self::localDateKey($now), 'max' => self::localDateKey($latest), 'latest' => $latest];
     }
@@ -192,7 +192,8 @@ final class LocalTime
         return $midnight !== false ? $midnight : throw new InvalidArgumentException('Invalid date');
     }
 
-    private static function addMonthsClamped(DateTimeImmutable $instant, int $months): DateTimeImmutable
+    /** Ajout de mois calendaires calé sur la fin d'un mois plus court, comme `addMonths` de date-fns. */
+    public static function addMonths(DateTimeImmutable $instant, int $months): DateTimeImmutable
     {
         $year = (int) $instant->format('Y');
         $month = (int) $instant->format('n') + $months;

@@ -76,6 +76,19 @@ and the package-session rules. They refuse writes with
 PHP checks too — they give the readable message; the trigger is the last line.
 Cascading foreign-key actions do not fire triggers in MariaDB.
 
+## Writing to the database
+
+- Every booking write goes through `Database\Transaction::run` (READ
+  COMMITTED, retried on deadlock or lock timeout) and takes
+  `Database\BookingLock` **before** recomputing the slots, so the check and the
+  write see the same state. The overlap trigger stays as the last line.
+- Domain refusals are exceptions carrying a stable `reason`
+  (`ReservationException`, `LateRequestException`, `PackagePurchaseException`);
+  trigger signals are mapped to them with `Database\DatabaseSignal`.
+- Pass `now` explicitly; never call `new DateTimeImmutable()` inside domain code.
+- Mark methods that read the database `@phpstan-impure` when a test calls them
+  twice with the same arguments.
+
 ## Rules that carry over from the Next.js version
 
 - **Availability slots are never cached** — stale slots cause double bookings.

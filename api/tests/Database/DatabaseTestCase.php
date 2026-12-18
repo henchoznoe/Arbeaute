@@ -55,6 +55,9 @@ abstract class DatabaseTestCase extends TestCase
             $this->pdo->exec("DELETE FROM {$table}");
         }
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        // Le journal refuse DELETE par trigger ; TRUNCATE ne déclenche pas les triggers.
+        $this->pdo->exec('TRUNCATE TABLE audit_event');
+        $this->pdo->exec("UPDATE booking_settings SET minBookingNoticeHours = 12, bookingHorizonMonths = 3, slotIntervalMinutes = 15, lateRequestsEnabled = 0, lateRequestFloorHours = 2 WHERE id = 'default'");
     }
 
     /** Code d'erreur métier levé par un trigger (`SIGNAL ... MESSAGE_TEXT`). */
@@ -79,11 +82,36 @@ abstract class DatabaseTestCase extends TestCase
         $this->pdo->prepare("INSERT INTO {$table} ({$columns}) VALUES ({$placeholders})")->execute(array_values($values));
     }
 
-    protected function service(string $id = 'svc'): string
+    /** @param array<string, scalar|null> $overrides */
+    protected function service(string $id = 'svc', array $overrides = []): string
     {
-        $this->insert('service', ['id' => $id, 'slug' => $id, 'name' => 'Soin ' . $id, 'durationMinutes' => 60, 'priceCents' => 9000]);
+        $this->insert('service', array_merge(['id' => $id, 'slug' => $id, 'name' => 'Soin ' . $id, 'durationMinutes' => 60, 'priceCents' => 9000], $overrides));
 
         return $id;
+    }
+
+    /**
+     * L'institut de référence des tests Vitest : lundi 8 h – 11 h 30 et
+     * 13 h 30 – 18 h 30, un groupe actif, un soin de 30 minutes.
+     */
+    protected function bookableInstitute(): void
+    {
+        $this->insert('service_category', ['id' => 'cat', 'slug' => 'visage', 'name' => 'Visage']);
+        $this->service('svc', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Soin éclat']);
+        $this->insert('weekly_availability', ['id' => 'w1', 'dayOfWeek' => 1, 'startMinute' => 480, 'endMinute' => 690]);
+        $this->insert('weekly_availability', ['id' => 'w2', 'dayOfWeek' => 1, 'startMinute' => 810, 'endMinute' => 1110]);
+    }
+
+    /** @param array<string, scalar|null> $values */
+    protected function settings(array $values): void
+    {
+        $assignments = implode(', ', array_map(static fn (string $column): string => "{$column} = ?", array_keys($values)));
+        $this->pdo->prepare("UPDATE booking_settings SET {$assignments} WHERE id = 'default'")->execute(array_values($values));
+    }
+
+    protected function rowCount(string $table, string $where = '1 = 1'): int
+    {
+        return \Arbeaute\Database\Sql::int($this->pdo, "SELECT COUNT(*) FROM {$table} WHERE {$where}");
     }
 
     protected function customer(string $id = 'cus', string $email = 'cliente@example.ch'): string

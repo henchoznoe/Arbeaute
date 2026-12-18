@@ -157,4 +157,5 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 - [x] Phase 0 — prérequis Hostinger relevés. Site de recette : domaine temporaire `*.hostingersite.com`.
 - [x] Déploiement SSH : scripts, fixture et job CI (voir [deployment.md](deployment.md)). Il reste à créer la clé de déploiement, `api/.env` sur le serveur et l'environnement GitHub `production`.
 - [x] **Phase 2a — schéma et moteur** : `0001_initial.sql` (18 tables, 9 triggers dont l'anti-chevauchement verrouillé), migrateur appliqué au déploiement, `LocalTime` (port de `time.ts`) et moteur de créneaux (port d'`availability.ts`) avec leurs tests Vitest traduits, chargeur PDO à 4 requêtes, test de concurrence à deux connexions. 63 tests PHPUnit, dont 16 contre MariaDB.
-- [ ] Phase 2b — demandes de dernière minute, forfaits, clients et identité, règles de réservation, limite de débit.
+- [x] **Phase 2b — domaine** : identité (regex de Zod, libphonenumber), clients par adresse, réglages et horaires, Realdeals, limite de débit, réservation/déplacement/annulation sous verrou, demandes de dernière minute (création, acceptation, refus, retrait, péremption), forfaits (vente, séances, jalons, forfaits utilisables). 116 tests PHPUnit, dont 66 contre MariaDB.
+- [ ] Phase 3 — API publique (routes Slim, sessions, CSRF, messages d'erreur).
