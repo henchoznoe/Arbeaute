@@ -1,0 +1,28 @@
+/**
+ * Mises en forme partagées par le site public, l'administration et les e-mails.
+ *
+ * Elles existent pour qu'une même donnée ne s'écrive pas de deux façons selon
+ * l'écran : un prix affiché « 30 CHF » ici et « 30.00 CHF » là suffit à faire
+ * douter quelqu'un qui n'a pas les repères pour distinguer une coquille d'une
+ * vraie erreur.
+ */
+
+/**
+ * « 30 CHF », « 1'250 CHF », « 75.50 CHF ».
+ *
+ * Le formateur monétaire `fr-CH` sépare les décimales par un point, là où le
+ * formateur numérique met une virgule : un prix de 75.50 s'affichait « 75,5 CHF »,
+ * qui n'est ni une somme suisse ni même un prix. Les francs entiers restent
+ * sans décimale, les autres en portent exactement deux.
+ */
+export const formatPrice = (priceCents: number): string => {
+  // Node et Chromium n'emploient pas toujours le même séparateur `fr-CH`
+  // (apostrophe ASCII, typographique ou espace fine). Une chaîne construite
+  // explicitement évite une régénération du tunnel lors de l'hydratation.
+  const absoluteCents = Math.abs(Math.trunc(priceCents))
+  const francs = Math.floor(absoluteCents / 100)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, "'")
+  const centimes = absoluteCents % 100
+  return `${priceCents < 0 ? '-' : ''}${francs}${centimes ? `.${centimes.toString().padStart(2, '0')}` : ''}\u00a0CHF`
+}

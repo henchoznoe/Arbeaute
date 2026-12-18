@@ -21,6 +21,9 @@ RewriteRule ^api(?:/|$) - [L]
 RewriteRule ^mes-rendez-vous/connexion$ api/index.php [QSA,END]
 RewriteRule (^|/)\. - [F,L]
 
+# L'image de partage de la version Next.js avait une adresse générée.
+RewriteRule ^opengraph-image$ /og.png [R=301,L]
+
 # Les adresses explicites en index.html redirigent vers l'adresse propre.
 RewriteCond %{THE_REQUEST} \s/+[^?\ ]*index\.html[?\ ]
 RewriteRule ^(?:(.+)/)?index\.html$ /$1 [R=301,L,NE]

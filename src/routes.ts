@@ -1,6 +1,19 @@
 import { index, type RouteConfig, route } from '@react-router/dev/routes'
 
+/**
+ * Les adresses de la version Next.js, à l'identique : chaque page indexée garde
+ * son URL, et donc sa place dans Google.
+ */
 export default [
   index('pages/home.tsx'),
+  route('prestations', 'pages/services.tsx'),
+  route('prestations/:slug', 'pages/service.tsx'),
+  route('forfaits', 'pages/packages.tsx'),
+  route('institut', 'pages/institute.tsx'),
+  route('contact', 'pages/contact.tsx'),
+  route('mentions-legales', 'pages/legal-notice.tsx'),
+  route('conditions-generales', 'pages/terms.tsx'),
+  route('politique-de-confidentialite', 'pages/privacy.tsx'),
+  route('offline', 'pages/offline.tsx'),
   route('*', 'pages/not-found.tsx'),
 ] satisfies RouteConfig

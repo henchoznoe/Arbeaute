@@ -261,8 +261,8 @@ final readonly class CustomerController
         $failure = ['ok' => false, 'reason' => 'UNKNOWN', 'message' => Messages::PACKAGE_FAILED];
         $input = Input::from($request);
         try {
-            $packageId = $input->string('customerPackageId', 32);
-            $serviceId = $input->string('serviceId', 32);
+            $packageId = $input->string('customerPackageId', 191);
+            $serviceId = $input->string('serviceId', 191);
             $startsAt = $input->instant('startsAt');
             $comment = $input->optionalString('comment', 1000);
             $input->consent();

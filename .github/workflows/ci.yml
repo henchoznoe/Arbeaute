@@ -14,6 +14,13 @@ jobs:
     name: Lint, types, tests, build et recette HTTP
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Sur main, le build vise la cible du déploiement : robots.txt fermé tant
+      # que c'est le domaine de recette, et catalogue lu depuis l'API en ligne
+      # dès que CATALOG_FROM_API vaut true (après le premier déploiement et
+      # l'import des données). Ailleurs : instantané versionné, robots ouvert.
+      SITE_ORIGIN: ${{ github.ref == 'refs/heads/main' && vars.HOSTINGER_SITE_ORIGIN || '' }}
+      CATALOG_URL: ${{ github.ref == 'refs/heads/main' && vars.CATALOG_FROM_API == 'true' && format('{0}/api/public/catalog', vars.HOSTINGER_SITE_ORIGIN) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

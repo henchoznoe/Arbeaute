@@ -1,21 +1,31 @@
-import { pageMeta } from '@/lib/seo'
+import { Compass } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ErrorScreen } from '@/components/ui/error-screen'
+import { Link } from '@/components/ui/link'
 
-export const meta = () =>
-  pageMeta({
-    title: 'Page introuvable — Arbeauté',
-    description: "Cette adresse n'existe pas ou plus.",
-    path: '/404',
-    index: false,
-  })
+export const meta = () => [
+  { title: 'Page introuvable | Arbeauté' },
+  { name: 'robots', content: 'noindex, nofollow' },
+]
 
-export default function NotFound() {
-  return (
-    <main className="mx-auto max-w-xl px-6 py-24 text-center">
-      <h1 className="font-heading text-3xl">Page introuvable</h1>
-      <p className="mt-4">Cette adresse n’existe pas ou plus.</p>
-      <a className="mt-8 inline-block underline" href="/">
-        Revenir à l’accueil
-      </a>
-    </main>
-  )
-}
+/** Une adresse qui ne mène à rien : on nomme les deux pages qui servent. */
+const PublicNotFound = () => (
+  <ErrorScreen
+    icon={Compass}
+    eyebrow="Arbeauté"
+    title="Cette page n’existe pas"
+    description="L’adresse est peut-être ancienne, ou mal recopiée. Reprenez depuis l’accueil, ou allez directement à la réservation."
+    actions={
+      <>
+        <Button asChild>
+          <Link href="/reservation">Prendre rendez-vous</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/">Retour à l’accueil</Link>
+        </Button>
+      </>
+    }
+  />
+)
+
+export default PublicNotFound

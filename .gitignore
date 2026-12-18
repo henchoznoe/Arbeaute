@@ -14,3 +14,4 @@ coverage/
 reports/
 .DS_Store
 .idea/
+src/content/catalog.json

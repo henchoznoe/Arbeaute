@@ -126,7 +126,7 @@ final readonly class PublicController
         $from = $query['from'] ?? null;
 
         return [
-            is_string($serviceId) && $serviceId !== '' && strlen($serviceId) <= 32 ? $serviceId : null,
+            is_string($serviceId) && $serviceId !== '' && strlen($serviceId) <= 191 ? $serviceId : null,
             is_string($from) && LocalTime::isDateKey($from) ? $from : null,
             ($query['realdeals'] ?? null) === '1',
         ];

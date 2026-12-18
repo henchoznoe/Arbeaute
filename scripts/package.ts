@@ -10,12 +10,14 @@ import { join, relative } from 'node:path'
  * publication, et le manifeste permet de ne retirer que nos propres fichiers.
  */
 
-// Un robots.txt qui interdit tout trahit un build de recette.
-if (existsSync('build/client/robots.txt')) {
-  const robots = await readFile('build/client/robots.txt', 'utf8')
-  if (/^Disallow: \/\s*$/m.test(robots))
-    throw new Error('Construire avec le profil de production avant le paquet.')
-}
+// Le site de production doit rester indexable, la recette jamais : le
+// robots.txt doit correspondre à l'adresse visée par ce déploiement.
+const production = process.env.SITE_ORIGIN === 'https://www.arbeaute-bulle.ch'
+const robots = await readFile('build/client/robots.txt', 'utf8')
+if (production === /^Disallow: \/\s*$/m.test(robots))
+  throw new Error(
+    'robots.txt ne correspond pas à la cible : reconstruire avec SITE_ORIGIN.',
+  )
 
 const installed = JSON.parse(
   await readFile('api/vendor/composer/installed.json', 'utf8'),

@@ -51,7 +51,7 @@ final readonly class BookingController
         $pdo = $this->services->pdo();
         try {
             $withRealdeals = $input->bool('hasRealdeals');
-            $serviceId = $input->string('serviceId', 32);
+            $serviceId = $input->string('serviceId', 191);
             $startsAt = $input->instant('startsAt');
             $details = CustomerDetails::read($input, $pdo);
         } catch (InvalidInput $invalid) {
@@ -125,7 +125,7 @@ final readonly class BookingController
         $input = Input::from($request);
         try {
             $withRealdeals = $input->bool('hasRealdeals');
-            $serviceId = $input->string('serviceId', 32);
+            $serviceId = $input->string('serviceId', 191);
             $startsAt = $input->instant('startsAt');
             $details = CustomerDetails::read($input, $this->services->pdo());
         } catch (InvalidInput $invalid) {
@@ -177,8 +177,8 @@ final readonly class BookingController
         $failure = ['ok' => false, 'reason' => 'UNKNOWN', 'message' => Messages::PACKAGE_FAILED];
         $input = Input::from($request);
         try {
-            $packageId = $input->string('packageId', 32);
-            $serviceId = $input->string('serviceId', 32);
+            $packageId = $input->string('packageId', 191);
+            $serviceId = $input->string('serviceId', 191);
             $startsAt = $input->instant('startsAt');
             $installments = $input->int('installmentCount');
             if (!PackageRules::isInstallmentCount($installments)) {

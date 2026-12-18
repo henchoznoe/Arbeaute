@@ -15,25 +15,31 @@
     "node": "26.x"
   },
   "scripts": {
-    "dev": "react-router dev --host 0.0.0.0",
-    "build": "react-router build",
-    "typecheck": "react-router typegen && tsc --noEmit",
+    "dev": "node scripts/catalog.ts && react-router dev --host 0.0.0.0",
+    "build": "node scripts/catalog.ts && react-router build && node scripts/seo.ts",
+    "typecheck": "node scripts/catalog.ts && react-router typegen && tsc --noEmit",
     "check": "biome check --write .",
     "check:ci": "biome check .",
     "knip": "knip",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:com": "biome check --write . && knip && pnpm typecheck && vitest run && react-router build",
+    "check:com": "biome check --write . && knip && pnpm typecheck && vitest run && pnpm build",
     "api:check": "docker compose run --rm api sh -c 'composer install --no-interaction --prefer-dist && composer check'",
-    "package": "node scripts/package.ts"
+    "package": "node scripts/package.ts",
+    "catalog": "node scripts/catalog.ts"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "5.3.2",
     "@fontsource-variable/geist": "5.3.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "isbot": "5.2.6",
+    "lucide-react": "1.94.0",
+    "radix-ui": "1.9.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.5"
+    "react-router": "8.5.5",
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
@@ -51,7 +57,9 @@
     "@types/react-dom": "19.3.0",
     "knip": "6.56.2",
     "semantic-release": "26.0.2",
+    "shadcn": "4.24.1",
     "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

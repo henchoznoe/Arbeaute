@@ -54,7 +54,8 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
    gh secret set HOSTINGER_HOST --env production
    gh secret set HOSTINGER_USER --env production
    gh secret set HOSTINGER_DEPLOY_PATH --env production
-   gh variable set HOSTINGER_SITE_ORIGIN --env production --body 'https://<domaine>'
+   gh variable set HOSTINGER_SITE_ORIGIN --body 'https://<domaine>'
+   gh variable set CATALOG_FROM_API --body 'false'
    ```
 
    `gh secret set` sans `--body` demande la valeur au clavier : elle n'apparaît ni dans l'historique du shell ni dans le dépôt.
@@ -88,3 +89,15 @@ Cela restaure les fichiers d'avant cette release. **Ça n'annule pas les migrati
 ## Contrôles locaux
 
 `scripts/test-deploy.sh` rejoue un déploiement puis un retour arrière dans un conteneur jetable, et vérifie ce qui doit être préservé. La CI le lance à chaque push. Il ne doit jamais tourner sur un compte d'hébergement.
+
+## Catalogue et pages prérendues
+
+Le build fige le catalogue (`scripts/catalog.ts`) puis prérend une page par
+soin. Sur `main`, avec `CATALOG_FROM_API=true`, il le lit depuis
+`<HOSTINGER_SITE_ORIGIN>/api/public/catalog` et **échoue** si l'API ne répond
+pas : publier un catalogue périmé sans le savoir serait pire. Ailleurs, et
+pour le tout premier déploiement, il prend `src/content/catalog.snapshot.json`.
+
+`robots.txt` n'ouvre l'indexation que si `HOSTINGER_SITE_ORIGIN` vaut
+`https://www.arbeaute-bulle.ch` ; le paquet refuse un robots.txt qui ne
+correspond pas à sa cible.

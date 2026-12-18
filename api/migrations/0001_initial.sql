@@ -3,6 +3,8 @@
 -- l'identique pour que l'import des données de Neon reste une simple copie.
 --
 -- Conventions :
+-- - identifiants en VARCHAR(191) : le seed historique de Prisma a écrit des
+--   clés lisibles (`service-<slug>`), bien plus longues qu'un cuid ;
 -- - instants en DATETIME(3), toujours en UTC (la connexion force +00:00) ;
 -- - identifiants et clés techniques en ASCII binaire ; le texte en
 --   utf8mb4_uca1400_ai_ci, insensible aux accents pour la recherche ;
@@ -11,7 +13,7 @@
 --   Le message est un code stable que l'API traduit pour l'écran.
 
 CREATE TABLE service_category (
-  id          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   slug        VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   name        VARCHAR(191) NOT NULL,
   description TEXT NULL,
@@ -26,10 +28,10 @@ CREATE TABLE service_category (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE service (
-  id                  VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                  VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   slug                VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   agendaSourceId      INT NULL,
-  categoryId          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  categoryId          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   name                VARCHAR(191) NOT NULL,
   description         TEXT NULL,
   preparationAdvice   TEXT NULL,
@@ -67,7 +69,7 @@ CREATE TABLE service (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE package (
-  id             VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id             VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   slug           VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   name           VARCHAR(191) NOT NULL,
   description    TEXT NULL,
@@ -86,8 +88,8 @@ CREATE TABLE package (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE package_service (
-  packageId VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  serviceId VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  packageId VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  serviceId VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   sortOrder INT NOT NULL DEFAULT 0,
   PRIMARY KEY (packageId, serviceId),
   KEY package_service_serviceId_idx (serviceId),
@@ -96,7 +98,7 @@ CREATE TABLE package_service (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE weekly_availability (
-  id          VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   dayOfWeek   INT         NOT NULL,
   startMinute INT         NOT NULL,
   endMinute   INT         NOT NULL,
@@ -108,8 +110,8 @@ CREATE TABLE weekly_availability (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE availability_exception (
-  id        VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  groupId   VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id        VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  groupId   VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   type      ENUM('AVAILABLE', 'UNAVAILABLE') NOT NULL,
   startsAt  DATETIME(3)  NOT NULL,
   endsAt    DATETIME(3)  NOT NULL,
@@ -124,7 +126,7 @@ CREATE TABLE availability_exception (
 -- `customerChangeCutoffHours` est repris tel quel : la version Next.js l'ignore
 -- déjà, sa suppression était prévue en deuxième release.
 CREATE TABLE booking_settings (
-  id                        VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'default',
+  id                        VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'default',
   minBookingNoticeHours     INT         NOT NULL DEFAULT 12,
   bookingHorizonMonths      INT         NOT NULL DEFAULT 3,
   customerChangeCutoffHours INT         NOT NULL DEFAULT 48,
@@ -138,7 +140,7 @@ CREATE TABLE booking_settings (
 
 -- `visibleDays` était un INT[] PostgreSQL : il devient un tableau JSON.
 CREATE TABLE agenda_settings (
-  id          VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'default',
+  id          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'default',
   visibleDays LONGTEXT    NOT NULL DEFAULT '[1,2,3,4,5,6,0]' CHECK (JSON_VALID(visibleDays)),
   createdAt   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updatedAt   DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -146,7 +148,7 @@ CREATE TABLE agenda_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE customer (
-  id              VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id              VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   identityVersion INT          NOT NULL DEFAULT 1,
   firstName       VARCHAR(191) NULL,
   lastName        VARCHAR(191) NOT NULL,
@@ -172,9 +174,9 @@ CREATE TABLE customer (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE appointment (
-  id                     VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  serviceId              VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  customerId             VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  id                     VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  serviceId              VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  customerId             VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   serviceNameSnapshot    VARCHAR(191) NOT NULL,
   servicePriceCents      INT          NOT NULL,
   serviceDurationMinutes INT          NOT NULL,
@@ -213,9 +215,9 @@ CREATE TABLE appointment (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE customer_package (
-  id                     VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  packageId              VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
-  customerId             VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                     VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  packageId              VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  customerId             VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   packageNameSnapshot    VARCHAR(191) NOT NULL,
   packagePriceCents      INT          NOT NULL,
   sessionCountSnapshot   INT          NOT NULL,
@@ -224,7 +226,7 @@ CREATE TABLE customer_package (
   validityStartsAt       DATETIME(3)  NULL,
   expiresAtOverride      DATETIME(3)  NULL,
   status                 ENUM('ACTIVE', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
-  revenueAppointmentId   VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  revenueAppointmentId   VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   cancelledAt            DATETIME(3)  NULL,
   createdAt              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updatedAt              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -241,8 +243,8 @@ CREATE TABLE customer_package (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE customer_package_service (
-  customerPackageId VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  serviceId         VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  customerPackageId VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  serviceId         VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   PRIMARY KEY (customerPackageId, serviceId),
   KEY customer_package_service_serviceId_idx (serviceId),
   CONSTRAINT customer_package_service_customerPackageId_fkey FOREIGN KEY (customerPackageId) REFERENCES customer_package (id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -250,9 +252,9 @@ CREATE TABLE customer_package_service (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE package_session (
-  id                VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  customerPackageId VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  appointmentId     VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  customerPackageId VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  appointmentId     VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   creditState       ENUM('COUNTED', 'DECISION_REQUIRED', 'RETURNED') NOT NULL DEFAULT 'COUNTED',
   createdAt         DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updatedAt         DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -264,9 +266,9 @@ CREATE TABLE package_session (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE appointment_request (
-  id                     VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  serviceId              VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  customerId             VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                     VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  serviceId              VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  customerId             VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   requestedStartsAt      DATETIME(3)  NOT NULL,
   serviceNameSnapshot    VARCHAR(191) NOT NULL,
   servicePriceCents      INT          NOT NULL,
@@ -279,7 +281,7 @@ CREATE TABLE appointment_request (
   status                 ENUM('PENDING', 'ACCEPTED', 'DECLINED', 'WITHDRAWN') NOT NULL DEFAULT 'PENDING',
   decidedAt              DATETIME(3)  NULL,
   declineReason          TEXT NULL,
-  appointmentId          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  appointmentId          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   createdAt              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updatedAt              DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -292,9 +294,9 @@ CREATE TABLE appointment_request (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE appointment_activity (
-  id                          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   type                        ENUM('CREATED', 'RESCHEDULED', 'CANCELLED') NOT NULL,
-  appointmentId               VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  appointmentId               VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   customerFirstNameSnapshot   VARCHAR(191) NULL,
   customerLastNameSnapshot    VARCHAR(191) NOT NULL,
   serviceNameSnapshot         VARCHAR(191) NOT NULL,
@@ -310,7 +312,7 @@ CREATE TABLE appointment_activity (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE audit_event (
-  id          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   actorType   ENUM('ADMIN', 'CUSTOMER') NOT NULL,
   actorId     VARCHAR(64)  NOT NULL,
   entityType  ENUM('APPOINTMENT', 'CUSTOMER', 'SERVICE', 'SERVICE_CATEGORY', 'WEEKLY_AVAILABILITY', 'AVAILABILITY_EXCEPTION', 'BOOKING_SETTINGS', 'AGENDA_SETTINGS', 'APPOINTMENT_REQUEST', 'PACKAGE', 'CUSTOMER_PACKAGE') NOT NULL,
@@ -329,13 +331,13 @@ CREATE TABLE audit_event (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE email_delivery (
-  id                  VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id                  VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   -- DAILY_DIGEST ne s'écrit plus depuis la v3 ; des envois passés le portent.
   kind                ENUM('BOOKING_CONFIRMATION', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED', 'APPOINTMENT_REMINDER', 'DAILY_DIGEST', 'WEEKLY_DIGEST', 'LATE_REQUEST_SUBMITTED', 'LATE_REQUEST_RECEIVED', 'LATE_REQUEST_DECLINED') NOT NULL,
   status              ENUM('PENDING', 'SENT', 'FAILED') NOT NULL,
   recipient           VARCHAR(254) NOT NULL,
   subject             VARCHAR(998) NOT NULL,
-  appointmentId       VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NULL,
+  appointmentId       VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   appointmentStartsAt DATETIME(3)  NULL,
   deduplicationKey    VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NULL,
   providerId          VARCHAR(191) NULL,
@@ -353,7 +355,7 @@ CREATE TABLE email_delivery (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 CREATE TABLE rate_limit_bucket (
-  id          VARCHAR(32)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  id          VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   keyHash     VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   action      VARCHAR(64)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   windowStart DATETIME(3)  NOT NULL,
@@ -465,12 +467,12 @@ BEGIN
   DECLARE found_package INT DEFAULT 0;
   DECLARE found_appointment INT DEFAULT 0;
   DECLARE package_status VARCHAR(16);
-  DECLARE package_customer VARCHAR(32);
+  DECLARE package_customer VARCHAR(191);
   DECLARE package_sessions INT;
   DECLARE package_validity INT;
   DECLARE package_override DATETIME(3);
-  DECLARE appointment_customer VARCHAR(32);
-  DECLARE appointment_service VARCHAR(32);
+  DECLARE appointment_customer VARCHAR(191);
+  DECLARE appointment_service VARCHAR(191);
   DECLARE appointment_start DATETIME(3);
   DECLARE used_credits INT DEFAULT 0;
   DECLARE first_start DATETIME(3);
@@ -530,12 +532,12 @@ BEGIN
   DECLARE found_package INT DEFAULT 0;
   DECLARE found_appointment INT DEFAULT 0;
   DECLARE package_status VARCHAR(16);
-  DECLARE package_customer VARCHAR(32);
+  DECLARE package_customer VARCHAR(191);
   DECLARE package_sessions INT;
   DECLARE package_validity INT;
   DECLARE package_override DATETIME(3);
-  DECLARE appointment_customer VARCHAR(32);
-  DECLARE appointment_service VARCHAR(32);
+  DECLARE appointment_customer VARCHAR(191);
+  DECLARE appointment_service VARCHAR(191);
   DECLARE appointment_start DATETIME(3);
   DECLARE used_credits INT DEFAULT 0;
   DECLARE first_start DATETIME(3);
@@ -611,8 +613,8 @@ FOR EACH ROW
 FOLLOWS appointment_no_confirmed_overlap_update
 BEGIN
   DECLARE found_package INT DEFAULT 0;
-  DECLARE package_id VARCHAR(32);
-  DECLARE package_customer VARCHAR(32);
+  DECLARE package_id VARCHAR(191);
+  DECLARE package_customer VARCHAR(191);
   DECLARE package_validity INT;
   DECLARE package_override DATETIME(3);
   DECLARE first_start DATETIME(3);
