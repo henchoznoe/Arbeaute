@@ -2059,6 +2059,7 @@
     "minBookingNoticeLabel": "12 heures",
     "bookingHorizonLabel": "3 mois",
     "customerChangeCutoffLabel": "24 heures",
-    "lateRequestsEnabled": false
+    "lateRequestsEnabled": false,
+    "emailsEnabled": false
   }
 }

@@ -16,7 +16,7 @@
   },
   "scripts": {
     "dev": "node scripts/catalog.ts && react-router dev --host 0.0.0.0",
-    "build": "node scripts/catalog.ts && react-router build && node scripts/seo.ts",
+    "build": "node scripts/catalog.ts && react-router build && node scripts/seo.ts && node scripts/verify-build.ts",
     "typecheck": "node scripts/catalog.ts && react-router typegen && tsc --noEmit",
     "check": "biome check --write .",
     "check:ci": "biome check .",
@@ -33,13 +33,17 @@
     "@fontsource-variable/geist": "5.3.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "date-fns": "4.4.0",
+    "date-fns-tz": "3.2.0",
     "isbot": "5.2.6",
+    "libphonenumber-js": "1.13.19",
     "lucide-react": "1.94.0",
     "radix-ui": "1.9.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.5",
-    "tailwind-merge": "3.7.3"
+    "tailwind-merge": "3.7.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

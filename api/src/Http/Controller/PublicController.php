@@ -64,6 +64,7 @@ final readonly class PublicController
                 'bookingHorizonLabel' => BookingSettings::formatHorizon($settings->bookingHorizonMonths),
                 'customerChangeCutoffLabel' => LocalTime::CUSTOMER_CHANGE_CUTOFF_HOURS . ' heures',
                 'lateRequestsEnabled' => $settings->lateRequestsEnabled,
+                'emailsEnabled' => $this->services->config->emailsEnabled(),
             ],
         ]);
     }

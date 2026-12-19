@@ -8,6 +8,16 @@
  */
 
 /**
+ * Met une majuscule à la première lettre, et à elle seule.
+ *
+ * Remplace la classe CSS `capitalize`, qui met une majuscule à *chaque* mot :
+ * appliquée à une phrase elle produisait « Créneau À Choisir », et appliquée à
+ * une date « Lundi, 17 Août 2026 ».
+ */
+export const capitalizeFirst = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1)
+
+/**
  * « 30 CHF », « 1'250 CHF », « 75.50 CHF ».
  *
  * Le formateur monétaire `fr-CH` sépare les décimales par un point, là où le

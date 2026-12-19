@@ -18,6 +18,8 @@ final readonly class Config
         public string $adminSessionSecret = '',
         public string $customerSessionSecret = '',
         public string $adminPassword = '',
+        /** Hôte SMTP : sans lui, aucun e-mail ne part et le site le dit. */
+        public string $mailHost = '',
     ) {
     }
 
@@ -30,7 +32,13 @@ final readonly class Config
             adminSessionSecret: Env::get('ADMIN_SESSION_SECRET') ?? '',
             customerSessionSecret: Env::get('CUSTOMER_SESSION_SECRET') ?? '',
             adminPassword: Env::get('ADMIN_PASSWORD') ?? '',
+            mailHost: Env::get('MAIL_HOST') ?? '',
         );
+    }
+
+    public function emailsEnabled(): bool
+    {
+        return $this->mailHost !== '';
     }
 
     public function isProduction(): bool

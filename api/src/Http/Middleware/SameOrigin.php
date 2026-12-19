@@ -31,19 +31,21 @@ final readonly class SameOrigin implements MiddlewareInterface
         return Json::write($this->responses->createResponse(), ['ok' => false, 'message' => $this->message], 403);
     }
 
+    /**
+     * Compare l'origine à l'adresse demandée, hôte **et** port. L'en-tête
+     * `Host` ne convient pas : Slim le reconstruit depuis l'adresse sans le
+     * port, si bien que `localhost:8081` y devient `localhost`.
+     */
     public static function isSameOrigin(ServerRequestInterface $request): bool
     {
-        $origin = $request->getHeaderLine('Origin');
-        $host = $request->getHeaderLine('Host');
-        if ($origin === '' || $host === '') {
+        $origin = parse_url($request->getHeaderLine('Origin'));
+        if (!is_array($origin) || !isset($origin['host'])) {
             return false;
         }
-        $parts = parse_url($origin);
-        if (!is_array($parts) || !isset($parts['host'])) {
-            return false;
-        }
-        $originHost = $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        $uri = $request->getUri();
 
-        return strcasecmp($originHost, $host) === 0;
+        return $uri->getHost() !== ''
+            && strcasecmp($origin['host'], $uri->getHost()) === 0
+            && ($origin['port'] ?? null) === $uri->getPort();
     }
 }

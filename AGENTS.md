@@ -104,6 +104,20 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
 - Tests under `tests/Http/` drive the full Slim app; read JSON with
   `self::at()`, `self::str()` and `self::arrayAt()` so PHPStan max stays clean.
 
+## Frontend conventions
+
+- Components were copied from the Next.js version and changed as little as
+  possible: `@/components/ui/link` and `@/components/ui/image` stand in for
+  `next/link` and `next/image`; `src/lib/actions/*` keep the server actions'
+  names and result shapes but call the API through `src/lib/api/client.ts`.
+- Public pages read the catalogue in route `loader`s from
+  `src/lib/catalog/catalog.server.ts` (build time only). Screens that depend on
+  the URL, the session or today's date render after mount, behind a prerendered
+  skeleton, and refresh from the API.
+- `scripts/verify-build.ts` fails the build when a public page stops being
+  prerendered or exceeds its JavaScript or image budget (full download,
+  React runtime included).
+
 ## Rules that carry over from the Next.js version
 
 - **Availability slots are never cached** — stale slots cause double bookings.

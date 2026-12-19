@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
+use Arbeaute\Http\Middleware\SameOrigin;
+use Slim\Psr7\Factory\ServerRequestFactory;
+
 /** Catalogue, créneaux, contrôle d'origine et reconnaissance d'adresse. */
 final class PublicApiTest extends ApiTestCase
 {
@@ -23,7 +26,7 @@ final class PublicApiTest extends ApiTestCase
         // Ordre alphabétique français : « Soin éclat » avant « Soin hidden ».
         self::assertSame(['svc', 'hidden'], array_column(self::arrayAt($catalog, 'bookableServices'), 'id'));
         self::assertSame(['svc'], array_column(self::arrayAt($catalog, 'sitemap'), 'slug'));
-        self::assertSame(['min' => '2026-08-09', 'max' => '2026-11-09', 'minBookingNoticeLabel' => '12 heures', 'bookingHorizonLabel' => '3 mois', 'customerChangeCutoffLabel' => '24 heures', 'lateRequestsEnabled' => false], self::at($catalog, 'booking'));
+        self::assertSame(['min' => '2026-08-09', 'max' => '2026-11-09', 'minBookingNoticeLabel' => '12 heures', 'bookingHorizonLabel' => '3 mois', 'customerChangeCutoffLabel' => '24 heures', 'lateRequestsEnabled' => false, 'emailsEnabled' => false], self::at($catalog, 'booking'));
         self::assertSame('Lundi', self::at($catalog, 'openingHours.0.day'));
     }
 
@@ -53,6 +56,17 @@ final class PublicApiTest extends ApiTestCase
 
         self::assertSame(403, $response->getStatusCode());
         self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testComparesTheOriginPortToo(): void
+    {
+        $factory = new ServerRequestFactory();
+        $local = $factory->createServerRequest('POST', 'http://localhost:8081/api/bookings');
+
+        self::assertTrue(SameOrigin::isSameOrigin($local->withHeader('Origin', 'http://localhost:8081')));
+        self::assertFalse(SameOrigin::isSameOrigin($local->withHeader('Origin', 'http://localhost:5173')));
+        self::assertFalse(SameOrigin::isSameOrigin($local->withHeader('Origin', 'http://ailleurs.example:8081')));
+        self::assertFalse(SameOrigin::isSameOrigin($local));
     }
 
     public function testTellsOnlyWhetherAnAddressIsKnown(): void

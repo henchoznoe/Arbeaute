@@ -29,6 +29,7 @@ export default {
     '/forfaits',
     '/institut',
     '/contact',
+    '/reservation',
     '/mentions-legales',
     '/conditions-generales',
     '/politique-de-confidentialite',

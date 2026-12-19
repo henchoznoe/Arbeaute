@@ -11,6 +11,10 @@ x-api-env: &api-env
   DB_PASSWORD: arbeaute
   MAIL_HOST: mailpit
   MAIL_PORT: "1025"
+  # Secrets de développement, publics par nature : jamais ceux de la production.
+  ADMIN_PASSWORD: developpement-local
+  ADMIN_SESSION_SECRET: secret-de-developpement-admin-32-caracteres
+  CUSTOMER_SESSION_SECRET: secret-de-developpement-client-32-caracteres
   # Base jetable des tests d'intégration, recréée à chaque lancement.
   DB_TEST_HOST: mariadb
   DB_TEST_PORT: "3306"

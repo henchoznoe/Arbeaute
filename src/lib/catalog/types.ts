@@ -78,5 +78,7 @@ export interface PublicCatalog {
     bookingHorizonLabel: string
     customerChangeCutoffLabel: string
     lateRequestsEnabled: boolean
+    /** Les confirmations partent-elles par e-mail ? (configuration SMTP) */
+    emailsEnabled: boolean
   }
 }

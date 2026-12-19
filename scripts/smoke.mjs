@@ -38,10 +38,12 @@ for (const [path, status, location] of expectations) {
   )
 }
 
-const spa = await fetch(`${base}/reservation`)
+// Les écrans servis par la coquille SPA (administration) ne s'indexent pas ;
+// /reservation, prérendue, reste indexable comme dans la version Next.js.
+const spa = await fetch(`${base}/admin`)
 if (!spa.headers.get('x-robots-tag')?.includes('noindex')) {
   failures++
-  console.log('FAIL /reservation doit porter X-Robots-Tag: noindex')
+  console.log('FAIL /admin doit porter X-Robots-Tag: noindex')
 }
 
 // Une écriture qui ne vient pas d'une page du site est refusée.
@@ -58,6 +60,17 @@ if (foreign.status !== 403) {
   console.log(
     `FAIL POST /api/bookings depuis une autre origine → ${foreign.status}`,
   )
+}
+
+// …mais une écriture venue du site lui-même passe, port compris.
+const own = await fetch(`${base}/api/customers/lookup`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Origin: base },
+  body: JSON.stringify({ email: 'personne@example.ch' }),
+})
+if (own.status !== 200) {
+  failures++
+  console.log(`FAIL POST /api/customers/lookup depuis le site → ${own.status}`)
 }
 
 if (failures > 0) {
