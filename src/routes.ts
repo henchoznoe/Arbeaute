@@ -17,5 +17,12 @@ export default [
   route('conditions-generales', 'pages/terms.tsx'),
   route('politique-de-confidentialite', 'pages/privacy.tsx'),
   route('offline', 'pages/offline.tsx'),
+  // L'administration : écrans rendus dans le navigateur, jamais prérendus.
+  route('admin', 'pages/admin/layout.tsx', [
+    index('pages/admin/agenda.tsx'),
+    route('login', 'pages/admin/login.tsx'),
+    route('appointments/:id', 'pages/admin/appointment.tsx'),
+    route('*', 'pages/admin/not-found.tsx'),
+  ]),
   route('*', 'pages/not-found.tsx'),
 ] satisfies RouteConfig

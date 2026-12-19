@@ -36,3 +36,7 @@ export const formatPrice = (priceCents: number): string => {
   const centimes = absoluteCents % 100
   return `${priceCents < 0 ? '-' : ''}${francs}${centimes ? `.${centimes.toString().padStart(2, '0')}` : ''}\u00a0CHF`
 }
+
+const counts = new Intl.NumberFormat('fr-CH')
+
+export const formatCount = (value: number): string => counts.format(value)

@@ -49,6 +49,25 @@ comme dans la version Next.js.
 | `POST /api/me/appointments/{id}/cancel`              | Annuler, jusqu'à 24 h avant                                                                                                                                          |
 | `POST /api/me/late-requests/{id}/withdraw`           | Retirer une demande en attente                                                                                                                                       |
 
+## Administration
+
+`POST` et `DELETE /api/admin/session` ouvrent et ferment la session de
+l'institut. Toutes les autres routes `/api/admin` passent par `AdminOnly` :
+sans session, `401` et le message « Votre session a expiré », jamais de
+donnée ; leurs réponses sont en `Cache-Control: no-store`. Elles renvoient
+les lignes brutes, dates en ISO UTC : la mise en forme (grille, superpositions,
+chiffres de la semaine) reste dans les modules purs de `src/lib/admin`.
+
+| Méthode et chemin                                             | Rôle                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/admin/session` `{ password }`                      | Connexion : `204` et cookie de 30 jours, sinon `401`. Mot de passe comparé tel quel, en temps constant                     |
+| `DELETE /api/admin/session`                                   | Déconnexion                                                                                                                |
+| `GET /api/admin/session`                                      | La session est valable ; date du jour et ce qui attend Arzu (demandes, superpositions, séances de forfait à trancher)      |
+| `GET /api/admin/agenda?date=`                                 | La semaine autour de `date` : rendez-vous (confirmés, terminés, absences), exceptions, horaires, jours affichés            |
+| `GET /api/admin/appointments/{id}`                            | Fiche d'un rendez-vous, forfait compris ; `404` s'il n'existe plus                                                         |
+| `POST /api/admin/appointments/{id}/status` `{ targetStatus }` | `NO_SHOW` ou `CONFIRMED` (rétablir) ; `409` si l'état a changé ou si l'heure se superpose désormais à un autre rendez-vous |
+| `POST /api/admin/appointments/{id}/realdeals` `{ realdeals }` | Noter ou retirer un bon Realdeals (sans effet sur une séance de forfait)                                                   |
+
 ## Limites de tentatives
 
 | Action                                    | Clé           | Limite              |
@@ -56,6 +75,7 @@ comme dans la version Next.js.
 | Réservation, forfait                      | IP et adresse | 5 par heure chacune |
 | Demande de dernière minute                | IP et adresse | 3 par 24 h chacune  |
 | Reconnaissance d'adresse, connexion, lien | IP            | 10 par 15 min       |
+| Connexion de l'institut                   | IP            | 5 par 15 min        |
 | Déplacement, annulation                   | client        | 10 par heure        |
 | Séance de forfait                         | client / IP   | 20 / 10 par heure   |
 
@@ -74,4 +94,4 @@ code d'origine.
 
 - Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
   les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- L'administration (phase 5), derrière la session `admin`.
+- Le reste de l'administration (phases 5b à 5f).

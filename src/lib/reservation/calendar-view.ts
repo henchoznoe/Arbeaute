@@ -82,6 +82,16 @@ export const clampDateKey = (
       ? maxDateKey
       : candidate
 
+export const formatCalendarDayTitle = (dateKey: string, long = false): string =>
+  new Intl.DateTimeFormat('fr-CH', {
+    timeZone: 'UTC',
+    weekday: long ? 'long' : 'short',
+    day: 'numeric',
+    month: long ? 'long' : 'short',
+  })
+    .format(parseDateKey(dateKey))
+    .replace(',', '')
+
 export const formatCalendarPeriod = (
   fromDateKey: string,
   toDateKey: string,

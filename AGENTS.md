@@ -114,6 +114,12 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   `src/lib/catalog/catalog.server.ts` (build time only). Screens that depend on
   the URL, the session or today's date render after mount, behind a prerendered
   skeleton, and refresh from the API.
+- Admin routes in `src/pages/admin/*` hold only `meta` and a `clientLoader`
+  that loads the data and the screen (`src/screens/admin/*`) together; the
+  route renders the screen through `lazy`. Without SSR, React Router ships the
+  whole route list, with every route's imports, to every public page: a route
+  that imports its screen adds about 2 KiB to the home page, a thin one about
+  0.5 KiB. Read `/api/admin` with `adminGet` (401 → login, 404 → not found).
 - `scripts/verify-build.ts` fails the build when a public page stops being
   prerendered or exceeds its JavaScript or image budget (full download,
   React runtime included).

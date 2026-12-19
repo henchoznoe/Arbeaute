@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Arbeaute\Http;
 
 use Arbeaute\Http\Action\HealthAction;
+use Arbeaute\Http\Controller\AdminController;
 use Arbeaute\Http\Controller\BookingController;
 use Arbeaute\Http\Controller\CustomerController;
 use Arbeaute\Http\Controller\PublicController;
+use Arbeaute\Http\Middleware\AdminOnly;
 use Arbeaute\Http\Middleware\JsonErrorHandler;
 use Arbeaute\Http\Middleware\SameOrigin;
 use Arbeaute\Http\Middleware\SecurityHeaders;
@@ -35,10 +37,11 @@ final class ApplicationFactory
         $public = new PublicController($services);
         $booking = new BookingController($services);
         $customer = new CustomerController($services);
+        $admin = new AdminController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($services, $public, $booking, $customer): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
@@ -60,6 +63,16 @@ final class ApplicationFactory
             $api->post('/me/appointments/{id}/move', $customer->move(...));
             $api->post('/me/appointments/{id}/cancel', $customer->cancel(...));
             $api->post('/me/late-requests/{id}/withdraw', $customer->withdrawRequest(...));
+
+            $api->post('/admin/session', $admin->signIn(...));
+            $api->delete('/admin/session', $admin->signOut(...));
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin): void {
+                $group->get('/session', $admin->session(...));
+                $group->get('/agenda', $admin->agenda(...));
+                $group->get('/appointments/{id}', $admin->appointment(...));
+                $group->post('/appointments/{id}/status', $admin->changeStatus(...));
+                $group->post('/appointments/{id}/realdeals', $admin->setRealdeals(...));
+            })->add(new AdminOnly($app->getResponseFactory(), $services->sessions()));
         })->add(new SameOrigin($app->getResponseFactory(), self::WRONG_ORIGIN));
 
         $app->addBodyParsingMiddleware();

@@ -50,6 +50,17 @@ final readonly class Input
         return $trimmed === '' ? null : $trimmed;
     }
 
+    /** Un secret tel que saisi : ni rogné, ni vide. */
+    public function secret(string $field, int $max): string
+    {
+        $value = $this->values[$field] ?? null;
+        if (!is_string($value) || $value === '' || strlen($value) > $max) {
+            throw new InvalidInput($field);
+        }
+
+        return $value;
+    }
+
     public function string(string $field, int $max): string
     {
         return $this->optionalString($field, $max) ?? throw new InvalidInput($field);

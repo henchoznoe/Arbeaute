@@ -34,7 +34,7 @@ export const apiSend = async <T>(
       credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-    if (response.status === 204) return {} as T
+    if (response.status === 204) return { ok: true } as T
     return (await response.json()) as T
   } catch {
     return null

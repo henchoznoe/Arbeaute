@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Admin;
+
+use Arbeaute\Audit\Audit;
+use Arbeaute\Database\DatabaseSignal;
+use Arbeaute\Database\Row;
+use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
+use Arbeaute\Packages\Milestones;
+use PDO;
+use PDOException;
+
+/**
+ * Port de `lib/admin/appointment-status.ts`.
+ *
+ * `COMPLETED` n'est plus jamais écrit : un rendez-vous confirmé dont l'heure est
+ * passée compte comme réalisé. Arzu ne fait que deux gestes : noter une absence,
+ * ou rétablir un rendez-vous (absent ou annulé).
+ */
+final class AppointmentStatus
+{
+    public const string CONFIRMED = 'CONFIRMED';
+    public const string NO_SHOW = 'NO_SHOW';
+
+    /** @return array{id: string, status: string, customerId: string|null} */
+    public static function change(PDO $pdo, string $appointmentId, string $target): array
+    {
+        try {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $target): array {
+                $current = Sql::rows($pdo, 'SELECT id, status, customerId, serviceNameSnapshot, occupiedStartsAt, occupiedEndsAt, allowsOverlap FROM appointment WHERE id = ? FOR UPDATE', [$appointmentId])[0] ?? null;
+                if ($current === null) {
+                    throw new AdminException(AdminException::NOT_FOUND);
+                }
+                $status = Row::string($current, 'status');
+                $allowed = $target === self::CONFIRMED ? $status !== self::CONFIRMED : $status === self::CONFIRMED;
+                if (!$allowed) {
+                    throw new AdminException(AdminException::INVALID_TRANSITION);
+                }
+
+                // Un rendez-vous qu'Arzu a volontairement superposé garde son
+                // droit : sans cette exception, le noter absent puis le rétablir
+                // le bloquerait définitivement.
+                if ($target === self::CONFIRMED && !Row::bool($current, 'allowsOverlap')) {
+                    $conflict = Sql::int(
+                        $pdo,
+                        "SELECT COUNT(*) FROM appointment WHERE id <> ? AND status = 'CONFIRMED' AND occupiedStartsAt < ? AND occupiedEndsAt > ?",
+                        [$appointmentId, Row::string($current, 'occupiedEndsAt'), Row::string($current, 'occupiedStartsAt')],
+                    );
+                    if ($conflict > 0) {
+                        throw new AdminException(AdminException::OVERLAP);
+                    }
+                }
+
+                Sql::run(
+                    $pdo,
+                    $target === self::CONFIRMED
+                        ? 'UPDATE appointment SET status = ?, cancelledAt = NULL WHERE id = ?'
+                        : 'UPDATE appointment SET status = ? WHERE id = ?',
+                    [$target, $appointmentId],
+                );
+                Sql::run($pdo, 'UPDATE package_session SET creditState = ? WHERE appointmentId = ?', [$target === self::NO_SHOW ? 'DECISION_REQUIRED' : 'COUNTED', $appointmentId]);
+                Milestones::syncForAppointment($pdo, $appointmentId);
+                Audit::write(
+                    $pdo,
+                    'ADMIN',
+                    'admin',
+                    'APPOINTMENT',
+                    $appointmentId,
+                    $target === self::CONFIRMED ? 'RESTORED' : 'UPDATED',
+                    Row::string($current, 'serviceNameSnapshot'),
+                    ['status' => $status],
+                    ['status' => $target],
+                );
+
+                return ['id' => $appointmentId, 'status' => $target, 'customerId' => Row::nullableString($current, 'customerId')];
+            });
+        } catch (PDOException $exception) {
+            if (DatabaseSignal::is($exception, 'appointment_overlap')) {
+                throw new AdminException(AdminException::OVERLAP);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Note ou retire un bon Realdeals. Sans effet sur une séance de forfait, ni
+     * quand rien ne change.
+     */
+    public static function setRealdeals(PDO $pdo, string $appointmentId, bool $hasRealdeals): void
+    {
+        Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $hasRealdeals): void {
+            $current = Sql::rows(
+                $pdo,
+                'SELECT a.hasRealdeals, a.serviceNameSnapshot, ps.id AS packageSessionId FROM appointment a LEFT JOIN package_session ps ON ps.appointmentId = a.id WHERE a.id = ? FOR UPDATE',
+                [$appointmentId],
+            )[0] ?? null;
+            if ($current === null) {
+                throw new AdminException(AdminException::NOT_FOUND);
+            }
+            if (Row::nullableString($current, 'packageSessionId') !== null || Row::bool($current, 'hasRealdeals') === $hasRealdeals) {
+                return;
+            }
+            Sql::run($pdo, 'UPDATE appointment SET hasRealdeals = ?, realdealsValidUntil = NULL WHERE id = ?', [$hasRealdeals ? 1 : 0, $appointmentId]);
+            Audit::write(
+                $pdo,
+                'ADMIN',
+                'admin',
+                'APPOINTMENT',
+                $appointmentId,
+                'UPDATED',
+                Row::string($current, 'serviceNameSnapshot'),
+                ['hasRealdeals' => Row::bool($current, 'hasRealdeals')],
+                ['hasRealdeals' => $hasRealdeals],
+            );
+        });
+    }
+}

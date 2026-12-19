@@ -1,0 +1,419 @@
+import { formatInTimeZone } from 'date-fns-tz'
+import { findAppointmentConflicts } from '@/lib/admin/conflicts'
+import type { AppointmentStatus } from '@/lib/admin/types'
+import { RESERVATION_TIME_ZONE } from '@/lib/reservation/constants'
+import { getLocalDayBounds, getLocalDayOfWeek } from '@/lib/reservation/time'
+
+export interface TimelineInterval {
+  startMinute: number
+  endMinute: number
+}
+
+interface AdminTimelineException extends TimelineInterval {
+  id: string
+  type: 'AVAILABLE' | 'UNAVAILABLE'
+  label: string | null
+}
+
+interface AdminTimelineAppointment extends TimelineInterval {
+  id: string
+  startsAt: Date
+  occupiedStartMinute: number
+  occupiedEndMinute: number
+  preparationMinutes: number
+  cleanupMinutes: number
+  customerName: string
+  customerPhone: string | null
+  /** `null` pour les rendez-vous anciens que rien ne rattache à un client. */
+  customerId: string | null
+  serviceLabel: string
+  serviceColor: string
+  source: 'PUBLIC' | 'ADMIN'
+  status: AppointmentStatus
+  conflicts: { appointmentId: string; buffersOnly: boolean }[]
+  hasVisualOverlap: boolean
+}
+
+export interface AdminTimelineDay {
+  dateKey: string
+  dayOfWeek: number
+  label: string
+  shortLabel: string
+  dayNumber: string
+  isToday: boolean
+  openings: TimelineInterval[]
+  exceptions: AdminTimelineException[]
+  appointments: AdminTimelineAppointment[]
+  timelineStartMinute: number
+  timelineEndMinute: number
+}
+
+interface WeeklyRangeInput extends TimelineInterval {
+  dayOfWeek: number
+}
+
+interface ExceptionInput {
+  id: string
+  type: 'AVAILABLE' | 'UNAVAILABLE'
+  startsAt: Date
+  endsAt: Date
+  label: string | null
+}
+
+interface AppointmentInput {
+  id: string
+  startsAt: Date
+  endsAt: Date
+  occupiedStartsAt: Date
+  occupiedEndsAt: Date
+  preparationMinutes: number
+  cleanupMinutes: number
+  customerName: string
+  customerPhone: string | null
+  customerId: string | null
+  serviceLabel: string
+  serviceColor: string
+  source: 'PUBLIC' | 'ADMIN'
+  status: AppointmentStatus
+}
+
+interface BuildTimelineDayOptions {
+  dateKey: string
+  today: string
+  label: string
+  shortLabel: string
+  weekly: WeeklyRangeInput[]
+  exceptions: ExceptionInput[]
+  appointments: AppointmentInput[]
+}
+
+const MINUTES_PER_DAY = 24 * 60
+const DEFAULT_START_MINUTE = 8 * 60
+const DEFAULT_END_MINUTE = 18 * 60
+
+const mergeMinuteIntervals = (
+  intervals: TimelineInterval[],
+): TimelineInterval[] => {
+  const sorted = intervals
+    .filter(interval => interval.startMinute < interval.endMinute)
+    .sort((first, second) => first.startMinute - second.startMinute)
+  const merged: TimelineInterval[] = []
+  for (const interval of sorted) {
+    const previous = merged.at(-1)
+    if (!previous || interval.startMinute > previous.endMinute)
+      merged.push({ ...interval })
+    else if (interval.endMinute > previous.endMinute)
+      previous.endMinute = interval.endMinute
+  }
+  return merged
+}
+
+const overlaps = (first: TimelineInterval, second: TimelineInterval): boolean =>
+  first.startMinute < second.endMinute && first.endMinute > second.startMinute
+
+const minuteInDay = (date: Date, dateKey: string): number => {
+  const { start, end } = getLocalDayBounds(dateKey)
+  if (date <= start) return 0
+  if (date >= end) return MINUTES_PER_DAY
+  return (
+    Number(formatInTimeZone(date, RESERVATION_TIME_ZONE, 'H')) * 60 +
+    Number(formatInTimeZone(date, RESERVATION_TIME_ZONE, 'm'))
+  )
+}
+
+const getTimelineBounds = (
+  openings: TimelineInterval[],
+  appointments: AdminTimelineAppointment[],
+): TimelineInterval => {
+  const relevant = [
+    ...openings,
+    ...appointments.map(appointment => ({
+      startMinute: appointment.occupiedStartMinute,
+      endMinute: appointment.occupiedEndMinute,
+    })),
+  ]
+  if (!relevant.length)
+    return {
+      startMinute: DEFAULT_START_MINUTE,
+      endMinute: DEFAULT_END_MINUTE,
+    }
+
+  const earliest = Math.min(...relevant.map(interval => interval.startMinute))
+  const latest = Math.max(...relevant.map(interval => interval.endMinute))
+  return {
+    startMinute: Math.max(0, Math.floor((earliest - 30) / 60) * 60),
+    endMinute: Math.min(MINUTES_PER_DAY, Math.ceil((latest + 30) / 60) * 60),
+  }
+}
+
+export const buildAdminTimelineDay = ({
+  dateKey,
+  today,
+  label,
+  shortLabel,
+  weekly,
+  exceptions,
+  appointments,
+}: BuildTimelineDayOptions): AdminTimelineDay => {
+  const { start, end } = getLocalDayBounds(dateKey)
+  const dailyExceptions = exceptions
+    .filter(exception => exception.startsAt < end && exception.endsAt > start)
+    .map(exception => ({
+      id: exception.id,
+      type: exception.type,
+      label: exception.label,
+      startMinute: minuteInDay(exception.startsAt, dateKey),
+      endMinute: minuteInDay(exception.endsAt, dateKey),
+    }))
+  const openings = mergeMinuteIntervals([
+    ...weekly
+      .filter(range => range.dayOfWeek === getLocalDayOfWeek(dateKey))
+      .map(range => ({
+        startMinute: range.startMinute,
+        endMinute: range.endMinute,
+      })),
+    ...dailyExceptions.filter(exception => exception.type === 'AVAILABLE'),
+  ])
+  const mappedAppointments = appointments
+    .filter(
+      appointment =>
+        appointment.occupiedStartsAt < end &&
+        appointment.occupiedEndsAt > start,
+    )
+    .map(appointment => ({
+      id: appointment.id,
+      startsAt: appointment.startsAt,
+      startMinute: minuteInDay(appointment.startsAt, dateKey),
+      endMinute: minuteInDay(appointment.endsAt, dateKey),
+      occupiedStartMinute: minuteInDay(appointment.occupiedStartsAt, dateKey),
+      occupiedEndMinute: minuteInDay(appointment.occupiedEndsAt, dateKey),
+      preparationMinutes: appointment.preparationMinutes,
+      cleanupMinutes: appointment.cleanupMinutes,
+      customerName: appointment.customerName,
+      customerPhone: appointment.customerPhone,
+      customerId: appointment.customerId,
+      serviceLabel: appointment.serviceLabel,
+      serviceColor: appointment.serviceColor,
+      source: appointment.source,
+      status: appointment.status,
+      hasVisualOverlap: false,
+    }))
+  const conflicts = findAppointmentConflicts(appointments)
+  const timelineAppointments = mappedAppointments.map(appointment => {
+    const related = conflicts.filter(
+      conflict =>
+        (conflict.firstId === appointment.id ||
+          conflict.secondId === appointment.id) &&
+        conflict.startsAt < end &&
+        conflict.endsAt > start,
+    )
+    return {
+      ...appointment,
+      hasVisualOverlap: related.length > 0,
+      conflicts: related.map(conflict => ({
+        appointmentId:
+          conflict.firstId === appointment.id
+            ? conflict.secondId
+            : conflict.firstId,
+        buffersOnly: conflict.buffersOnly,
+      })),
+    }
+  })
+  const bounds = getTimelineBounds(openings, timelineAppointments)
+
+  return {
+    dateKey,
+    dayOfWeek: getLocalDayOfWeek(dateKey),
+    label,
+    shortLabel,
+    dayNumber: dateKey.slice(-2).replace(/^0/, ''),
+    isToday: dateKey === today,
+    openings,
+    exceptions: dailyExceptions,
+    appointments: timelineAppointments,
+    timelineStartMinute: bounds.startMinute,
+    timelineEndMinute: bounds.endMinute,
+  }
+}
+
+/**
+ * L'échelle commune à toutes les colonnes de la semaine.
+ *
+ * Chaque journée calcule ses propres bornes, ce qui convient à l'écran mobile
+ * où l'on n'en regarde qu'une. Côte à côte, il faut au contraire une seule
+ * échelle : sans quoi 10:00 ne serait pas à la même hauteur d'un jour à
+ * l'autre, et la grille ne se lirait plus en travers.
+ */
+export const getWeekTimelineBounds = (
+  days: AdminTimelineDay[],
+): TimelineInterval => {
+  if (!days.length)
+    return {
+      startMinute: DEFAULT_START_MINUTE,
+      endMinute: DEFAULT_END_MINUTE,
+    }
+  return {
+    startMinute: Math.min(...days.map(day => day.timelineStartMinute)),
+    endMinute: Math.max(...days.map(day => day.timelineEndMinute)),
+  }
+}
+
+export interface TimelineLane {
+  /** Rang du rendez-vous parmi ceux qui occupent la même tranche. */
+  lane: number
+  /** Nombre de rangs à se partager la largeur de la colonne. */
+  laneCount: number
+}
+
+/**
+ * Répartit en colonnes côte à côte les rendez-vous qui se superposent.
+ *
+ * Devenu nécessaire depuis qu'Arzu peut volontairement en superposer deux :
+ * empilés au même endroit, ils se masqueraient l'un l'autre. Les rendez-vous
+ * sont regroupés par grappes de superposition, et toute une grappe partage la
+ * largeur, pour que les blocs restent alignés verticalement.
+ */
+export const assignTimelineLanes = (
+  appointments: TimelineInterval[],
+): TimelineLane[] => {
+  const order = appointments
+    .map((interval, index) => ({ interval, index }))
+    .sort(
+      (first, second) =>
+        first.interval.startMinute - second.interval.startMinute ||
+        first.index - second.index,
+    )
+  const lanes: TimelineLane[] = appointments.map(() => ({
+    lane: 0,
+    laneCount: 1,
+  }))
+  // Une grappe court tant qu'un rendez-vous commence avant la fin du plus
+  // tardif de ceux qui précèdent.
+  let cluster: Array<{ interval: TimelineInterval; index: number }> = []
+  let clusterEnd = Number.NEGATIVE_INFINITY
+
+  const flush = () => {
+    const laneEnds: number[] = []
+    for (const { interval, index } of cluster) {
+      const lane = laneEnds.findIndex(end => end <= interval.startMinute)
+      const assigned = lane === -1 ? laneEnds.length : lane
+      laneEnds[assigned] = interval.endMinute
+      ;(lanes[index] as TimelineLane).lane = assigned
+    }
+    for (const { index } of cluster)
+      (lanes[index] as TimelineLane).laneCount = laneEnds.length
+    cluster = []
+    clusterEnd = Number.NEGATIVE_INFINITY
+  }
+
+  for (const entry of order) {
+    if (cluster.length && entry.interval.startMinute >= clusterEnd) flush()
+    cluster.push(entry)
+    clusterEnd = Math.max(clusterEnd, entry.interval.endMinute)
+  }
+  if (cluster.length) flush()
+
+  return lanes
+}
+
+/**
+ * Le pas des départs proposés au survol de l'agenda.
+ *
+ * La demi-heure interdisait de caser un rendez-vous à 10:45 juste avant un
+ * autre à 11:00 ; le quart d'heure est déjà le pas des heures saisies à la
+ * main (`isAdminAppointmentTime`), les deux gestes s'accordent enfin.
+ */
+export const QUICK_ADD_STEP_MINUTES = 15
+
+/** Le plancher tactile du projet, rappelé dans `components/ui/button.tsx`. */
+export const MINIMUM_TOUCH_TARGET_PX = 44
+
+/**
+ * De combien étendre, en pixels, la zone cliquable d'une bande de
+ * pré-remplissage au-dessus et en dessous de la bande dessinée.
+ *
+ * Un quart d'heure mesure 16,5 px sur la semaine et 22,5 px sur la journée :
+ * donner 44 px à chacun des quarts d'heure d'une plage libre continue est
+ * géométriquement impossible, la place n'existe pas. La cible s'étend donc dans
+ * le vide qui entoure la bande — jamais sur la bande voisine, sans quoi l'heure
+ * atteinte deviendrait imprévisible. Une plage isolée entre deux rendez-vous
+ * atteint ainsi 44 px ; au milieu d'une longue plage libre, deux bandes
+ * voisines mènent de toute façon au même écran, à un quart d'heure près.
+ */
+export const getQuickAddTouchPadding = (
+  minute: number,
+  freeStarts: readonly number[],
+  bounds: { startMinute: number; endMinute: number },
+  pixelsPerMinute: number,
+): { top: number; bottom: number } => {
+  const drawn = QUICK_ADD_STEP_MINUTES * pixelsPerMinute
+  const missing = MINIMUM_TOUCH_TARGET_PX - drawn
+  if (missing <= 0) return { top: 0, bottom: 0 }
+
+  const free = new Set(freeStarts)
+  const roomAbove = free.has(minute - QUICK_ADD_STEP_MINUTES)
+    ? 0
+    : Math.max(0, (minute - bounds.startMinute) * pixelsPerMinute)
+  const roomBelow = free.has(minute + QUICK_ADD_STEP_MINUTES)
+    ? 0
+    : Math.max(
+        0,
+        (bounds.endMinute - minute - QUICK_ADD_STEP_MINUTES) * pixelsPerMinute,
+      )
+
+  const sides = (roomAbove > 0 ? 1 : 0) + (roomBelow > 0 ? 1 : 0)
+  if (sides === 0) return { top: 0, bottom: 0 }
+
+  const top = Math.min(missing / sides, roomAbove)
+  return { top, bottom: Math.min(missing - top, roomBelow) }
+}
+
+export const getFreeTimelineStarts = (day: AdminTimelineDay): number[] => {
+  const closures = day.exceptions.filter(
+    exception => exception.type === 'UNAVAILABLE',
+  )
+  const occupied = day.appointments
+    .filter(appointment => appointment.status === 'CONFIRMED')
+    .map(appointment => ({
+      startMinute: appointment.occupiedStartMinute,
+      endMinute: appointment.occupiedEndMinute,
+    }))
+  const starts: number[] = []
+
+  for (
+    let minute = day.timelineStartMinute;
+    minute + QUICK_ADD_STEP_MINUTES <= day.timelineEndMinute;
+    minute += QUICK_ADD_STEP_MINUTES
+  ) {
+    const candidate = {
+      startMinute: minute,
+      endMinute: minute + QUICK_ADD_STEP_MINUTES,
+    }
+    const insideOpening = day.openings.some(
+      opening =>
+        candidate.startMinute >= opening.startMinute &&
+        candidate.endMinute <= opening.endMinute,
+    )
+    if (!insideOpening) continue
+    if (closures.some(closure => overlaps(closure, candidate))) continue
+    if (occupied.some(interval => overlaps(interval, candidate))) continue
+    starts.push(minute)
+  }
+
+  return starts
+}
+
+export const formatTimelineMinute = (minute: number): string =>
+  `${Math.floor(minute / 60)
+    .toString()
+    .padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}`
+
+export const isAdminAppointmentTime = (value: string): boolean => {
+  const match = /^(\d{2}):(\d{2})$/.exec(value)
+  if (!match) return false
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  return (
+    hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && minute % 15 === 0
+  )
+}
