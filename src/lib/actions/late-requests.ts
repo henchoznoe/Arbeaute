@@ -22,3 +22,15 @@ export const createLateRequest = async (
     message:
       'La demande n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
   }
+
+/** Retire une demande encore en attente, depuis « Mes rendez-vous ». */
+export const withdrawLateRequest = async (
+  requestId: string,
+): Promise<{ ok: boolean; message: string }> =>
+  (await apiSend<{ ok: boolean; message: string }>(
+    `/api/me/late-requests/${encodeURIComponent(requestId)}/withdraw`,
+  )) ?? {
+    ok: false,
+    message:
+      'Le retrait n’a pas pu être envoyé. Vérifiez votre connexion internet, puis réessayez.',
+  }

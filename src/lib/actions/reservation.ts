@@ -31,6 +31,14 @@ export interface BookingResult {
   }
 }
 
+export interface MutationResult {
+  ok: boolean
+  message: string
+  calendar?: string
+  /** Adresse prévenue, ou `null` si rien ne part. */
+  notifiedEmail?: string | null
+}
+
 const offline = (message: string) => ({ ok: false, message }) as const
 
 /** Trois semaines autour de `fromDateKey`, en un seul aller-retour. */
@@ -73,3 +81,79 @@ export const createPublicAppointment = async (
     ),
     reason: 'UNKNOWN',
   }
+
+/** Calendrier de déplacement : heures réservables seulement. */
+export const getCustomerMoveWeekAvailability = async (
+  appointmentId: string,
+  fromDateKey: string,
+): Promise<Record<string, DayAvailability>> =>
+  (
+    await apiGet<{ days: Record<string, DayAvailability> }>(
+      `/api/me/appointments/${encodeURIComponent(appointmentId)}/availability${query({ from: fromDateKey })}`,
+    )
+  )?.days ?? {}
+
+export const getNextCustomerMoveAvailableSlot = async (
+  appointmentId: string,
+  fromDateKey: string,
+): Promise<NextAvailableSlot | null> =>
+  (
+    await apiGet<{ next: NextAvailableSlot | null }>(
+      `/api/me/appointments/${encodeURIComponent(appointmentId)}/next${query({ from: fromDateKey })}`,
+    )
+  )?.next ?? null
+
+const appointmentIdOf = (input: unknown): string =>
+  typeof input === 'object' &&
+  input !== null &&
+  'appointmentId' in input &&
+  typeof input.appointmentId === 'string'
+    ? input.appointmentId
+    : ''
+
+export const moveCustomerAppointment = async (
+  input: unknown,
+): Promise<MutationResult> => {
+  const startsAt =
+    typeof input === 'object' && input !== null && 'startsAt' in input
+      ? input.startsAt
+      : undefined
+  return (
+    (await apiSend<MutationResult>(
+      `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/move`,
+      { startsAt },
+    )) ??
+    offline(
+      'Le déplacement n’a pas pu être envoyé. Vérifiez votre connexion internet, puis réessayez.',
+    )
+  )
+}
+
+export const cancelCustomerAppointment = async (
+  input: unknown,
+): Promise<MutationResult> =>
+  (await apiSend<MutationResult>(
+    `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
+  )) ??
+  offline(
+    'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+  )
+
+/**
+ * Ouvre « Mes rendez-vous » avec l'adresse seule. Comme l'action serveur, on
+ * revient sur la page, avec `?error=invalid` si l'adresse est inconnue.
+ */
+export const identifyCustomer = async (formData: FormData): Promise<void> => {
+  const result = await apiSend<{ ok: boolean }>('/api/session', {
+    email: formData.get('email'),
+    website: formData.get('website') ?? '',
+  })
+  window.location.assign(
+    result?.ok ? '/mes-rendez-vous' : '/mes-rendez-vous?error=invalid',
+  )
+}
+
+export const logoutCustomer = async (): Promise<void> => {
+  await apiSend('/api/session', undefined, 'DELETE')
+  window.location.assign('/mes-rendez-vous')
+}

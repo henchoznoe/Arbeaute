@@ -12,6 +12,7 @@ export default [
   route('institut', 'pages/institute.tsx'),
   route('contact', 'pages/contact.tsx'),
   route('reservation', 'pages/reservation.tsx'),
+  route('mes-rendez-vous', 'pages/customer-area.tsx'),
   route('mentions-legales', 'pages/legal-notice.tsx'),
   route('conditions-generales', 'pages/terms.tsx'),
   route('politique-de-confidentialite', 'pages/privacy.tsx'),
