@@ -160,4 +160,4 @@ code d'origine.
 
 ## Ce qui viendra
 
-- L'import des données de Neon et des images de Vercel Blob (phase 7).
+- Rien de plus côté API : la suite est la recette sur Hostinger (phase 8).

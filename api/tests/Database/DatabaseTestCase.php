@@ -57,6 +57,9 @@ abstract class DatabaseTestCase extends TestCase
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         // Le journal refuse DELETE par trigger ; TRUNCATE ne déclenche pas les triggers.
         $this->pdo->exec('TRUNCATE TABLE audit_event');
+        // Un import de test (`--replace`) vide aussi les lignes de réglages.
+        $this->pdo->exec("INSERT IGNORE INTO booking_settings (id) VALUES ('default')");
+        $this->pdo->exec("INSERT IGNORE INTO agenda_settings (id) VALUES ('default')");
         $this->pdo->exec("UPDATE booking_settings SET minBookingNoticeHours = 12, bookingHorizonMonths = 3, slotIntervalMinutes = 15, lateRequestsEnabled = 0, lateRequestFloorHours = 2 WHERE id = 'default'");
         $this->pdo->exec("UPDATE site_publication SET requestedAt = NULL, dispatchedAt = NULL, publishedAt = NULL, lastError = NULL WHERE id = 'default'");
     }

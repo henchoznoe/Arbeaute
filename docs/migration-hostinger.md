@@ -174,6 +174,8 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 - [x] **Phase 6 — e-mails, crons et sauvegardes** : les neuf gabarits portés en PHP (texte et HTML, `.ics` joint), file d'envoi dans `email_delivery` (corps gardé le temps de l'envoi seulement), envoi par PHPMailer sur le SMTP Hostinger après la réponse HTTP, débit plafonné (10 par minute, 100 par jour) avec deux reprises, rappels de la veille et bilan du dimanche dédupliqués, contexte du forfait retrouvé pour tous les messages (administration comprise), écran « E-mails envoyés », renvoi et état sur la fiche d'un rendez-vous, sauvegarde nocturne `mysqldump` gardée 14 jours hors du web. Vérifié de bout en bout avec Mailpit : réservation, rappels, bilan, renvoi d'un échec. 209 tests PHPUnit (dont un envoi SMTP réel vers Mailpit), 193 tests Vitest.
 
+- [x] **Phase 7 — outil d'import** : `bin/import-export.php` lit Neon dans une transaction en lecture seule (instantané cohérent), convertit les valeurs pour MariaDB et prépare les fichiers de Vercel Blob comme un envoi de l'administration ; `bin/import-apply.php` charge le tout dans une transaction, vérifie les clés, compare comptes et sommes à l'export et annule tout au moindre écart. Répété sur la base PostgreSQL locale de la version Vercel : 30 rendez-vous, 17 clientes, 34 soins, 64 événements du journal, 31 photos sur 32 récupérées depuis Blob (la 32e n'y existe pas) ; contrôles identiques, écrans et photos vérifiés dans un preview branché sur la base importée. 212 tests PHPUnit.
+
 ### Crons à créer dans hPanel (phase 8)
 
 Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/public_html/api/bin/cron.php <tâche>`. Les horaires sont ceux du serveur ; chaque tâche raisonne en dates suisses et ne dépend d'aucune minute exacte.
@@ -211,3 +213,32 @@ Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `M
 (`php -r 'var_dump(function_exists("imagewebp"));'`), sinon l'envoi d'une photo
 est refusé avec un message clair. Les images importées de Vercel Blob (phase 7)
 devront passer par le même `MediaStore` pour avoir leurs variantes.
+
+## Import des données (phases 8 et 9)
+
+L'import se fait deux fois : sur la base de recette (phase 8), puis sur la base de production le soir de la bascule (phase 9), réservations en ligne coupées sur Vercel.
+
+1. **Export, sur le poste de Noé** (le serveur n'a pas l'extension PostgreSQL). L'adresse Neon se colle dans le terminal, jamais dans un fichier du dépôt :
+
+   ```bash
+   read -rs NEON_DATABASE_URL && export NEON_DATABASE_URL
+   docker compose run --rm -e NEON_DATABASE_URL api php bin/import-export.php storage/import-$(date +%Y%m%d-%H%M)
+   ```
+
+   Un fichier Blob introuvable arrête l'export (l'option `--drop-missing-media` n'existe que pour les répétitions sur une base de développement).
+
+2. **Envoi vers le serveur**, hors de `public_html` :
+
+   ```bash
+   rsync -a -e 'ssh -p 65002' api/storage/import-<date>/ <utilisateur>@<hôte>:import-<date>/
+   ```
+
+3. **Chargement** :
+
+   ```bash
+   ssh -p 65002 <utilisateur>@<hôte> 'cd domains/arbeaute-bulle.ch/public_html/api && php bin/import-apply.php ~/import-<date>'
+   ```
+
+   `--replace` vide d'abord les tables (recette rejouée). Le chargement demande ensuite une mise en ligne : le catalogue importé est prérendu au build suivant.
+
+4. **Nettoyage** : l'export contient des coordonnées de clientes. Supprimer `~/import-<date>` sur le serveur et `api/storage/import-<date>` sur le poste une fois les contrôles faits.
