@@ -13,7 +13,7 @@ use UnexpectedValueException;
  */
 final class Row
 {
-    /** @param array<string, mixed> $row */
+    /** @param array<mixed> $row */
     public static function string(array $row, string $column): string
     {
         $value = $row[$column] ?? null;
@@ -21,7 +21,7 @@ final class Row
         return is_string($value) ? $value : throw new UnexpectedValueException("Colonne {$column} : chaîne attendue.");
     }
 
-    /** @param array<string, mixed> $row */
+    /** @param array<mixed> $row */
     public static function nullableString(array $row, string $column): ?string
     {
         $value = $row[$column] ?? null;
@@ -29,7 +29,7 @@ final class Row
         return $value === null || is_string($value) ? $value : throw new UnexpectedValueException("Colonne {$column} : chaîne ou NULL attendu.");
     }
 
-    /** @param array<string, mixed> $row */
+    /** @param array<mixed> $row */
     public static function int(array $row, string $column): int
     {
         $value = $row[$column] ?? null;
@@ -37,7 +37,7 @@ final class Row
         return is_int($value) ? $value : throw new UnexpectedValueException("Colonne {$column} : entier attendu.");
     }
 
-    /** @param array<string, mixed> $row */
+    /** @param array<mixed> $row */
     public static function bool(array $row, string $column): bool
     {
         return self::int($row, $column) === 1;

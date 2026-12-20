@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Http\Controller;
+
+use Arbeaute\Admin\AdminActivity;
+use Arbeaute\Admin\AdminData;
+use Arbeaute\Admin\AdminException;
+use Arbeaute\Http\Input;
+use Arbeaute\Http\InvalidInput;
+use Arbeaute\Http\Json;
+use Arbeaute\Http\Services;
+use Arbeaute\Reservation\Identity;
+use Arbeaute\Reservation\LocalTime;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Le fil « Activité », les téléchargements CSV et l'effacement des
+ * coordonnées. Port de `lib/admin/activity.ts`, de la route
+ * `app/admin/data/export/[type]` et de `lib/actions/admin-data.ts`.
+ */
+final readonly class AdminDataController
+{
+    private const string BAD_EMAIL = 'Cette adresse e-mail n’est pas au bon format. Corrigez-la, puis réessayez.';
+
+    public function __construct(private Services $services)
+    {
+    }
+
+    public function activity(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $topic = is_string($query['topic'] ?? null) && array_key_exists($query['topic'], AdminActivity::TOPICS) ? $query['topic'] : 'all';
+        $page = is_string($query['page'] ?? null) && preg_match('/^\d{1,6}$/', $query['page']) === 1 ? (int) $query['page'] : 1;
+
+        return Json::write($response, ['ok' => true, 'topic' => $topic, ...AdminActivity::page($this->services->pdo(), $topic, $page)]);
+    }
+
+    /**
+     * Téléchargement ouvert par une navigation, hors du groupe `AdminOnly` :
+     * une session expirée renvoie vers la connexion et un refus vers l'écran
+     * « Données », jamais vers une page de JSON.
+     *
+     * @param array<string, string> $args
+     */
+    public function export(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        if (!$this->services->sessions()->isAdmin($request)) {
+            return self::redirect($response, '/admin/login');
+        }
+        $pdo = $this->services->pdo();
+        $query = $request->getQueryParams();
+        $text = static fn (string $name): ?string => is_string($query[$name] ?? null) && $query[$name] !== '' ? $query[$name] : null;
+        $today = LocalTime::localDateKey($this->services->clock->now());
+
+        switch ($args['type'] ?? '') {
+            case 'appointments':
+                $year = $text('year');
+                if ($year !== null && (preg_match('/^\d{4}$/', $year) !== 1 || (int) $year < 1900 || $year > substr($today, 0, 4))) {
+                    return self::redirect($response, '/admin/data?export=periode');
+                }
+                $from = $year !== null ? "{$year}-01-01" : $text('from');
+                $to = $year !== null ? "{$year}-12-31" : $text('to');
+                if (($from !== null && !LocalTime::isDateKey($from)) || ($to !== null && !LocalTime::isDateKey($to)) || ($from !== null && $to !== null && $from > $to)) {
+                    return self::redirect($response, '/admin/data?export=periode');
+                }
+                $status = $text('status');
+                if ($status !== null && !in_array($status, AdminData::STATUSES, true)) {
+                    return self::redirect($response, '/admin/data?export=statut');
+                }
+
+                return self::csv($response, AdminData::appointmentsCsv($pdo, ['from' => $from, 'to' => $to, 'status' => $status, 'activityOnly' => $year !== null]), $year !== null ? "rendez-vous-{$year}" : 'rendez-vous', $today);
+            case 'customers':
+                return self::csv($response, AdminData::customersCsv($pdo), 'clients', $today);
+            case 'catalog':
+                return self::csv($response, AdminData::catalogCsv($pdo), 'catalogue', $today);
+            case 'packages':
+                return self::csv($response, AdminData::packagesCsv($pdo), 'forfaits', $today);
+            case 'package-sessions':
+                return self::csv($response, AdminData::packageSessionsCsv($pdo), 'seances-forfaits', $today);
+            default:
+                return self::redirect($response, '/admin/data?export=introuvable');
+        }
+    }
+
+    public function previewAnonymization(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            $email = Identity::normalizeEmail(Input::from($request)->string('email', 254));
+        } catch (InvalidInput | \InvalidArgumentException) {
+            return Json::write($response, ['ok' => false, 'message' => self::BAD_EMAIL], 400);
+        }
+        $preview = AdminData::anonymizationPreview($this->services->pdo(), $email);
+        if ($preview === null) {
+            return Json::write($response, ['ok' => false, 'message' => 'Aucun client ne correspond à cette adresse. Recopiez-la depuis un de ses rendez-vous.'], 404);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => 'Client trouvé.', 'preview' => $preview]);
+    }
+
+    public function anonymize(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            $input = Input::from($request);
+            $result = AdminData::anonymize($this->services->pdo(), $input->string('customerId', 191), $input->secret('confirmation', 100));
+        } catch (InvalidInput) {
+            return Json::write($response, ['ok' => false, 'message' => 'La phrase recopiée ne correspond pas. Recopiez-la exactement, accents compris.'], 400);
+        } catch (AdminException $exception) {
+            return Json::write($response, ['ok' => false, 'message' => $exception->reason === 'invalid-confirmation'
+                ? 'La phrase ne correspond plus au nombre de rendez-vous. Relancez l’aperçu.'
+                : 'Les coordonnées de ce client ne peuvent plus être effacées.'], 409);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => "Coordonnées effacées. {$result['appointmentCount']} rendez-vous et {$result['activityCount']} activités ont été nettoyés."]);
+    }
+
+    private static function csv(ResponseInterface $response, string $csv, string $name, string $today): ResponseInterface
+    {
+        $response->getBody()->write($csv);
+
+        return $response
+            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->withHeader('Content-Disposition', "attachment; filename=\"arbeaute-{$name}-{$today}.csv\"")
+            ->withHeader('Cache-Control', 'private, no-store, max-age=0');
+    }
+
+    private static function redirect(ResponseInterface $response, string $location): ResponseInterface
+    {
+        return $response->withStatus(303)->withHeader('Location', $location)->withHeader('Cache-Control', 'no-store');
+    }
+}

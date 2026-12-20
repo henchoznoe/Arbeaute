@@ -9,6 +9,7 @@ use Arbeaute\Http\Controller\AdminAgendaController;
 use Arbeaute\Http\Controller\AdminCatalogController;
 use Arbeaute\Http\Controller\AdminController;
 use Arbeaute\Http\Controller\AdminCustomersController;
+use Arbeaute\Http\Controller\AdminDataController;
 use Arbeaute\Http\Controller\AdminSettingsController;
 use Arbeaute\Http\Controller\BookingController;
 use Arbeaute\Http\Controller\CustomerController;
@@ -46,10 +47,11 @@ final class ApplicationFactory
         $settings = new AdminSettingsController($services);
         $customers = new AdminCustomersController($services);
         $catalog = new AdminCatalogController($services);
+        $data = new AdminDataController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog, $data): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
@@ -73,8 +75,10 @@ final class ApplicationFactory
             $api->post('/me/late-requests/{id}/withdraw', $customer->withdrawRequest(...));
 
             $api->post('/admin/session', $admin->signIn(...));
+            // Hors du groupe : la session est vérifiée par l'action, qui redirige.
+            $api->get('/admin/exports/{type}', $data->export(...));
             $api->delete('/admin/session', $admin->signOut(...));
-            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers, $catalog): void {
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers, $catalog, $data): void {
                 $group->get('/session', $admin->session(...));
                 $group->get('/agenda', $admin->agenda(...));
                 $group->get('/appointments/{id}', $admin->appointment(...));
@@ -116,6 +120,9 @@ final class ApplicationFactory
                 $group->post('/package-sessions/{id}/decision', $customers->decide(...));
                 $group->post('/package-sessions/{id}/detach', $customers->detach(...));
                 $group->get('/package-credits', $customers->credits(...));
+                $group->get('/activity', $data->activity(...));
+                $group->post('/anonymization/preview', $data->previewAnonymization(...));
+                $group->post('/anonymization', $data->anonymize(...));
                 $group->get('/catalog', $catalog->catalog(...));
                 $group->post('/service-categories', $catalog->saveCategory(...));
                 $group->post('/service-categories/{id}', $catalog->saveCategory(...));

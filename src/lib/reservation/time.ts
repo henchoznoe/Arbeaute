@@ -149,5 +149,15 @@ export const formatCompactMoment = (date: Date): string =>
     }).format(date),
   )
 
+/** « 17.08.26, 08:00 » : un instant du journal, en une ligne. */
+export const formatShortMoment = (date: Date): string =>
+  new Intl.DateTimeFormat('fr-CH', {
+    timeZone: RESERVATION_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    ...timeParts,
+  }).format(date)
+
 export const formatSlotTime = (date: Date): string =>
   formatInTimeZone(date, RESERVATION_TIME_ZONE, 'HH:mm')
