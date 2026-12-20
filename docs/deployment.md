@@ -46,7 +46,7 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
 
    ```bash
    gh api -X PUT repos/henchoznoe/ArbeauteV2/environments/production \
-     -f 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[protected_branches]=false' \
      -F 'deployment_branch_policy[custom_branch_policies]=true'
    gh api -X POST repos/henchoznoe/ArbeauteV2/environments/production/deployment-branch-policies -f name=main
    gh secret set HOSTINGER_SSH_KEY --env production < ~/.ssh/arbeaute_deploy
