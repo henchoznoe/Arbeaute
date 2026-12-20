@@ -132,6 +132,8 @@ fichier remplacé n'est effacé que si plus aucune fiche ne le nomme.
 | `GET /api/admin/activity?topic=&page=`                         | Fil « Activité », vingt lignes par page : journal et activité des rendez-vous appariés (lien `activityId`, ou heures et rendez-vous pour les lignes importées), avec les noms utiles ; la mise en mots est faite par l'écran       |
 | `GET /api/admin/exports/{type}`                                | CSV (`appointments` avec `from`, `to`, `status` ou `year`, `customers`, `catalog`, `packages`, `package-sessions`) ; hors du groupe protégé : une session absente redirige vers la connexion, un refus vers `/admin/data?export=…` |
 | `POST /api/admin/anonymization/preview` `{ email }`            | Personne trouvée, nombre de rendez-vous et phrase de confirmation                                                                                                                                                                  |
+| `GET /api/admin/emails`                                        | Vingt-cinq derniers envois, échecs, envois du jour, messages en attente et plafonds                                                                                                                                                |
+| `POST /api/admin/emails/{id}/resend`                           | Reconstruit une confirmation, un déplacement ou une annulation depuis le rendez-vous et l'envoie aussitôt                                                                                                                          |
 | `POST /api/admin/anonymization` `{ customerId, confirmation }` | Efface les coordonnées (fiche, rendez-vous, activité) ; le trigger d'identité expire sa session                                                                                                                                    |
 
 ## Limites de tentatives
@@ -158,7 +160,4 @@ code d'origine.
 
 ## Ce qui viendra
 
-- Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
-  les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- L'écran « E-mails envoyés », le renvoi d'un e-mail et l'état des e-mails sur la fiche d'un rendez-vous : avec les gabarits et le SMTP (phase 6).
-- Les e-mails envoyés depuis l'administration ne portent pas encore le contexte du forfait ; il arrivera avec les gabarits (phase 6).
+- L'import des données de Neon et des images de Vercel Blob (phase 7).

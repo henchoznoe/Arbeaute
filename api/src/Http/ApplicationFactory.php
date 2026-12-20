@@ -121,6 +121,8 @@ final class ApplicationFactory
                 $group->post('/package-sessions/{id}/detach', $customers->detach(...));
                 $group->get('/package-credits', $customers->credits(...));
                 $group->get('/activity', $data->activity(...));
+                $group->get('/emails', $data->emails(...));
+                $group->post('/emails/{id}/resend', $data->resendEmail(...));
                 $group->post('/anonymization/preview', $data->previewAnonymization(...));
                 $group->post('/anonymization', $data->anonymize(...));
                 $group->get('/catalog', $catalog->catalog(...));

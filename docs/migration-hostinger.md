@@ -172,6 +172,22 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
   - [x] **5f — activité, données et aide** : fil « Activité » par sujet (appariement du journal et de l'activité porté en SQL MariaDB, y compris pour les lignes importées sans lien), téléchargements CSV (rendez-vous, relevé annuel, clients, catalogue, forfaits, séances), effacement des coordonnées avec phrase de confirmation, aide rapide. Vérifié dans le navigateur. 193 tests PHPUnit, 191 tests Vitest ; accueil à 459 Kio sur 460.
   - L'écran « E-mails envoyés », le renvoi et l'état des e-mails sur un rendez-vous passent en phase 6 : ils dépendent des gabarits, de la file SMTP et du quota Hostinger, qui remplacent les messages et limites propres à Resend.
 
+- [x] **Phase 6 — e-mails, crons et sauvegardes** : les neuf gabarits portés en PHP (texte et HTML, `.ics` joint), file d'envoi dans `email_delivery` (corps gardé le temps de l'envoi seulement), envoi par PHPMailer sur le SMTP Hostinger après la réponse HTTP, débit plafonné (10 par minute, 100 par jour) avec deux reprises, rappels de la veille et bilan du dimanche dédupliqués, contexte du forfait retrouvé pour tous les messages (administration comprise), écran « E-mails envoyés », renvoi et état sur la fiche d'un rendez-vous, sauvegarde nocturne `mysqldump` gardée 14 jours hors du web. Vérifié de bout en bout avec Mailpit : réservation, rappels, bilan, renvoi d'un échec. 209 tests PHPUnit (dont un envoi SMTP réel vers Mailpit), 193 tests Vitest.
+
+### Crons à créer dans hPanel (phase 8)
+
+Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/public_html/api/bin/cron.php <tâche>`. Les horaires sont ceux du serveur ; chaque tâche raisonne en dates suisses et ne dépend d'aucune minute exacte.
+
+| Fréquence     | Tâche           | Rôle                                                               |
+| ------------- | --------------- | ------------------------------------------------------------------ |
+| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                  |
+| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue         |
+| `0 5 * * *`   | `reminders`     | Rappels des rendez-vous du lendemain (rattrape aussi le jour même) |
+| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                      |
+| `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours        |
+
+Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` (et, si hPanel annonce d'autres plafonds, `MAIL_DAILY_LIMIT` et `MAIL_PER_MINUTE`). À vérifier en recette : `mysqldump` disponible pour le cron, et SPF/DKIM/DMARC de la boîte d'envoi (test sur mail-tester).
+
 ## Publication automatique
 
 1. Toute écriture qui se voit sur une page prérendue (groupe, prestation,

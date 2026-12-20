@@ -12,15 +12,23 @@ declare(strict_types=1);
  *                                    publication : note l'instant de lecture
  *                                    du catalogue que le site contient
  *
- * Les rappels, le bilan hebdomadaire, la file d'e-mails et la sauvegarde
- * s'ajoutent en phase 6.
+ *   php api/bin/cron.php outbox      toutes les 5 minutes : envoie les e-mails
+ *                                    en attente, au débit permis par Hostinger
+ *   php api/bin/cron.php reminders   chaque matin : rappels de la veille
+ *   php api/bin/cron.php weekly-digest  le dimanche soir : bilan d'Arzu
+ *   php api/bin/cron.php backup      chaque nuit : copie de la base
  */
 
 use Arbeaute\Catalog\GithubDispatcher;
 use Arbeaute\Catalog\Publication;
 use Arbeaute\Config;
+use Arbeaute\Database\Backup;
 use Arbeaute\Database\Database;
 use Arbeaute\Database\DatabaseConfig;
+use Arbeaute\Mail\Outbox;
+use Arbeaute\Mail\ScheduledMail;
+use Arbeaute\Mail\SmtpMailer;
+use Arbeaute\Support\SystemClock;
 use Dotenv\Dotenv;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -35,7 +43,31 @@ $task = $argv[1] ?? '';
 try {
     $pdo = Database::connect(DatabaseConfig::fromEnvironment());
     $config = Config::fromEnvironment();
+    $now = (new SystemClock())->now();
+    $drain = static function () use ($pdo, $config, $now): string {
+        if (!$config->emailsEnabled()) {
+            return 'Envoi désactivé (MAIL_HOST absent).';
+        }
+        $report = Outbox::drain($pdo, new SmtpMailer($config), $config, $now);
+
+        return "E-mails : {$report['sent']} envoyés, {$report['failed']} en échec, {$report['deferred']} reportés.";
+    };
     switch ($task) {
+        case 'outbox':
+            echo $drain(), "\n";
+            break;
+        case 'reminders':
+            $report = ScheduledMail::queueReminders($pdo, $config, $now);
+            echo "Rappels : {$report['queued']} préparés, {$report['skipped']} déjà faits, {$report['withoutEmail']} sans adresse.\n", $drain(), "\n";
+            break;
+        case 'weekly-digest':
+            $report = ScheduledMail::queueWeeklyDigest($pdo, $config, $now);
+            echo "Bilan {$report['periodLabel']} : {$report['visitCount']} visites, " . ($report['queued'] ? 'préparé' : 'non envoyé') . ".\n", $drain(), "\n";
+            break;
+        case 'backup':
+            $file = (new Backup(DatabaseConfig::fromEnvironment(), $config->backupPath()))->run($now);
+            echo "Sauvegarde : {$file}\n";
+            break;
         case 'publish':
             $dispatcher = $config->githubDispatchToken === '' ? null : new GithubDispatcher($config->githubDispatchToken, $config->githubRepository);
             echo Publication::dispatchIfDue($pdo, $dispatcher), "\n";
@@ -51,7 +83,7 @@ try {
             echo "Publication notée.\n";
             break;
         default:
-            fwrite(STDERR, "Tâche inconnue. Tâches : publish, published.\n");
+            fwrite(STDERR, "Tâche inconnue. Tâches : outbox, reminders, weekly-digest, backup, publish, published.\n");
             exit(2);
     }
 } catch (Throwable $exception) {

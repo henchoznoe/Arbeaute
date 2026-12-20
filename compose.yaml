@@ -11,6 +11,7 @@ x-api-env: &api-env
   DB_PASSWORD: arbeaute
   MAIL_HOST: mailpit
   MAIL_PORT: "1025"
+  ADMIN_NOTIFICATION_EMAIL: institut@example.ch
   # Secrets de développement, publics par nature : jamais ceux de la production.
   ADMIN_PASSWORD: developpement-local
   ADMIN_SESSION_SECRET: secret-de-developpement-admin-32-caracteres

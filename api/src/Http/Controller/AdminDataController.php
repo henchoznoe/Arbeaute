@@ -6,6 +6,7 @@ namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Admin\AdminActivity;
 use Arbeaute\Admin\AdminData;
+use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
@@ -114,6 +115,19 @@ final readonly class AdminDataController
         }
 
         return Json::write($response, ['ok' => true, 'message' => "Coordonnées effacées. {$result['appointmentCount']} rendez-vous et {$result['activityCount']} activités ont été nettoyés."]);
+    }
+
+    public function emails(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        return Json::write($response, ['ok' => true, ...AdminEmails::overview($this->services->pdo(), $this->services->config, $this->services->clock)]);
+    }
+
+    /** @param array<string, string> $args */
+    public function resendEmail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $result = AdminEmails::resend($this->services->pdo(), $args['id'] ?? '', $this->services->config, $this->services->clock, $this->services->mailer());
+
+        return Json::write($response, $result, $result['ok'] ? 200 : 409);
     }
 
     private static function csv(ResponseInterface $response, string $csv, string $name, string $today): ResponseInterface

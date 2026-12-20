@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Admin;
+
+use Arbeaute\Config;
+use Arbeaute\Database\Row;
+use Arbeaute\Database\Sql;
+use Arbeaute\Mail\Mailer;
+use Arbeaute\Mail\Outbox;
+use Arbeaute\Notifications\MailNotifier;
+use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Support\Clock;
+use PDO;
+
+/**
+ * Port de `lib/admin/emails.ts` et `lib/actions/admin-emails.ts` : les
+ * derniers e-mails, le débit d'envoi du jour, et le renvoi d'un échec.
+ */
+final class AdminEmails
+{
+    public const int PAGE_SIZE = 25;
+
+    /**
+     * Seuls les messages déclenchés par une réservation se reconstruisent à
+     * partir du rendez-vous ; un rappel ou une demande renvoyés plus tard
+     * pourraient annoncer une heure passée ou un contenu qui ne correspond plus.
+     */
+    public const array RESENDABLE_KINDS = ['BOOKING_CONFIRMATION', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED'];
+
+    /** @return array<string, mixed> */
+    public static function overview(PDO $pdo, Config $config, Clock $clock): array
+    {
+        $usage = Outbox::usage($pdo, $clock->now());
+
+        return [
+            'deliveries' => self::deliveries($pdo, null, self::PAGE_SIZE),
+            'failedCount' => Sql::int($pdo, "SELECT COUNT(*) FROM email_delivery WHERE status = 'FAILED'"),
+            'usage' => ['sentToday' => $usage['sentToday'], 'waiting' => $usage['waiting'], 'dailyLimit' => $config->mailDailyLimit, 'perMinute' => $config->mailPerMinute],
+            'emailsEnabled' => $config->emailsEnabled(),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public static function deliveries(PDO $pdo, ?string $appointmentId, int $limit): array
+    {
+        return array_map(static fn (array $row): array => [
+            'id' => Row::string($row, 'id'),
+            'kind' => Row::string($row, 'kind'),
+            'status' => Row::string($row, 'status'),
+            'recipient' => Row::string($row, 'recipient'),
+            'error' => Row::nullableString($row, 'error'),
+            'attempts' => Row::int($row, 'attempts'),
+            'appointmentId' => Row::nullableString($row, 'appointmentId'),
+            'createdAt' => LocalTime::toIso(LocalTime::fromDatabase(Row::string($row, 'createdAt'))),
+        ], Sql::rows(
+            $pdo,
+            'SELECT id, kind, status, recipient, error, attempts, appointmentId, createdAt FROM email_delivery'
+            . ($appointmentId === null ? '' : ' WHERE appointmentId = ?') . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
+            $appointmentId === null ? [] : [$appointmentId],
+        ));
+    }
+
+    /**
+     * Reconstruit le message depuis le rendez-vous (rien d'autre que l'objet et
+     * le destinataire n'est gardé), le met en file et tente l'envoi aussitôt.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public static function resend(PDO $pdo, string $deliveryId, Config $config, Clock $clock, Mailer $mailer): array
+    {
+        $delivery = Sql::rows($pdo, 'SELECT kind, status, appointmentId FROM email_delivery WHERE id = ?', [$deliveryId])[0] ?? null;
+        if ($delivery === null) {
+            return ['ok' => false, 'message' => 'Cet envoi n’est plus dans la liste. Rafraîchissez la page.'];
+        }
+        if (Row::string($delivery, 'status') === 'SENT') {
+            return ['ok' => false, 'message' => 'Cet e-mail est déjà parti.'];
+        }
+        $kind = Row::string($delivery, 'kind');
+        $appointmentId = Row::nullableString($delivery, 'appointmentId');
+        if (!in_array($kind, self::RESENDABLE_KINDS, true) || $appointmentId === null) {
+            return ['ok' => false, 'message' => 'Ce message ne peut plus être reconstruit. Seules les confirmations, les déplacements et les annulations peuvent repartir.'];
+        }
+        if (!$config->emailsEnabled()) {
+            return ['ok' => false, 'message' => 'L’envoi d’e-mails n’est pas configuré sur ce site. Vérifiez les réglages SMTP.'];
+        }
+        $appointment = Appointment::find($pdo, $appointmentId);
+        if ($appointment === null || $appointment->customerEmail === null) {
+            return ['ok' => false, 'message' => 'Le rendez-vous n’a plus d’adresse e-mail. Ajoutez-en une sur son client, puis réessayez.'];
+        }
+        $built = (new MailNotifier(static fn (): PDO => $pdo, $config, $clock))->buildForAppointment($appointment, $kind);
+        $id = Outbox::queue($pdo, $kind, $appointment->customerEmail, $built['mail'], $appointment->id, $built['attachments']);
+        Outbox::drain($pdo, $mailer, $config, $clock->now(), 5);
+        $status = Sql::rows($pdo, 'SELECT status FROM email_delivery WHERE id = ?', [$id])[0]['status'] ?? null;
+
+        return match ($status) {
+            'SENT' => ['ok' => true, 'message' => 'L’e-mail est reparti.'],
+            'PENDING' => ['ok' => true, 'message' => 'L’e-mail attend son tour : il partira dans quelques minutes.'],
+            default => ['ok' => false, 'message' => 'L’envoi a de nouveau échoué. Réessayez plus tard ; le détail est dans la liste ci-dessous.'],
+        };
+    }
+}

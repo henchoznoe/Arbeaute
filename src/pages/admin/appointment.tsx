@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import type { ClientLoaderFunctionArgs } from 'react-router'
 import type { AdminServiceOption } from '@/components/admin/service-picker'
+import type { EmailDelivery } from '@/lib/admin/emails'
 import { adminMeta } from '@/lib/admin/meta'
 import type { AppointmentStatus } from '@/lib/admin/types'
 import { adminGet } from '@/lib/api/admin'
@@ -38,6 +39,8 @@ export interface AppointmentResponse {
   }
   /** Les soins proposés à la modification ; vide si le rendez-vous n'est plus confirmé. */
   services: AdminServiceOption[]
+  /** Les cinq derniers messages de ce rendez-vous. */
+  emailDeliveries: EmailDelivery[]
 }
 
 export const clientLoader = async ({ params }: ClientLoaderFunctionArgs) =>

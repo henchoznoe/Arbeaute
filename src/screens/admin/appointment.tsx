@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
+import { AppointmentEmailStatus } from '@/components/admin/appointment-email-status'
 import { AppointmentForm } from '@/components/admin/appointment-form'
 import { AppointmentStatusActions } from '@/components/admin/appointment-status-actions'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
@@ -42,7 +43,8 @@ const statusVariants = {
 } as const
 
 const AdminAppointmentPage = () => {
-  const { appointment, services } = useLoaderData<AppointmentResponse>()
+  const { appointment, services, emailDeliveries } =
+    useLoaderData<AppointmentResponse>()
   const router = useRefresh()
   const startsAt = new Date(appointment.startsAt)
   const date = formatInTimeZone(startsAt, RESERVATION_TIME_ZONE, 'yyyy-MM-dd')
@@ -207,6 +209,9 @@ const AdminAppointmentPage = () => {
           ) : null}
         </section>
       )}
+      <div className="mt-4">
+        <AppointmentEmailStatus deliveries={emailDeliveries} />
+      </div>
     </AdminPage>
   )
 }

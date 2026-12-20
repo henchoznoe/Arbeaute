@@ -30,6 +30,10 @@ abstract class ApiTestCase extends DatabaseTestCase
     /** @var array<string, string> */
     protected array $cookies = [];
 
+    /** Vide : envoi désactivé, comme sans SMTP. */
+    protected string $mailHost = '';
+    protected \Arbeaute\Tests\Support\FakeMailer $mailer;
+
     /** Dossier jetable qui tient lieu de `public_html/media/uploads`. */
     protected string $mediaRoot = '';
 
@@ -39,6 +43,8 @@ abstract class ApiTestCase extends DatabaseTestCase
         $this->clock = new FixedClock(new DateTimeImmutable('2026-08-09T00:00:00.000Z'));
         $this->notifier = new RecordingNotifier();
         $this->cookies = [];
+        $this->mailHost = '';
+        $this->mailer = new \Arbeaute\Tests\Support\FakeMailer();
         $this->mediaRoot = sys_get_temp_dir() . '/arbeaute-media-' . bin2hex(random_bytes(4));
     }
 
@@ -74,7 +80,7 @@ abstract class ApiTestCase extends DatabaseTestCase
     protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5', array $files = []): ResponseInterface
     {
         $pdo = $this->pdo;
-        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mediaRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier);
+        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mailHost: $this->mailHost, mediaRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier, $this->mailer);
         $request = (new ServerRequestFactory())->createServerRequest($method, 'http://www.arbeaute-bulle.test' . $uri, ['REMOTE_ADDR' => $ip])
             ->withHeader('Host', 'www.arbeaute-bulle.test')
             ->withCookieParams($this->cookies);

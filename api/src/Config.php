@@ -25,6 +25,19 @@ final readonly class Config
         /** Jeton GitHub de la publication automatique ; vide : rien n'est lancé. */
         public string $githubDispatchToken = '',
         public string $githubRepository = 'henchoznoe/ArbeauteV2',
+        public int $mailPort = 465,
+        public string $mailUser = '',
+        public string $mailPassword = '',
+        /** `ssl` (465, Hostinger), `tls` (587) ou vide (Mailpit). */
+        public string $mailEncryption = 'ssl',
+        public string $mailFrom = 'noreply@arbeaute-bulle.ch',
+        /** La boîte d'Arzu : réponses des clientes, demandes et bilan du dimanche. */
+        public string $adminNotificationEmail = '',
+        /** Plafonds d'envoi du SMTP Hostinger, relevés dans hPanel. */
+        public int $mailDailyLimit = 100,
+        public int $mailPerMinute = 10,
+        /** Dossier privé des sauvegardes, hors de `public_html`. */
+        public string $backupDirectory = '',
     ) {
     }
 
@@ -41,7 +54,22 @@ final readonly class Config
             mediaRoot: Env::get('MEDIA_ROOT') ?? '',
             githubDispatchToken: Env::get('GITHUB_DISPATCH_TOKEN') ?? '',
             githubRepository: Env::get('GITHUB_REPOSITORY') ?? 'henchoznoe/ArbeauteV2',
+            mailPort: (int) (Env::get('MAIL_PORT') ?? '465'),
+            mailUser: Env::get('MAIL_USER') ?? '',
+            mailPassword: Env::get('MAIL_PASSWORD') ?? '',
+            mailEncryption: Env::get('MAIL_ENCRYPTION') ?? (Env::get('MAIL_PORT') === '587' ? 'tls' : ((Env::get('MAIL_PORT') ?? '465') === '465' ? 'ssl' : '')),
+            mailFrom: Env::get('MAIL_FROM') ?? 'noreply@arbeaute-bulle.ch',
+            adminNotificationEmail: Env::get('ADMIN_NOTIFICATION_EMAIL') ?? '',
+            mailDailyLimit: (int) (Env::get('MAIL_DAILY_LIMIT') ?? '100'),
+            mailPerMinute: (int) (Env::get('MAIL_PER_MINUTE') ?? '10'),
+            backupDirectory: Env::get('BACKUP_DIRECTORY') ?? '',
         );
+    }
+
+    /** Par défaut `domains/<domaine>/backups`, à côté de `public_html` et hors de portée du web. */
+    public function backupPath(): string
+    {
+        return $this->backupDirectory !== '' ? rtrim($this->backupDirectory, '/') : dirname(__DIR__, 3) . '/backups';
     }
 
     /** L'API est dans `public_html/api` : les fichiers envoyés vont dans `public_html/media/uploads`. */

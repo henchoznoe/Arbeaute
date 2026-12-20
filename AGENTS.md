@@ -120,6 +120,12 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   whole route list, with every route's imports, to every public page: a route
   that imports its screen adds about 2 KiB to the home page, a thin one about
   0.5 KiB. Read `/api/admin` with `adminGet` (401 → login, 404 → not found).
+- E-mails go through `Notifier` (`MailNotifier` when `MAIL_HOST` is set,
+  `SilentNotifier` otherwise): templates in `api/src/Mail/Templates.php` are
+  pure and tested; messages are queued in `email_delivery` with their body in
+  `payload`, sent by `Mail\Outbox::drain` after the response and by
+  `cron.php outbox`, and the body is cleared once sent or abandoned. Never
+  call the SMTP inside a booking transaction.
 - Anything that changes a prerendered public page must call
   `Catalog\Publication::request()` inside its transaction: that is what
   rebuilds the site (see `docs/migration-hostinger.md`, « Publication

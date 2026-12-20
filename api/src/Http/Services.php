@@ -6,6 +6,8 @@ namespace Arbeaute\Http;
 
 use Arbeaute\Config;
 use Arbeaute\Http\Session\Sessions;
+use Arbeaute\Mail\Mailer;
+use Arbeaute\Mail\SmtpMailer;
 use Arbeaute\Media\MediaStore;
 use Arbeaute\Notifications\Notifier;
 use Arbeaute\Security\RateLimiter;
@@ -27,7 +29,14 @@ final class Services
         private readonly Closure $connect,
         public readonly Clock $clock,
         public readonly Notifier $notifier,
+        /** Remplacé par un double dans les tests ; sinon le SMTP configuré. */
+        private readonly ?Mailer $mailer = null,
     ) {
+    }
+
+    public function mailer(): Mailer
+    {
+        return $this->mailer ?? new SmtpMailer($this->config);
     }
 
     public function pdo(): PDO

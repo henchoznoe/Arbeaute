@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Http\Controller;
 
+use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AppointmentStatus;
 use Arbeaute\Admin\AdminSettings;
@@ -227,6 +228,7 @@ final readonly class AdminController
                 'package' => $package,
             ],
             'services' => Row::string($row, 'status') === 'CONFIRMED' ? ServiceOptions::forAppointment($pdo, Row::string($row, 'serviceId')) : [],
+            'emailDeliveries' => AdminEmails::deliveries($pdo, Row::string($row, 'id'), 5),
         ]);
     }
 

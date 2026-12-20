@@ -43,6 +43,7 @@ export default [
     route('activity', 'pages/admin/activity.tsx'),
     route('data', 'pages/admin/data.tsx'),
     route('aide', 'pages/admin/aide.tsx'),
+    route('emails', 'pages/admin/emails.tsx'),
     route('settings', 'pages/admin/settings.tsx'),
     route('settings/agenda', 'pages/admin/settings-agenda.tsx'),
     route('settings/booking', 'pages/admin/settings-booking.tsx'),

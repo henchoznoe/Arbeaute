@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Tests\Mail;
+
+use Arbeaute\Config;
+use Arbeaute\Database\Sql;
+use Arbeaute\Mail\Outbox;
+use Arbeaute\Mail\ScheduledMail;
+use Arbeaute\Mail\SmtpMailer;
+use Arbeaute\Notifications\MailNotifier;
+use Arbeaute\Reservation\Appointment;
+use Arbeaute\Tests\Database\DatabaseTestCase;
+use Arbeaute\Tests\Support\FakeMailer;
+use Arbeaute\Tests\Support\FixedClock;
+use DateTimeImmutable;
+
+/** File d'envoi, débit, reprises, rappels, bilan et contexte de forfait. */
+final class OutboxTest extends DatabaseTestCase
+{
+    private const array MAIL = ['subject' => 'Objet', 'text' => 'Texte', 'html' => '<p>HTML</p>'];
+
+    private FakeMailer $mailer;
+    private DateTimeImmutable $now;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->pdo->exec('DELETE FROM email_delivery');
+        $this->mailer = new FakeMailer();
+        $this->now = new DateTimeImmutable('2026-08-16T06:00:00.000Z');
+        $this->bookableInstitute();
+    }
+
+    private static function config(int $perMinute = 10, int $daily = 100): Config
+    {
+        return new Config('test', 'https://www.arbeaute-bulle.test', 'test', mailHost: 'smtp.test', adminNotificationEmail: 'arzu@example.ch', mailDailyLimit: $daily, mailPerMinute: $perMinute);
+    }
+
+    public function testSendsInOrderWithinThePerMinuteCapAndForgetsTheBody(): void
+    {
+        foreach (['a@example.ch', 'b@example.ch', 'c@example.ch'] as $to) {
+            Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', $to, self::MAIL, attachments: [['filename' => 'rendez-vous.ics', 'contentType' => 'text/calendar', 'content' => "BEGIN:VCALENDAR\r\n"]]);
+        }
+        self::assertSame(['sent' => 2, 'failed' => 0, 'deferred' => 1], Outbox::drain($this->pdo, $this->mailer, self::config(perMinute: 2), $this->now));
+        self::assertCount(2, $this->mailer->sent);
+        self::assertSame("BEGIN:VCALENDAR\r\n", $this->mailer->sent[0]['attachments'][0]['content']);
+        self::assertSame(0, $this->rowCount('email_delivery', "status = 'SENT' AND payload IS NOT NULL"));
+        // Une minute plus tard, le troisième part.
+        Outbox::drain($this->pdo, $this->mailer, self::config(perMinute: 2), $this->now->modify('+61 seconds'));
+        self::assertCount(3, $this->mailer->sent);
+        self::assertSame(['sentToday' => 3, 'sentLastMinute' => 1, 'waiting' => 0], Outbox::usage($this->pdo, $this->now->modify('+61 seconds')));
+    }
+
+    public function testRetriesTwiceThenGivesUpWithoutKeepingTheBody(): void
+    {
+        Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', 'a@example.ch', self::MAIL);
+        $this->mailer->failure = 'SMTP connect() failed.';
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        // Échec passager : il attend un quart d'heure avant le prochain essai.
+        self::assertSame(['sent' => 0, 'failed' => 0, 'deferred' => 0], Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+5 minutes')));
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+16 minutes'));
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+32 minutes'));
+        $row = Sql::rows($this->pdo, 'SELECT status, attempts, error, payload IS NULL AS forgotten FROM email_delivery')[0] ?? [];
+        self::assertSame(['FAILED', 3, 'SMTP connect() failed.', 1], [$row['status'] ?? null, $row['attempts'] ?? null, $row['error'] ?? null, $row['forgotten'] ?? null]);
+    }
+
+    public function testQueuesRemindersOnceAndDropsThoseThatNoLongerHold(): void
+    {
+        // Demain 8 h et 10 h (heure suisse) ; après-demain, hors fenêtre.
+        $this->appointment('rdv1', '2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000', ['customerEmail' => 'a@example.ch', 'customerFirstName' => 'Léa']);
+        $this->appointment('rdv2', '2026-08-17 08:00:00.000', '2026-08-17 08:30:00.000', ['customerEmail' => 'b@example.ch']);
+        $this->appointment('rdv3', '2026-08-17 09:00:00.000', '2026-08-17 09:30:00.000');
+        $this->appointment('loin', '2026-08-19 06:00:00.000', '2026-08-19 06:30:00.000', ['customerEmail' => 'c@example.ch']);
+
+        self::assertSame(['queued' => 2, 'skipped' => 0, 'withoutEmail' => 1], ScheduledMail::queueReminders($this->pdo, self::config(), $this->now));
+        self::assertSame(['queued' => 0, 'skipped' => 2, 'withoutEmail' => 1], ScheduledMail::queueReminders($this->pdo, self::config(), $this->now));
+        $this->pdo->exec("UPDATE appointment SET status = 'CANCELLED' WHERE id = 'rdv2'");
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        self::assertSame(['a@example.ch'], array_column($this->mailer->sent, 'to'));
+        self::assertStringStartsWith('Rappel — votre rendez-vous lundi 17 août 2026 à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertStringContainsString('Bonjour Léa,', $this->mailer->sent[0]['text']);
+        self::assertSame(0, $this->rowCount('email_delivery', "appointmentId = 'rdv2'"));
+    }
+
+    public function testWeeklyDigestCountsRealisedVisitsOncePerWeek(): void
+    {
+        $sunday = new DateTimeImmutable('2026-08-16T18:00:00.000Z');
+        $this->appointment('lundi', '2026-08-10 06:00:00.000', '2026-08-10 07:00:00.000', ['serviceDurationMinutes' => 60, 'servicePriceCents' => 9_000]);
+        $this->appointment('mardi', '2026-08-11 06:00:00.000', '2026-08-11 06:30:00.000', ['serviceDurationMinutes' => 30, 'servicePriceCents' => 5_000, 'hasRealdeals' => 1]);
+        $this->appointment('absente', '2026-08-12 06:00:00.000', '2026-08-12 06:30:00.000', ['status' => 'NO_SHOW']);
+        $this->appointment('suivante', '2026-08-18 06:00:00.000', '2026-08-18 06:30:00.000');
+
+        $report = ScheduledMail::queueWeeklyDigest($this->pdo, self::config(), $sunday);
+        self::assertSame(['periodLabel' => 'du 10 août 2026 au 16 août 2026', 'visitCount' => 2, 'queued' => true], $report);
+        self::assertFalse(ScheduledMail::queueWeeklyDigest($this->pdo, self::config(), $sunday->modify('+30 minutes'))['queued']);
+        // Lancé lundi matin par erreur : il vise encore la semaine écoulée.
+        self::assertSame('du 10 août 2026 au 16 août 2026', ScheduledMail::queueWeeklyDigest($this->pdo, self::config(), new DateTimeImmutable('2026-08-17T05:00:00.000Z'))['periodLabel']);
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $sunday);
+        self::assertSame('arzu@example.ch', $this->mailer->sent[0]['to']);
+        self::assertSame('2 personnes reçues du 10 août 2026 au 16 août 2026', $this->mailer->sent[0]['subject']);
+        $text = str_replace("\u{00A0}", ' ', $this->mailer->sent[0]['text']);
+        foreach (['Temps de soin : 1 h 30', 'Montant réalisé : 90 CHF', 'Absences notées : 1', 'Semaine qui commence : 1 rendez-vous'] as $expected) {
+            self::assertStringContainsString($expected, $text);
+        }
+        self::assertSame('6 h 05', ScheduledMail::workedDuration(365));
+    }
+
+    public function testNotifierFindsThePackageAndAttachesTheCalendar(): void
+    {
+        $this->customer('cus');
+        $this->appointment('rdv', '2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000', ['customerId' => 'cus', 'customerEmail' => 'a@example.ch']);
+        $this->insert('customer_package', ['id' => 'cp', 'customerId' => 'cus', 'packageNameSnapshot' => 'Forfait éclat', 'packagePriceCents' => 40_000, 'sessionCountSnapshot' => 5, 'validityMonthsSnapshot' => 12, 'installmentCount' => 2, 'revenueAppointmentId' => 'rdv']);
+        $this->insert('customer_package_service', ['customerPackageId' => 'cp', 'serviceId' => 'svc']);
+        $this->insert('package_session', ['id' => 'ps', 'customerPackageId' => 'cp', 'appointmentId' => 'rdv']);
+        $pdo = $this->pdo;
+        $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
+        $appointment = Appointment::find($this->pdo, 'rdv');
+        self::assertNotNull($appointment);
+
+        self::assertSame('a@example.ch', $notifier->appointmentConfirmed($appointment));
+        $this->appointment('sans', '2026-08-18 06:00:00.000', '2026-08-18 06:30:00.000');
+        $withoutEmail = Appointment::find($this->pdo, 'sans');
+        self::assertNotNull($withoutEmail);
+        self::assertNull($notifier->appointmentCancelled($withoutEmail));
+        self::assertTrue($notifier->hasQueued());
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        self::assertSame('Forfait confirmé — lundi 17 août 2026 à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertSame('rendez-vous.ics', $this->mailer->sent[0]['attachments'][0]['filename']);
+        self::assertStringContainsString('SUMMARY:Forfait éclat — Visage — Soin — Arbeauté', str_replace("\r\n ", '', $this->mailer->sent[0]['attachments'][0]['content']));
+    }
+
+    /** Un vrai envoi SMTP vers Mailpit, le serveur de test de compose.yaml. */
+    public function testDeliversThroughSmtpToMailpit(): void
+    {
+        $mailpit = @file_get_contents('http://mailpit:8025/api/v1/info');
+        if ($mailpit === false) {
+            self::markTestSkipped('Mailpit absent : envoi SMTP réel non testé.');
+        }
+        $config = new Config('test', 'https://www.arbeaute-bulle.test', 'test', mailHost: 'mailpit', mailPort: 1025, mailEncryption: '');
+        $subject = 'Test Outbox ' . bin2hex(random_bytes(4));
+        $id = (new SmtpMailer($config))->send('cliente@example.ch', $subject, 'Bonjour Léa', '<p>Bonjour Léa</p>', [['filename' => 'rendez-vous.ics', 'contentType' => 'text/calendar', 'content' => "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"]]);
+        self::assertNotSame('', $id);
+        $search = json_decode((string) file_get_contents('http://mailpit:8025/api/v1/search?query=' . rawurlencode('subject:"' . $subject . '"')), true);
+        self::assertIsArray($search);
+        self::assertSame(1, $search['messages_count'] ?? null);
+        $message = is_array($search['messages'] ?? null) && is_array($search['messages'][0] ?? null) ? $search['messages'][0] : [];
+        self::assertSame('noreply@arbeaute-bulle.ch', is_array($message['From'] ?? null) ? ($message['From']['Address'] ?? null) : null);
+        self::assertSame(1, $message['Attachments'] ?? null);
+    }
+}
