@@ -68,6 +68,22 @@ chiffres de la semaine) reste dans les modules purs de `src/lib/admin`.
 | `POST /api/admin/appointments/{id}/status` `{ targetStatus }` | `NO_SHOW` ou `CONFIRMED` (rétablir) ; `409` si l'état a changé ou si l'heure se superpose désormais à un autre rendez-vous |
 | `POST /api/admin/appointments/{id}/realdeals` `{ realdeals }` | Noter ou retirer un bon Realdeals (sans effet sur une séance de forfait)                                                   |
 
+### Horaires et réglages
+
+| Méthode et chemin                                                         | Rôle                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/admin/availability?month=`                                      | Semaine habituelle et jours particuliers autour du mois (marge de 180 jours pour les longues périodes)                                                                                                                                                                |
+| `POST /api/admin/weekly-availability` `{ dayOfWeek, startTime, endTime }` | Ajouter une plage habituelle ; `error: invalid-range` ou `overlap-range`                                                                                                                                                                                              |
+| `DELETE /api/admin/weekly-availability/{id}`                              | Retirer une plage habituelle                                                                                                                                                                                                                                          |
+| `POST /api/admin/availability-exceptions`                                 | Créer une période d'un coup : `type`, `date`, `endDate?`, `startTime?`, `endTime?`, `label?`, `shortcut` (`CUSTOM`, `ALL_DAY`, `VACATION`, `COPY_WEEKLY`), `copyDayOfWeek?` ; `error: invalid-exception`, `overlap-exception` ou `range-too-long` (180 jours au plus) |
+| `DELETE /api/admin/availability-exception-groups/{groupId}`               | Retirer toute une période saisie en une fois                                                                                                                                                                                                                          |
+| `GET` et `POST /api/admin/settings/agenda` `{ visibleDays }`              | Jours affichés par la grille, au moins un                                                                                                                                                                                                                             |
+| `GET` et `POST /api/admin/settings/booking`                               | Les cinq règles de réservation ; le délai doit rester plus court que la période réservable (mois de 28 jours)                                                                                                                                                         |
+
+Les heures d'ouverture figurent aussi dans les pages prérendues (pied de page,
+JSON-LD) : elles y suivront par la publication automatique (phase 5e). Les
+créneaux proposés, eux, sont toujours calculés en direct.
+
 ## Limites de tentatives
 
 | Action                                    | Clé           | Limite              |
@@ -94,5 +110,5 @@ code d'origine.
 
 - Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
   les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- Le reste de l'administration (phases 5c à 5f).
+- Le reste de l'administration (phases 5d à 5f).
 - Les e-mails envoyés depuis l'administration ne portent pas encore le contexte du forfait ; il arrivera avec les gabarits (phase 6).

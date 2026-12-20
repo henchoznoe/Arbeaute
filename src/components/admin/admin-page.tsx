@@ -117,3 +117,35 @@ export const AdminPageHeader = ({
     </div>
   </header>
 )
+
+/**
+ * La colonne d'explication des pages en deux volets : le mode d'emploi et les
+ * compteurs restent visibles à gauche pendant qu'on fait défiler la liste.
+ */
+export const AdminPageAside = ({
+  children,
+  className,
+}: Readonly<{ children: ReactNode; className?: string }>) => (
+  <aside
+    className={cn(
+      'min-w-0 space-y-4 lg:sticky lg:top-24 lg:self-start',
+      className,
+    )}
+  >
+    {children}
+  </aside>
+)
+
+export const AdminPageColumns = ({
+  children,
+  className,
+}: Readonly<{ children: ReactNode; className?: string }>) => (
+  <div
+    className={cn(
+      'mt-6 grid items-start gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]',
+      className,
+    )}
+  >
+    {children}
+  </div>
+)

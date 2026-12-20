@@ -6,6 +6,7 @@ namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AppointmentStatus;
+use Arbeaute\Admin\AdminSettings;
 use Arbeaute\Admin\Conflicts;
 use Arbeaute\Admin\ServiceOptions;
 use Arbeaute\Database\Row;
@@ -130,7 +131,7 @@ final readonly class AdminController
             'ok' => true,
             'today' => $today,
             'anchor' => $anchor,
-            'visibleDays' => self::visibleDays($pdo),
+            'visibleDays' => AdminSettings::visibleDays($pdo),
             'attentionCount' => $this->attention($pdo, $now)['totalCount'],
             'appointments' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
@@ -285,22 +286,6 @@ final readonly class AdminController
             'packageCreditCount' => $packageCreditCount,
             'totalCount' => $pendingRequestCount + $conflictGroupCount + $packageCreditCount,
         ];
-    }
-
-    /**
-     * Les jours affichés par la grille, lundi d'abord. Une valeur vide ou
-     * illisible retombe sur la semaine complète.
-     *
-     * @return list<int>
-     */
-    private static function visibleDays(PDO $pdo): array
-    {
-        $raw = Sql::scalar($pdo, "SELECT visibleDays FROM agenda_settings WHERE id = 'default'");
-        $decoded = is_string($raw) ? json_decode($raw, true) : null;
-        $days = is_array($decoded) ? $decoded : [];
-        $visible = array_values(array_filter([1, 2, 3, 4, 5, 6, 0], static fn (int $day): bool => in_array($day, $days, true)));
-
-        return $visible === [] ? [1, 2, 3, 4, 5, 6, 0] : $visible;
     }
 
     /** @param array<string, mixed> $row */

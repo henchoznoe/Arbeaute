@@ -82,6 +82,21 @@ export const clampDateKey = (
       ? maxDateKey
       : candidate
 
+export const formatCalendarDayDate = (dateKey: string): string =>
+  new Intl.DateTimeFormat('fr-CH', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(parseDateKey(dateKey))
+
+export const formatCalendarMonth = (monthKey: string): string =>
+  new Intl.DateTimeFormat('fr-CH', {
+    timeZone: 'UTC',
+    month: 'long',
+    year: 'numeric',
+  }).format(parseDateKey(`${monthKey}-01`))
+
 export const formatCalendarShortDate = (dateKey: string): string =>
   new Intl.DateTimeFormat('fr-CH', {
     timeZone: 'UTC',

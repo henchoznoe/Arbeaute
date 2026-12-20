@@ -7,6 +7,7 @@ namespace Arbeaute\Http;
 use Arbeaute\Http\Action\HealthAction;
 use Arbeaute\Http\Controller\AdminAgendaController;
 use Arbeaute\Http\Controller\AdminController;
+use Arbeaute\Http\Controller\AdminSettingsController;
 use Arbeaute\Http\Controller\BookingController;
 use Arbeaute\Http\Controller\CustomerController;
 use Arbeaute\Http\Controller\PublicController;
@@ -40,10 +41,11 @@ final class ApplicationFactory
         $customer = new CustomerController($services);
         $admin = new AdminController($services);
         $agenda = new AdminAgendaController($services);
+        $settings = new AdminSettingsController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
@@ -68,7 +70,7 @@ final class ApplicationFactory
 
             $api->post('/admin/session', $admin->signIn(...));
             $api->delete('/admin/session', $admin->signOut(...));
-            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda): void {
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings): void {
                 $group->get('/session', $admin->session(...));
                 $group->get('/agenda', $admin->agenda(...));
                 $group->get('/appointments/{id}', $admin->appointment(...));
@@ -87,6 +89,15 @@ final class ApplicationFactory
                 $group->get('/late-requests', $agenda->lateRequests(...));
                 $group->post('/late-requests/{id}/accept', $agenda->acceptRequest(...));
                 $group->post('/late-requests/{id}/decline', $agenda->declineRequest(...));
+                $group->get('/availability', $settings->availability(...));
+                $group->post('/weekly-availability', $settings->addWeekly(...));
+                $group->delete('/weekly-availability/{id}', $settings->removeWeekly(...));
+                $group->post('/availability-exceptions', $settings->addException(...));
+                $group->delete('/availability-exception-groups/{groupId}', $settings->removeExceptionGroup(...));
+                $group->get('/settings/agenda', $settings->agendaSettings(...));
+                $group->post('/settings/agenda', $settings->saveAgendaSettings(...));
+                $group->get('/settings/booking', $settings->bookingSettings(...));
+                $group->post('/settings/booking', $settings->saveBookingSettings(...));
             })->add(new AdminOnly($app->getResponseFactory(), $services->sessions()));
         })->add(new SameOrigin($app->getResponseFactory(), self::WRONG_ORIGIN));
 

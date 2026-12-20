@@ -164,3 +164,61 @@ export const declineLateRequest = async (input: {
       { declineReason: input.declineReason ?? '' },
     ),
   )
+
+/**
+ * Les horaires. Un refus rend le code d'erreur que l'écran « Horaires »
+ * traduit, comme le paramètre `?error=` de la version Next.js.
+ */
+interface AvailabilityResult {
+  ok: boolean
+  error?: string
+}
+
+const availabilityResult = (
+  result: AvailabilityResult | null,
+): AvailabilityResult => result ?? { ok: false, error: 'network' }
+
+export const createWeeklyAvailability = async (input: {
+  dayOfWeek: number
+  startTime: string
+  endTime: string
+}): Promise<AvailabilityResult> =>
+  availabilityResult(
+    await apiSend<AvailabilityResult>('/api/admin/weekly-availability', input),
+  )
+
+export const deleteWeeklyAvailability = async (
+  id: string,
+): Promise<AvailabilityResult> =>
+  availabilityResult(
+    await apiSend<AvailabilityResult>(
+      `/api/admin/weekly-availability/${encodeURIComponent(id)}`,
+      undefined,
+      'DELETE',
+    ),
+  )
+
+export const createAvailabilityException = async (
+  formData: FormData,
+): Promise<AvailabilityResult> =>
+  availabilityResult(
+    await apiSend<AvailabilityResult>(
+      '/api/admin/availability-exceptions',
+      Object.fromEntries(
+        [...formData.entries()].filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      ),
+    ),
+  )
+
+export const deleteAvailabilityExceptionGroup = async (
+  groupId: string,
+): Promise<{ ok: boolean; message: string }> =>
+  orNetworkError(
+    await apiSend<{ ok: boolean; message: string }>(
+      `/api/admin/availability-exception-groups/${encodeURIComponent(groupId)}`,
+      undefined,
+      'DELETE',
+    ),
+  )
