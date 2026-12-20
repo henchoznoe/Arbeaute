@@ -15,7 +15,8 @@
       "!pnpm-lock.yaml",
       "!.react-router",
       "!build",
-      "!dist"
+      "!dist",
+      "!CHANGELOG.md"
     ]
   },
   "formatter": {
