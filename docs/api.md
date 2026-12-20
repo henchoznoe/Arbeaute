@@ -94,4 +94,5 @@ code d'origine.
 
 - Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
   les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- Le reste de l'administration (phases 5b à 5f).
+- Le reste de l'administration (phases 5c à 5f).
+- Les e-mails envoyés depuis l'administration ne portent pas encore le contexte du forfait ; il arrivera avec les gabarits (phase 6).

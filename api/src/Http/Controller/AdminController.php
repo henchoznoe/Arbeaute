@@ -7,6 +7,7 @@ namespace Arbeaute\Http\Controller;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AppointmentStatus;
 use Arbeaute\Admin\Conflicts;
+use Arbeaute\Admin\ServiceOptions;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Http\ClientIp;
@@ -224,6 +225,7 @@ final readonly class AdminController
                 'hasRealdeals' => Row::bool($row, 'hasRealdeals'),
                 'package' => $package,
             ],
+            'services' => Row::string($row, 'status') === 'CONFIRMED' ? ServiceOptions::forAppointment($pdo, Row::string($row, 'serviceId')) : [],
         ]);
     }
 
@@ -267,16 +269,19 @@ final readonly class AdminController
         return Json::write($response, ['ok' => true]);
     }
 
-    /** @return array{pendingRequestCount: int, conflictGroupCount: int, packageCreditCount: int, totalCount: int} */
+    /** @return array{pendingRequestCount: int, conflictGroupCount: int, conflictAppointmentCount: int, packageCreditCount: int, totalCount: int} */
     private function attention(PDO $pdo, DateTimeImmutable $now): array
     {
         $pendingRequestCount = (new LateRequests($pdo))->pendingCount($now);
-        $conflictGroupCount = count(Conflicts::upcoming($pdo, $now)['groups']);
+        $upcoming = Conflicts::upcoming($pdo, $now);
+        $conflictGroupCount = count($upcoming['groups']);
+        $conflictAppointmentCount = count(array_unique(array_merge(...array_map(static fn (array $c): array => [$c['firstId'], $c['secondId']], $upcoming['conflicts']))));
         $packageCreditCount = Sql::int($pdo, "SELECT COUNT(*) FROM package_session WHERE creditState = 'DECISION_REQUIRED'");
 
         return [
             'pendingRequestCount' => $pendingRequestCount,
             'conflictGroupCount' => $conflictGroupCount,
+            'conflictAppointmentCount' => $conflictAppointmentCount,
             'packageCreditCount' => $packageCreditCount,
             'totalCount' => $pendingRequestCount + $conflictGroupCount + $packageCreditCount,
         ];

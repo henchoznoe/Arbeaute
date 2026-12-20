@@ -41,4 +41,18 @@ final class RecordingNotifier implements Notifier
 
         return $customerEmail;
     }
+
+    public function appointmentSeriesConfirmed(array $appointments): ?string
+    {
+        $this->sent[] = 'series:' . count($appointments);
+
+        return $appointments[0]->customerEmail ?? null;
+    }
+
+    public function lateRequestDeclined(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, ?string $declineReason): string
+    {
+        $this->sent[] = 'late-request-declined';
+
+        return $customerEmail;
+    }
 }

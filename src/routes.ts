@@ -21,7 +21,15 @@ export default [
   route('admin', 'pages/admin/layout.tsx', [
     index('pages/admin/agenda.tsx'),
     route('login', 'pages/admin/login.tsx'),
+    route('appointments/new', 'pages/admin/appointment-new.tsx'),
     route('appointments/:id', 'pages/admin/appointment.tsx'),
+    route(
+      'appointments/:id/deplacer',
+      'pages/admin/appointment-reschedule.tsx',
+    ),
+    route('a-traiter', 'pages/admin/attention.tsx'),
+    route('conflits', 'pages/admin/conflicts.tsx'),
+    route('demandes', 'pages/admin/late-requests.tsx'),
     route('*', 'pages/admin/not-found.tsx'),
   ]),
   route('*', 'pages/not-found.tsx'),

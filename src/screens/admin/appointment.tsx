@@ -1,7 +1,15 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { CalendarClock, Copy, Gift, UserRound } from 'lucide-react'
+import {
+  CalendarClock,
+  ChevronDown,
+  Copy,
+  Gift,
+  Pencil,
+  UserRound,
+} from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
+import { AppointmentForm } from '@/components/admin/appointment-form'
 import { AppointmentStatusActions } from '@/components/admin/appointment-status-actions'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
 import { Button } from '@/components/ui/button'
@@ -34,7 +42,7 @@ const statusVariants = {
 } as const
 
 const AdminAppointmentPage = () => {
-  const { appointment } = useLoaderData<AppointmentResponse>()
+  const { appointment, services } = useLoaderData<AppointmentResponse>()
   const router = useRefresh()
   const startsAt = new Date(appointment.startsAt)
   const date = formatInTimeZone(startsAt, RESERVATION_TIME_ZONE, 'yyyy-MM-dd')
@@ -161,19 +169,44 @@ const AdminAppointmentPage = () => {
         </Button>
       </div>
 
-      {/* La modification des informations revient avec le formulaire de
-          rendez-vous (phase 5b) ; d'ici là, l'écran les affiche. */}
-      <section className="mt-4 rounded-2xl border bg-card p-4">
-        <h2 className="font-semibold">Informations conservées</h2>
-        <p className="mt-2 break-words text-sm text-muted-foreground">
-          {appointment.customerEmail ?? 'Sans adresse e-mail'}
-        </p>
-        {appointment.comment ? (
-          <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">
-            {appointment.comment}
+      {appointment.status === 'CONFIRMED' ? (
+        <details className="group mt-4 rounded-2xl border bg-card">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <Pencil className="size-4 text-primary" />
+            <span>Modifier les informations</span>
+            <ChevronDown className="ml-auto size-4 transition group-open:rotate-180" />
+          </summary>
+          <div className="border-t p-3 sm:p-5">
+            <AppointmentForm
+              key={`${appointment.id}-${appointment.startsAt}`}
+              services={services}
+              appointment={{
+                id: appointment.id,
+                serviceId: appointment.serviceId,
+                date,
+                time,
+                firstName: appointment.customerFirstName,
+                lastName: appointment.customerLastName,
+                email: appointment.customerEmail,
+                phone: appointment.customerPhone,
+                comment: appointment.comment,
+              }}
+            />
+          </div>
+        </details>
+      ) : (
+        <section className="mt-4 rounded-2xl border bg-card p-4">
+          <h2 className="font-semibold">Informations conservées</h2>
+          <p className="mt-2 break-words text-sm text-muted-foreground">
+            {appointment.customerEmail ?? 'Sans adresse e-mail'}
           </p>
-        ) : null}
-      </section>
+          {appointment.comment ? (
+            <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm text-muted-foreground">
+              {appointment.comment}
+            </p>
+          ) : null}
+        </section>
+      )}
     </AdminPage>
   )
 }

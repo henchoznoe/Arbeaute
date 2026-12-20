@@ -23,4 +23,9 @@ interface Notifier
 
     /** Prévient Arzu, et accuse réception à la personne ; rend l'adresse de l'accusé. */
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): ?string;
+
+    /** @param list<Appointment> $appointments Une répétition créée par Arzu : un seul message pour toutes les dates. */
+    public function appointmentSeriesConfirmed(array $appointments): ?string;
+
+    public function lateRequestDeclined(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, ?string $declineReason): ?string;
 }

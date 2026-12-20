@@ -1,0 +1,591 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Admin;
+
+use Arbeaute\Audit\Audit;
+use Arbeaute\Database\BookingLock;
+use Arbeaute\Database\DatabaseSignal;
+use Arbeaute\Database\Row;
+use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
+use Arbeaute\Packages\Milestones;
+use Arbeaute\Packages\PackageRules;
+use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\AppointmentWriter;
+use Arbeaute\Reservation\Availability\Availability;
+use Arbeaute\Reservation\Availability\PdoWindowLoader;
+use Arbeaute\Reservation\Availability\ServiceTimings;
+use Arbeaute\Reservation\Availability\Slot;
+use Arbeaute\Reservation\Customers;
+use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Support\Id;
+use DateTimeImmutable;
+use LogicException;
+use PDO;
+use PDOException;
+
+/**
+ * Port de `lib/admin/agenda.ts` et `lib/admin/reschedule.ts` : les rendez-vous
+ * qu'Arzu ajoute, modifie, répète, annule ou déplace.
+ *
+ * Contrairement au site public, Arzu peut placer un rendez-vous hors ouverture
+ * ou par-dessus un autre, à condition de le confirmer. Une superposition
+ * confirmée est marquée `allowsOverlap` d'après le conflit réellement constaté :
+ * déplacer plus tard ce rendez-vous sur une heure libre lève la marque.
+ */
+final class AdminAppointments
+{
+    public const int MAX_SERIES_OCCURRENCES = 24;
+    public const int MAX_SERIES_INTERVAL_WEEKS = 12;
+    private const int MINUTE = 60;
+
+    /**
+     * Les deux réserves qu'un horaire peut soulever, constatées d'un coup :
+     * Arzu confirme une fois, pas une fois par motif. Ce n'est qu'un préalable
+     * d'affichage ; la transaction refait le contrôle des superpositions.
+     *
+     * @return array{insidePublicHours: bool, conflictTime: string|null}
+     */
+    public static function placement(PDO $pdo, string $serviceId, DateTimeImmutable $startsAt, ?string $appointmentId = null): array
+    {
+        $service = self::service($pdo, $serviceId) ?? throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+        $occupied = self::occupied($startsAt, $service);
+        $conflict = self::firstConflict($pdo, $occupied, $appointmentId);
+
+        return [
+            'insidePublicHours' => self::insidePublicOpening($pdo, $occupied),
+            'conflictTime' => $conflict === null ? null : LocalTime::formatSlotTime($conflict),
+        ];
+    }
+
+    /**
+     * Crée ou modifie un rendez-vous. Rend le rendez-vous écrit et, pour une
+     * modification, l'heure et le soin d'avant : seul un changement de l'un ou
+     * de l'autre justifie d'écrire à la personne.
+     *
+     * @param array{appointmentId: ?string, customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOverlap: bool} $input
+     * @return array{appointment: Appointment, previous: array{startsAt: DateTimeImmutable, serviceId: string}|null}
+     */
+    public static function save(PDO $pdo, array $input, DateTimeImmutable $now): array
+    {
+        try {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($input, $now): array {
+                BookingLock::acquire($pdo);
+                $current = null;
+                if ($input['appointmentId'] !== null) {
+                    $current = Appointment::find($pdo, $input['appointmentId'], forUpdate: true)
+                        ?? throw new AdminException(AdminException::NOT_FOUND);
+                }
+                $service = self::service($pdo, $input['serviceId']);
+                if ($service === null || ($service['isArchived'] && $service['id'] !== $current?->serviceId && $input['customerPackageId'] === null)) {
+                    throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+                }
+
+                $occupied = self::occupied($input['startsAt'], $service);
+                $conflict = self::firstConflict($pdo, $occupied, $input['appointmentId']);
+                if ($conflict !== null && !$input['acknowledgeOverlap']) {
+                    throw new AdminException(AdminException::OVERLAP, LocalTime::formatSlotTime($conflict));
+                }
+
+                $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone'], 'ADMIN');
+                if ($input['customerPackageId'] !== null) {
+                    // Une séance se rattache à la création, jamais après coup.
+                    if ($current !== null) {
+                        throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+                    }
+                    self::requirePackageCapacity($pdo, $input['customerPackageId'], $customer->id, $service['id'], [$input['startsAt']], $now);
+                }
+
+                if ($current === null) {
+                    $id = AppointmentWriter::insertConfirmed($pdo, [
+                        'serviceId' => $service['id'],
+                        'customerId' => $customer->id,
+                        'serviceName' => $service['name'],
+                        'priceCents' => $service['priceCents'],
+                        'durationMinutes' => $service['durationMinutes'],
+                        'preparationMinutes' => $service['preparationMinutes'],
+                        'cleanupMinutes' => $service['cleanupMinutes'],
+                        'startsAt' => $input['startsAt'],
+                        'firstName' => $input['firstName'],
+                        'lastName' => $input['lastName'],
+                        'email' => $input['email'],
+                        'phone' => $input['phone'],
+                        'comment' => $input['comment'],
+                        'hasRealdeals' => $input['hasRealdeals'] && $input['customerPackageId'] === null,
+                        'source' => 'ADMIN',
+                        'allowsOverlap' => $conflict !== null,
+                    ]);
+                    if ($input['customerPackageId'] !== null) {
+                        self::attachPackageSession($pdo, $input['customerPackageId'], $id);
+                    }
+                    $created = self::load($pdo, $id);
+                    Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $id, 'CREATED', $created->serviceName, after: [
+                        'serviceId' => $created->serviceId,
+                        ...self::auditValues($created),
+                        'status' => $created->status,
+                        // Une superposition assumée laisse une trace : c'est une
+                        // décision, pas un accident, et elle doit se relire.
+                        ...($conflict !== null ? ['allowsOverlap' => true] : []),
+                    ]);
+
+                    return ['appointment' => $created, 'previous' => null];
+                }
+
+                $before = $current;
+                $bounds = AppointmentWriter::bounds($input['startsAt'], $service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']);
+                Sql::run(
+                    $pdo,
+                    'UPDATE appointment SET serviceId = ?, customerId = ?, serviceNameSnapshot = ?, servicePriceCents = ?, serviceDurationMinutes = ?,
+                        preparationMinutes = ?, cleanupMinutes = ?, startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
+                        customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?
+                     WHERE id = ?',
+                    [
+                        $service['id'], $customer->id, $service['name'], $service['priceCents'], $service['durationMinutes'],
+                        $service['preparationMinutes'], $service['cleanupMinutes'],
+                        $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
+                        $input['firstName'], $input['lastName'], Customers::searchName($input['firstName'], $input['lastName']),
+                        $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0,
+                        $before->id,
+                    ],
+                );
+                Milestones::syncForAppointment($pdo, $before->id);
+                $updated = self::load($pdo, $before->id, $before->startsAt);
+                $identityChanged = $before->customerFirstName !== $updated->customerFirstName
+                    || $before->customerLastName !== $updated->customerLastName
+                    || $before->customerEmail !== $updated->customerEmail
+                    || $before->customerPhone !== $updated->customerPhone;
+                Audit::write(
+                    $pdo,
+                    'ADMIN',
+                    'admin',
+                    'APPOINTMENT',
+                    $updated->id,
+                    'UPDATED',
+                    $updated->serviceName,
+                    ['serviceId' => $before->serviceId, ...self::auditValues($before)],
+                    [
+                        'serviceId' => $updated->serviceId,
+                        ...self::auditValues($updated),
+                        ...($identityChanged ? ['identityChanged' => true] : []),
+                        ...($before->comment !== $updated->comment ? ['noteChanged' => true] : []),
+                        ...($conflict !== null ? ['allowsOverlap' => true] : []),
+                    ],
+                );
+
+                return ['appointment' => $updated, 'previous' => ['startsAt' => $before->startsAt, 'serviceId' => $before->serviceId]];
+            });
+        } catch (PDOException $exception) {
+            if (DatabaseSignal::is($exception, 'appointment_overlap')) {
+                throw new AdminException(AdminException::OVERLAP);
+            }
+            if (str_starts_with((string) DatabaseSignal::code($exception), 'customer_package')) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Les dates d'une répétition et leurs réserves, sans rien écrire.
+     *
+     * @param array{serviceId: string, customerPackageId: ?string, date: string, minute: int, occurrenceCount: int, intervalWeeks: int} $input
+     * @return array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, occupiedStartsAtTime: string, occupiedEndsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}
+     */
+    public static function previewSeries(PDO $pdo, array $input): array
+    {
+        return self::validateSeries($pdo, $input)['preview'];
+    }
+
+    /**
+     * Crée toute la répétition, ou rien. Superposer reste un geste à l'unité :
+     * une date qui tombe sur un rendez-vous existant refuse toute la série.
+     *
+     * @param array{serviceId: string, customerPackageId: ?string, hasRealdeals: bool, date: string, minute: int, occurrenceCount: int, intervalWeeks: int, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool} $input
+     * @return list<Appointment>
+     */
+    public static function createSeries(PDO $pdo, array $input, DateTimeImmutable $now): array
+    {
+        try {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($input, $now): array {
+                BookingLock::acquire($pdo);
+                $validation = self::validateSeries($pdo, $input);
+                if ($validation['preview']['conflictCount'] > 0) {
+                    throw new AdminSeriesException(AdminSeriesException::CONFLICT, $validation['preview']);
+                }
+                if ($validation['preview']['outsidePublicHoursCount'] > 0 && !$input['acknowledgeOutsideHours']) {
+                    throw new AdminSeriesException(AdminSeriesException::OUTSIDE_HOURS, $validation['preview']);
+                }
+                $service = $validation['service'];
+                $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone'], 'ADMIN');
+                if ($input['customerPackageId'] !== null) {
+                    self::requirePackageCapacity($pdo, $input['customerPackageId'], $customer->id, $service['id'], $validation['startsAt'], $now);
+                }
+
+                $created = [];
+                foreach ($validation['startsAt'] as $startsAt) {
+                    $id = AppointmentWriter::insertConfirmed($pdo, [
+                        'serviceId' => $service['id'],
+                        'customerId' => $customer->id,
+                        'serviceName' => $service['name'],
+                        'priceCents' => $service['priceCents'],
+                        'durationMinutes' => $service['durationMinutes'],
+                        'preparationMinutes' => $service['preparationMinutes'],
+                        'cleanupMinutes' => $service['cleanupMinutes'],
+                        'startsAt' => $startsAt,
+                        'firstName' => $input['firstName'],
+                        'lastName' => $input['lastName'],
+                        'email' => $input['email'],
+                        'phone' => $input['phone'],
+                        'comment' => $input['comment'],
+                        'hasRealdeals' => $input['hasRealdeals'] && $input['customerPackageId'] === null,
+                        'source' => 'ADMIN',
+                    ]);
+                    if ($input['customerPackageId'] !== null) {
+                        Sql::run($pdo, 'INSERT INTO package_session (id, customerPackageId, appointmentId) VALUES (?, ?, ?)', [Id::generate(), $input['customerPackageId'], $id]);
+                    }
+                    $appointment = self::load($pdo, $id);
+                    Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $id, 'CREATED', $appointment->serviceName, after: [
+                        'serviceId' => $appointment->serviceId,
+                        ...self::auditValues($appointment),
+                        'status' => $appointment->status,
+                        'series' => true,
+                    ]);
+                    $created[] = $appointment;
+                }
+                if ($input['customerPackageId'] !== null) {
+                    Milestones::sync($pdo, $input['customerPackageId']);
+                }
+
+                return $created;
+            });
+        } catch (PDOException $exception) {
+            if (DatabaseSignal::is($exception, 'appointment_overlap')) {
+                throw new AdminSeriesException(AdminSeriesException::CONFLICT, self::previewSeries($pdo, $input));
+            }
+            if (str_starts_with((string) DatabaseSignal::code($exception), 'customer_package')) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
+            throw $exception;
+        }
+    }
+
+    /** Annule un rendez-vous confirmé ; une séance de forfait attend la décision d'Arzu. */
+    public static function cancel(PDO $pdo, string $appointmentId, DateTimeImmutable $now): Appointment
+    {
+        return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $now): Appointment {
+            $before = Appointment::find($pdo, $appointmentId, forUpdate: true);
+            if ($before === null || $before->status !== 'CONFIRMED') {
+                throw new AdminException(AdminException::NOT_FOUND);
+            }
+            Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $appointmentId]);
+            Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$appointmentId]);
+            Milestones::syncForAppointment($pdo, $appointmentId);
+            $cancelled = self::load($pdo, $appointmentId);
+            Audit::write(
+                $pdo,
+                'ADMIN',
+                'admin',
+                'APPOINTMENT',
+                $appointmentId,
+                'CANCELLED',
+                $cancelled->serviceName,
+                [...self::auditValues($before), 'status' => $before->status],
+                [...self::auditValues($cancelled), 'status' => $cancelled->status],
+            );
+
+            return $cancelled;
+        });
+    }
+
+    /**
+     * Les heures où déplacer un rendez-vous : celles du même jour d'abord, les
+     * plus proches en tête, puis les autres jours dans l'ordre.
+     *
+     * @return list<Slot>
+     */
+    public static function rescheduleSlots(PDO $pdo, Appointment $appointment, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
+    {
+        $slots = (new Availability(new PdoWindowLoader($pdo)))->adminRescheduleSlots(
+            $appointment->id,
+            $appointment->serviceId,
+            new ServiceTimings($appointment->durationMinutes, $appointment->preparationMinutes, $appointment->cleanupMinutes),
+            $fromDateKey,
+            $toDateKey,
+            $now,
+        );
+
+        return self::rankRescheduleSlots($slots, $appointment->startsAt);
+    }
+
+    /**
+     * @param list<Slot> $slots
+     * @return list<Slot>
+     */
+    public static function rankRescheduleSlots(array $slots, DateTimeImmutable $current): array
+    {
+        $date = LocalTime::localDateKey($current);
+        $currentMs = LocalTime::toMilliseconds($current);
+        $slots = array_values(array_filter($slots, static fn (Slot $slot): bool => $slot->startsAt !== LocalTime::toIso($current)));
+        usort($slots, static function (Slot $a, Slot $b) use ($date, $currentMs): int {
+            $first = new DateTimeImmutable($a->startsAt);
+            $second = new DateTimeImmutable($b->startsAt);
+            $firstSameDay = LocalTime::localDateKey($first) === $date;
+            $secondSameDay = LocalTime::localDateKey($second) === $date;
+            if ($firstSameDay !== $secondSameDay) {
+                return $firstSameDay ? -1 : 1;
+            }
+            $distance = $firstSameDay
+                ? abs(LocalTime::toMilliseconds($first) - $currentMs) <=> abs(LocalTime::toMilliseconds($second) - $currentMs)
+                : 0;
+
+            return $distance !== 0 ? $distance : $first <=> $second;
+        });
+
+        return $slots;
+    }
+
+    /**
+     * Déplace vers une des heures proposées. `expectedStartsAt` refuse un
+     * déplacement fait sur un écran périmé ; l'heure est revérifiée sous le
+     * verrou de réservation, et la marque de superposition tombe.
+     */
+    public static function reschedule(PDO $pdo, string $appointmentId, DateTimeImmutable $expectedStartsAt, DateTimeImmutable $startsAt, DateTimeImmutable $now): Appointment
+    {
+        try {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $expectedStartsAt, $startsAt, $now): Appointment {
+                BookingLock::acquire($pdo);
+                $current = Appointment::find($pdo, $appointmentId, forUpdate: true);
+                if ($current === null || $current->status !== 'CONFIRMED' || $current->startsAt != $expectedStartsAt) {
+                    throw new AdminException(AdminException::CHANGED);
+                }
+                if ($startsAt <= $now || $startsAt == $current->startsAt) {
+                    throw new AdminException(AdminException::UNAVAILABLE);
+                }
+                $dateKey = LocalTime::localDateKey($startsAt);
+                $slots = self::rescheduleSlots($pdo, $current, $dateKey, $dateKey, $now);
+                if (!AppointmentWriter::offers($slots, $startsAt)) {
+                    throw new AdminException(AdminException::UNAVAILABLE);
+                }
+                $bounds = AppointmentWriter::bounds($startsAt, $current->durationMinutes, $current->preparationMinutes, $current->cleanupMinutes);
+                Sql::run(
+                    $pdo,
+                    'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?, allowsOverlap = 0 WHERE id = ?',
+                    [$bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'], $current->id],
+                );
+                Milestones::syncForAppointment($pdo, $current->id);
+                $updated = self::load($pdo, $current->id, $current->startsAt);
+                Audit::write(
+                    $pdo,
+                    'ADMIN',
+                    'admin',
+                    'APPOINTMENT',
+                    $current->id,
+                    'RESCHEDULED',
+                    $current->serviceName,
+                    ['startsAt' => LocalTime::toIso($current->startsAt), 'endsAt' => LocalTime::toIso($current->endsAt)],
+                    self::auditValues($updated),
+                );
+
+                return $updated;
+            });
+        } catch (PDOException $exception) {
+            if (DatabaseSignal::is($exception, 'appointment_overlap')) {
+                throw new AdminException(AdminException::UNAVAILABLE);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param array{serviceId: string, customerPackageId: ?string, date: string, minute: int, occurrenceCount: int, intervalWeeks: int} $input
+     * @return array{preview: array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, occupiedStartsAtTime: string, occupiedEndsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}, service: array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}, startsAt: list<DateTimeImmutable>}
+     */
+    private static function validateSeries(PDO $pdo, array $input): array
+    {
+        $service = self::service($pdo, $input['serviceId']);
+        if ($service === null || ($service['isArchived'] && $input['customerPackageId'] === null)) {
+            throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+        }
+        if ($input['occurrenceCount'] < 2 || $input['occurrenceCount'] > self::MAX_SERIES_OCCURRENCES
+            || $input['intervalWeeks'] < 1 || $input['intervalWeeks'] > self::MAX_SERIES_INTERVAL_WEEKS) {
+            throw new AdminException(AdminException::INVALID_SERIES);
+        }
+        $startsAt = [];
+        for ($index = 0; $index < $input['occurrenceCount']; $index++) {
+            $startsAt[] = LocalTime::localDateMinuteToUtc(LocalTime::addLocalDays($input['date'], $index * $input['intervalWeeks'] * 7), $input['minute']);
+        }
+
+        $occurrences = [];
+        foreach ($startsAt as $index => $start) {
+            $occupied = self::occupied($start, $service);
+            $conflict = self::firstConflict($pdo, $occupied, null);
+            $occurrences[] = [
+                'index' => $index + 1,
+                'date' => LocalTime::localDateKey($start),
+                'time' => LocalTime::formatSlotTime($start),
+                'endsAtTime' => LocalTime::formatSlotTime($start->modify(sprintf('+%d seconds', $service['durationMinutes'] * self::MINUTE))),
+                'occupiedStartsAtTime' => LocalTime::formatSlotTime($occupied['start']),
+                'occupiedEndsAtTime' => LocalTime::formatSlotTime($occupied['end']),
+                'conflictTime' => $conflict === null ? null : LocalTime::formatSlotTime($conflict),
+                'outsidePublicHours' => !self::insidePublicOpening($pdo, $occupied),
+            ];
+        }
+
+        return [
+            'service' => $service,
+            'startsAt' => $startsAt,
+            'preview' => [
+                'occurrences' => $occurrences,
+                'conflictCount' => count(array_filter($occurrences, static fn (array $o): bool => $o['conflictTime'] !== null)),
+                'outsidePublicHoursCount' => count(array_filter($occurrences, static fn (array $o): bool => $o['outsidePublicHours'])),
+            ],
+        ];
+    }
+
+    /**
+     * Le forfait est actif, au client, prévoit ce soin, garde assez de crédits
+     * et sa validité couvre chaque nouvelle séance. Les triggers de
+     * `package_session` refont ce contrôle en dernier recours.
+     *
+     * @param list<DateTimeImmutable> $startsAt
+     */
+    private static function requirePackageCapacity(PDO $pdo, string $customerPackageId, string $customerId, string $serviceId, array $startsAt, DateTimeImmutable $now): void
+    {
+        $item = Sql::rows($pdo, 'SELECT * FROM customer_package WHERE id = ? FOR UPDATE', [$customerPackageId])[0] ?? null;
+        $allowed = Sql::int($pdo, 'SELECT COUNT(*) FROM customer_package_service WHERE customerPackageId = ? AND serviceId = ?', [$customerPackageId, $serviceId]) > 0;
+        $used = Sql::int($pdo, "SELECT COUNT(*) FROM package_session WHERE customerPackageId = ? AND creditState <> 'RETURNED'", [$customerPackageId]);
+        if ($item === null || Row::string($item, 'status') !== 'ACTIVE' || Row::string($item, 'customerId') !== $customerId || !$allowed
+            || $used + count($startsAt) > Row::int($item, 'sessionCountSnapshot') || $startsAt === []) {
+            throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+        }
+        $validityStartsAt = Row::nullableString($item, 'validityStartsAt');
+        $firstNew = $startsAt[0];
+        $start = $validityStartsAt === null ? $firstNew : min(LocalTime::fromDatabase($validityStartsAt), $firstNew);
+        $override = Row::nullableString($item, 'expiresAtOverride');
+        $expiry = PackageRules::expiry($start, Row::int($item, 'validityMonthsSnapshot'), $override === null ? null : LocalTime::fromDatabase($override));
+        foreach ($startsAt as $start) {
+            if ($start <= $now || ($expiry !== null && $start > $expiry)) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
+        }
+    }
+
+    private static function attachPackageSession(PDO $pdo, string $customerPackageId, string $appointmentId): void
+    {
+        Sql::run($pdo, 'INSERT INTO package_session (id, customerPackageId, appointmentId) VALUES (?, ?, ?)', [Id::generate(), $customerPackageId, $appointmentId]);
+        Milestones::sync($pdo, $customerPackageId);
+    }
+
+    /** @return array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}|null */
+    private static function service(PDO $pdo, string $serviceId): ?array
+    {
+        $row = Sql::rows($pdo, 'SELECT id, name, priceCents, durationMinutes, preparationMinutes, cleanupMinutes, isArchived FROM service WHERE id = ?', [$serviceId])[0] ?? null;
+
+        return $row === null ? null : [
+            'id' => Row::string($row, 'id'),
+            'name' => Row::string($row, 'name'),
+            'priceCents' => Row::int($row, 'priceCents'),
+            'durationMinutes' => Row::int($row, 'durationMinutes'),
+            'preparationMinutes' => Row::int($row, 'preparationMinutes'),
+            'cleanupMinutes' => Row::int($row, 'cleanupMinutes'),
+            'isArchived' => Row::bool($row, 'isArchived'),
+        ];
+    }
+
+    /**
+     * @param array{durationMinutes: int, preparationMinutes: int, cleanupMinutes: int} $service
+     * @return array{start: DateTimeImmutable, end: DateTimeImmutable}
+     */
+    private static function occupied(DateTimeImmutable $startsAt, array $service): array
+    {
+        return [
+            'start' => $startsAt->modify(sprintf('-%d seconds', $service['preparationMinutes'] * self::MINUTE)),
+            'end' => $startsAt->modify(sprintf('+%d seconds', ($service['durationMinutes'] + $service['cleanupMinutes']) * self::MINUTE)),
+        ];
+    }
+
+    /**
+     * Le début du premier rendez-vous confirmé qui chevauche, ou `null`.
+     *
+     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $occupied
+     */
+    private static function firstConflict(PDO $pdo, array $occupied, ?string $exceptId): ?DateTimeImmutable
+    {
+        $row = Sql::rows(
+            $pdo,
+            "SELECT startsAt FROM appointment WHERE status = 'CONFIRMED' AND id <> ? AND occupiedStartsAt < ? AND occupiedEndsAt > ? ORDER BY startsAt LIMIT 1",
+            [$exceptId ?? '', LocalTime::toDatabase($occupied['end']), LocalTime::toDatabase($occupied['start'])],
+        )[0] ?? null;
+
+        return $row === null ? null : LocalTime::fromDatabase(Row::string($row, 'startsAt'));
+    }
+
+    /**
+     * Port d'`isInsidePublicOpening` : l'occupation tient entière dans une
+     * ouverture (horaire de la semaine ou ouverture exceptionnelle), sans
+     * toucher une fermeture.
+     *
+     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $occupied
+     */
+    private static function insidePublicOpening(PDO $pdo, array $occupied): bool
+    {
+        $dateKey = LocalTime::localDateKey($occupied['start']);
+        $bounds = LocalTime::localDayBounds($dateKey);
+        $openings = [];
+        foreach (Sql::rows($pdo, 'SELECT startMinute, endMinute FROM weekly_availability WHERE dayOfWeek = ?', [LocalTime::localDayOfWeek($dateKey)]) as $range) {
+            $openings[] = [LocalTime::localDateMinuteToUtc($dateKey, Row::int($range, 'startMinute')), LocalTime::localDateMinuteToUtc($dateKey, Row::int($range, 'endMinute'))];
+        }
+        $exceptions = Sql::rows(
+            $pdo,
+            'SELECT type, startsAt, endsAt FROM availability_exception WHERE startsAt < ? AND endsAt > ?',
+            [LocalTime::toDatabase(max($bounds['end'], $occupied['end'])), LocalTime::toDatabase(min($bounds['start'], $occupied['start']))],
+        );
+        foreach ($exceptions as $exception) {
+            $period = [LocalTime::fromDatabase(Row::string($exception, 'startsAt')), LocalTime::fromDatabase(Row::string($exception, 'endsAt'))];
+            if (Row::string($exception, 'type') === 'UNAVAILABLE') {
+                if ($period[0] < $occupied['end'] && $period[1] > $occupied['start']) {
+                    return false;
+                }
+            } else {
+                $openings[] = $period;
+            }
+        }
+
+        usort($openings, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        $merged = [];
+        foreach ($openings as [$start, $end]) {
+            if ($start >= $end) {
+                continue;
+            }
+            $last = count($merged) - 1;
+            if ($last >= 0 && $start <= $merged[$last][1]) {
+                $merged[$last][1] = max($merged[$last][1], $end);
+            } else {
+                $merged[] = [$start, $end];
+            }
+        }
+        foreach ($merged as [$start, $end]) {
+            if ($occupied['start'] >= $start && $occupied['end'] <= $end) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function load(PDO $pdo, string $id, ?DateTimeImmutable $previousStartsAt = null): Appointment
+    {
+        $row = Sql::rows($pdo, 'SELECT a.*, c.name AS categoryName FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId WHERE a.id = ?', [$id])[0]
+            ?? throw new LogicException('Rendez-vous introuvable après écriture.');
+
+        return Appointment::fromRow($row, $previousStartsAt);
+    }
+
+    /** @return array<string, scalar> */
+    private static function auditValues(Appointment $appointment): array
+    {
+        return Audit::appointmentValues($appointment->startsAt, $appointment->endsAt, $appointment->serviceName, $appointment->durationMinutes, $appointment->priceCents, $appointment->hasRealdeals);
+    }
+}

@@ -32,4 +32,14 @@ final class SilentNotifier implements Notifier
     {
         return null;
     }
+
+    public function appointmentSeriesConfirmed(array $appointments): ?string
+    {
+        return null;
+    }
+
+    public function lateRequestDeclined(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, ?string $declineReason): ?string
+    {
+        return null;
+    }
 }
