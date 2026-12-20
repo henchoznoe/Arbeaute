@@ -214,6 +214,10 @@ Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `M
 est refusé avec un message clair. Les images importées de Vercel Blob (phase 7)
 devront passer par le même `MediaStore` pour avoir leurs variantes.
 
+## Recette
+
+La liste complète, dans l'ordre, est dans [recette.md](recette.md).
+
 ## Import des données (phases 8 et 9)
 
 L'import se fait deux fois : sur la base de recette (phase 8), puis sur la base de production le soir de la bascule (phase 9), réservations en ligne coupées sur Vercel.

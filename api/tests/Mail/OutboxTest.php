@@ -150,5 +150,15 @@ final class OutboxTest extends DatabaseTestCase
         $message = is_array($search['messages'] ?? null) && is_array($search['messages'][0] ?? null) ? $search['messages'][0] : [];
         self::assertSame('noreply@arbeaute-bulle.ch', is_array($message['From'] ?? null) ? ($message['From']['Address'] ?? null) : null);
         self::assertSame(1, $message['Attachments'] ?? null);
+
+        // Recette : le message part à l'adresse de redirection, jamais à la cliente.
+        $recette = new Config('test', 'https://www.arbeaute-bulle.test', 'test', mailHost: 'mailpit', mailPort: 1025, mailEncryption: '', mailRedirectTo: 'noe@example.ch');
+        (new SmtpMailer($recette))->send('vraie.cliente@example.ch', $subject . ' redirigé', 'Texte', '<p>Texte</p>');
+        $redirected = json_decode((string) file_get_contents('http://mailpit:8025/api/v1/search?query=' . rawurlencode('to:noe@example.ch subject:"redirigé"')), true);
+        self::assertIsArray($redirected);
+        $first = is_array($redirected['messages'] ?? null) && is_array($redirected['messages'][0] ?? null) ? $redirected['messages'][0] : [];
+        self::assertSame("[Recette → vraie.cliente@example.ch] {$subject} redirigé", $first['Subject'] ?? null);
+        $toCustomer = json_decode((string) file_get_contents('http://mailpit:8025/api/v1/search?query=' . rawurlencode('to:vraie.cliente@example.ch')), true);
+        self::assertSame(0, is_array($toCustomer) ? ($toCustomer['messages_count'] ?? null) : null);
     }
 }

@@ -43,8 +43,11 @@ final readonly class SmtpMailer implements Mailer
             $mail->SMTPAutoTLS = $this->config->mailEncryption !== '';
             $mail->setFrom($this->config->mailFrom, Contact::NAME);
             $mail->addReplyTo(Contact::EMAIL, Contact::NAME);
-            $mail->addAddress($to);
-            $mail->Subject = $subject;
+            // En recette, la base est une copie de la production : aucun
+            // message ne doit atteindre une vraie cliente.
+            $redirect = $this->config->mailRedirectTo;
+            $mail->addAddress($redirect !== '' ? $redirect : $to);
+            $mail->Subject = $redirect !== '' ? "[Recette → {$to}] {$subject}" : $subject;
             $mail->isHTML();
             $mail->Body = $html;
             $mail->AltBody = $text;

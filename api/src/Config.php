@@ -38,6 +38,11 @@ final readonly class Config
         public int $mailPerMinute = 10,
         /** Dossier privé des sauvegardes, hors de `public_html`. */
         public string $backupDirectory = '',
+        /**
+         * Recette sur une copie de la production : tout message part à cette
+         * adresse, jamais aux vraies clientes. Vide en production.
+         */
+        public string $mailRedirectTo = '',
     ) {
     }
 
@@ -63,6 +68,7 @@ final readonly class Config
             mailDailyLimit: (int) (Env::get('MAIL_DAILY_LIMIT') ?? '100'),
             mailPerMinute: (int) (Env::get('MAIL_PER_MINUTE') ?? '10'),
             backupDirectory: Env::get('BACKUP_DIRECTORY') ?? '',
+            mailRedirectTo: Env::get('MAIL_REDIRECT_TO') ?? '',
         );
     }
 
