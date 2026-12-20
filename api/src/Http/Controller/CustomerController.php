@@ -1,0 +1,461 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Http\Controller;
+
+use Arbeaute\Database\Row;
+use Arbeaute\Database\Sql;
+use Arbeaute\Http\ClientIp;
+use Arbeaute\Http\Input;
+use Arbeaute\Http\InvalidInput;
+use Arbeaute\Http\Json;
+use Arbeaute\Http\Messages;
+use Arbeaute\Http\Services;
+use Arbeaute\Packages\CustomerPackages;
+use Arbeaute\Packages\PackagePurchaseException;
+use Arbeaute\Packages\PackagePurchases;
+use Arbeaute\Packages\PackageRules;
+use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\Appointments;
+use Arbeaute\Reservation\Availability\Availability;
+use Arbeaute\Reservation\Availability\PdoWindowLoader;
+use Arbeaute\Reservation\Availability\WindowRequest;
+use Arbeaute\Reservation\BookingSettings;
+use Arbeaute\Reservation\Calendar;
+use Arbeaute\Reservation\Customer;
+use Arbeaute\Reservation\Customers;
+use Arbeaute\Reservation\Identity;
+use Arbeaute\Reservation\LateRequestException;
+use Arbeaute\Reservation\LateRequests;
+use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Realdeals;
+use Arbeaute\Reservation\ReservationException;
+use Arbeaute\Support\French;
+use DateTimeImmutable;
+use InvalidArgumentException;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Throwable;
+
+/**
+ * « Mes rendez-vous » : l'adresse e-mail seule ouvre l'espace personnel, pour
+ * quinze minutes. Le compromis est documenté dans `SECURITY.md` ; il repose sur
+ * la limite de tentatives, la durée courte de la session, et l'absence de
+ * paiement ou de donnée de santé.
+ */
+final readonly class CustomerController
+{
+    public const string MANAGE_PATH = '/mes-rendez-vous';
+    public const int HISTORY_LIMIT = 8;
+    private const int MUTATION_LIMIT = 10;
+    private const int QUARTER_HOUR = 15 * 60 * 1000;
+    private const int HOUR = 3_600_000;
+
+    public function __construct(private Services $services)
+    {
+    }
+
+    public function signIn(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $customer = null;
+        try {
+            $input = Input::from($request);
+            $input->honeypot();
+            $limit = $this->services->rateLimiter()->check('customer-identification', ClientIp::of($request), 10, self::QUARTER_HOUR, $this->services->clock->now());
+            if ($limit->allowed) {
+                $customer = $this->byEmail($input->string('email', 254));
+            }
+        } catch (InvalidInput | InvalidArgumentException) {
+            $customer = null;
+        }
+
+        // Une adresse inconnue est indiscernable d'une limite atteinte.
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::UNKNOWN_EMAIL], 401);
+        }
+
+        return $this->services->sessions()->withCustomer(Json::write($response, ['ok' => true]), $customer['id'], $customer['identityVersion']);
+    }
+
+    public function signOut(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        return $this->services->sessions()->withoutCustomer($response->withStatus(204));
+    }
+
+    /**
+     * Le lien « Déplacer ou annuler » des e-mails : la personne a prouvé
+     * qu'elle lit cette boîte. La session s'ouvre puis la page redirige sans
+     * le paramètre, pour que l'adresse ne reste ni dans l'historique ni dans
+     * le `Referer`. Pas de contrôle d'origine : un client de messagerie n'en
+     * envoie pas. La limite de débit est le garde-fou.
+     */
+    public function signInFromLink(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $value = $request->getQueryParams()['email'] ?? null;
+        $customer = null;
+        if (is_string($value) && $value !== '' && strlen($value) <= 254) {
+            $limit = $this->services->rateLimiter()->check('customer-magic-link', ClientIp::of($request), 10, self::QUARTER_HOUR, $this->services->clock->now());
+            if ($limit->allowed) {
+                try {
+                    $customer = $this->byEmail($value);
+                } catch (InvalidArgumentException) {
+                    $customer = null;
+                }
+            }
+        }
+
+        $response = $response->withHeader('Cache-Control', 'no-store')->withHeader('Referrer-Policy', 'no-referrer');
+        if ($customer === null) {
+            return $response->withStatus(302)->withHeader('Location', self::MANAGE_PATH . '?error=invalid');
+        }
+
+        return $this->services->sessions()->withCustomer($response->withStatus(302)->withHeader('Location', self::MANAGE_PATH), $customer['id'], $customer['identityVersion']);
+    }
+
+    /** Tout ce qu'affiche « Mes rendez-vous », en une requête. */
+    public function dashboard(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+        $pdo = $this->services->pdo();
+        $now = $this->services->clock->now();
+        $settings = BookingSettings::load($pdo);
+        $limits = LocalTime::bookingDateLimits($now, $settings->bookingHorizonMonths);
+        $nowDb = LocalTime::toDatabase($now);
+
+        $upcoming = $this->appointmentsFor($customer->id, "a.status = 'CONFIRMED' AND a.startsAt > ?", [$nowDb], 'ASC', null);
+        $history = $this->appointmentsFor($customer->id, "(a.status <> 'CONFIRMED' OR a.startsAt <= ?)", [$nowDb], 'DESC', self::HISTORY_LIMIT);
+
+        return Json::write($response, [
+            'ok' => true,
+            'customer' => ['firstName' => $customer->firstName, 'lastName' => $customer->lastName],
+            'booking' => ['min' => $limits['min'], 'max' => $limits['max'], 'customerChangeCutoffLabel' => LocalTime::CUSTOMER_CHANGE_CUTOFF_HOURS . ' heures'],
+            'packages' => $this->packagesFor($customer->id, $now),
+            'pendingRequests' => array_map(static fn ($lateRequest): array => [
+                'id' => $lateRequest->id,
+                'serviceLabel' => French::serviceLabel($lateRequest->serviceName, $lateRequest->categoryName),
+                'dateLabel' => French::appointmentDate($lateRequest->requestedStartsAt),
+                'requestedStartsAt' => LocalTime::toIso($lateRequest->requestedStartsAt),
+                'priceLabel' => $lateRequest->hasRealdeals ? Realdeals::INSTRUCTION : French::price($lateRequest->priceCents),
+                'comment' => $lateRequest->comment,
+                'isExpired' => $lateRequest->isExpired($now),
+            ], (new LateRequests($pdo))->pendingForCustomer($customer->id)),
+            'upcoming' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: true), $upcoming),
+            'history' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: false), $history),
+        ]);
+    }
+
+    public function bookablePackages(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::PACKAGE_SESSION_EXPIRED], 401);
+        }
+
+        return Json::write($response, ['ok' => true, 'packages' => CustomerPackages::bookable($this->services->pdo(), $customer->id, $this->services->clock->now())]);
+    }
+
+    /**
+     * Le calendrier de déplacement ne montre que le réservable : déplacer un
+     * rendez-vous acquis n'ouvre pas droit aux heures sur demande.
+     *
+     * @param array{id: string} $args
+     */
+    public function moveAvailability(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $from = $request->getQueryParams()['from'] ?? null;
+        $appointment = $this->movable($request, $args['id']);
+        if ($appointment === null || !is_string($from) || !LocalTime::isDateKey($from)) {
+            return Json::write($response, ['days' => (object) []]);
+        }
+        $start = LocalTime::addLocalDays($from, -PublicController::WEEK);
+        $days = (new Availability(new PdoWindowLoader($this->services->pdo())))->availabilityByDate(
+            self::moveRequest($appointment, $start, LocalTime::addLocalDays($start, PublicController::WINDOW - 1)),
+            $this->services->clock->now(),
+            BookingSettings::load($this->services->pdo())->withoutLateRequests(),
+        );
+
+        return Json::write($response, ['days' => (object) $days]);
+    }
+
+    /** @param array{id: string} $args */
+    public function moveNextSlot(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $from = $request->getQueryParams()['from'] ?? null;
+        $appointment = $this->movable($request, $args['id']);
+        $next = $appointment === null || !is_string($from) || !LocalTime::isDateKey($from) ? null
+            : (new Availability(new PdoWindowLoader($this->services->pdo())))->nextAvailable(self::moveRequest($appointment, $from, $from), $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
+
+        return Json::write($response, ['next' => PublicController::nextPayload($next)]);
+    }
+
+    /** @param array{id: string} $args */
+    public function move(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        try {
+            $startsAt = Input::from($request)->instant('startsAt');
+        } catch (InvalidInput) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::MOVE_INVALID], 422);
+        }
+        $customer = $this->mutatingCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+
+        $now = $this->services->clock->now();
+        try {
+            $moved = (new Appointments($this->services->pdo()))->move($args['id'], $customer->id, $startsAt, $now);
+        } catch (ReservationException $exception) {
+            return Json::write($response, ['ok' => false, 'message' => $exception->reason === 'SLOT_UNAVAILABLE' ? Messages::MOVE_TAKEN : Messages::MOVE_UNAVAILABLE], 409);
+        }
+
+        return Json::write($response, [
+            'ok' => true,
+            'message' => 'Votre rendez-vous a bien été déplacé.',
+            'notifiedEmail' => $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentRescheduled($moved)),
+            'calendar' => Calendar::appointment($moved->id, French::serviceLabel($moved->serviceName, $moved->categoryName), $moved->startsAt, $moved->endsAt, $now),
+        ]);
+    }
+
+    /** @param array{id: string} $args */
+    public function cancel(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $customer = $this->mutatingCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+        try {
+            $cancelled = (new Appointments($this->services->pdo()))->cancel($args['id'], $customer->id, $this->services->clock->now());
+        } catch (ReservationException) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CANCEL_UNAVAILABLE], 409);
+        }
+
+        return Json::write($response, [
+            'ok' => true,
+            'message' => 'Votre rendez-vous a bien été annulé.',
+            'notifiedEmail' => $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentCancelled($cancelled)),
+        ]);
+    }
+
+    /** @param array{id: string} $args */
+    public function withdrawRequest(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+        try {
+            (new LateRequests($this->services->pdo()))->withdraw($args['id'], $customer->id, $this->services->clock->now());
+        } catch (LateRequestException) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::WITHDRAW_UNAVAILABLE], 409);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => 'Votre demande a été retirée.']);
+    }
+
+    public function bookPackageSession(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $failure = ['ok' => false, 'reason' => 'UNKNOWN', 'message' => Messages::PACKAGE_FAILED];
+        $input = Input::from($request);
+        try {
+            $packageId = $input->string('customerPackageId', 191);
+            $serviceId = $input->string('serviceId', 191);
+            $startsAt = $input->instant('startsAt');
+            $comment = $input->optionalString('comment', 1000);
+            $input->consent();
+            $input->honeypot();
+        } catch (InvalidInput) {
+            return Json::write($response, $failure, 422);
+        }
+
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'reason' => 'INVALID_CUSTOMER', 'message' => Messages::PACKAGE_SESSION_EXPIRED], 401);
+        }
+        $now = $this->services->clock->now();
+        $limiter = $this->services->rateLimiter();
+        if (!$limiter->check('customer-mutation', $customer->id, 20, self::HOUR, $now)->allowed
+            || !$limiter->check('public-package-session-ip', ClientIp::of($request), 10, self::HOUR, $now)->allowed) {
+            return Json::write($response, $failure, 429);
+        }
+
+        try {
+            $result = (new PackagePurchases($this->services->pdo()))->bookSession([
+                'customerPackageId' => $packageId, 'customerId' => $customer->id, 'serviceId' => $serviceId, 'startsAt' => $startsAt, 'comment' => $comment,
+            ], $now);
+        } catch (PackagePurchaseException) {
+            return Json::write($response, ['ok' => false, 'reason' => 'SLOT_CONFLICT', 'message' => Messages::PACKAGE_SESSION_TAKEN], 409);
+        }
+
+        $sold = (new BookingController($this->services))->soldPackage($packageId);
+        $used = Sql::int($this->services->pdo(), "SELECT COUNT(*) FROM package_session WHERE customerPackageId = ? AND creditState <> 'RETURNED'", [$packageId]);
+        $appointment = $result['appointment'];
+        $notified = $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentConfirmed($appointment, [...$sold, 'isInitialAppointment' => false]));
+
+        return Json::write($response, [
+            'ok' => true,
+            'message' => 'Votre séance est confirmée et déduite de votre forfait.',
+            'appointment' => BookingController::packageAppointment($appointment, $sold, 'Inclus dans le forfait', $sold['sessionCount'] - $used, $notified, $now),
+        ], 201);
+    }
+
+    /** @return array{id: string, identityVersion: int}|null */
+    private function byEmail(string $value): ?array
+    {
+        $row = Sql::rows($this->services->pdo(), 'SELECT id, identityVersion FROM customer WHERE emailNormalized = ? AND anonymizedAt IS NULL', [Identity::normalizeEmail($value)])[0] ?? null;
+
+        return $row === null ? null : ['id' => Row::string($row, 'id'), 'identityVersion' => Row::int($row, 'identityVersion')];
+    }
+
+    private function sessionCustomer(ServerRequestInterface $request): ?Customer
+    {
+        $session = $this->services->sessions()->customer($request);
+
+        return $session === null ? null : Customers::findForSession($this->services->pdo(), $session['subject'], $session['version']);
+    }
+
+    /** Une session valide, et pas plus de dix modifications par heure. */
+    private function mutatingCustomer(ServerRequestInterface $request): ?Customer
+    {
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return null;
+        }
+
+        return $this->services->rateLimiter()->check('customer-mutation', $customer->id, self::MUTATION_LIMIT, self::HOUR, $this->services->clock->now())->allowed ? $customer : null;
+    }
+
+    private function movable(ServerRequestInterface $request, string $appointmentId): ?Appointment
+    {
+        $customer = $this->sessionCustomer($request);
+        $appointment = $customer === null ? null : Appointment::find($this->services->pdo(), $appointmentId);
+        if ($appointment === null || $appointment->customerId !== $customer->id || $appointment->status !== 'CONFIRMED'
+            || !LocalTime::canCustomerChangeAppointment($appointment->startsAt, $this->services->clock->now())) {
+            return null;
+        }
+
+        return $appointment;
+    }
+
+    /** Un rendez-vous pris avec un bon garde ses durées et l'échéance de son bon. */
+    private static function moveRequest(Appointment $appointment, string $from, string $to): WindowRequest
+    {
+        return $appointment->hasRealdeals
+            ? new WindowRequest($appointment->serviceId, $from, $to, $appointment->id, $appointment->timingsFromSnapshot(), validUntil: $appointment->realdealsValidUntil)
+            : new WindowRequest($appointment->serviceId, $from, $to, $appointment->id);
+    }
+
+    /**
+     * @param list<scalar|null> $parameters
+     * @return list<array<string, mixed>>
+     */
+    private function appointmentsFor(string $customerId, string $condition, array $parameters, string $order, ?int $limit): array
+    {
+        return Sql::rows(
+            $this->services->pdo(),
+            "SELECT a.*, c.name AS categoryName, s.slug AS serviceSlug, s.isBookable AS serviceIsBookable, s.isVisible AS serviceIsVisible, s.isArchived AS serviceIsArchived,
+                    ps.customerPackageId, cp.packageNameSnapshot, cp.packagePriceCents, cp.installmentCount, cp.revenueAppointmentId
+               FROM appointment a
+               JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category c ON c.id = s.categoryId
+               LEFT JOIN package_session ps ON ps.appointmentId = a.id
+               LEFT JOIN customer_package cp ON cp.id = ps.customerPackageId
+              WHERE a.customerId = ? AND {$condition}
+              ORDER BY a.startsAt {$order}" . ($limit === null ? '' : " LIMIT {$limit}"),
+            [$customerId, ...$parameters],
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function appointmentView(array $row, DateTimeImmutable $now, bool $withCalendar): array
+    {
+        $appointment = Appointment::fromRow($row);
+        $packageId = Row::nullableString($row, 'customerPackageId');
+        $packageName = Row::nullableString($row, 'packageNameSnapshot');
+        $label = French::serviceLabel($appointment->serviceName, $appointment->categoryName);
+
+        if ($packageId !== null && $packageName !== null) {
+            $priceLabel = Row::nullableString($row, 'revenueAppointmentId') === $appointment->id
+                ? 'Prix total du forfait : ' . French::price(Row::int($row, 'packagePriceCents')) . ' · ' . mb_strtolower(PackageRules::formatInstallmentChoice(Row::int($row, 'installmentCount'))) . ' sur place'
+                : "Séance incluse dans {$packageName}";
+            $bookingPath = '/reservation?' . http_build_query(['type' => 'mon-forfait', 'utiliserForfait' => $packageId, 'serviceId' => $appointment->serviceId], '', '&', PHP_QUERY_RFC3986);
+        } else {
+            $priceLabel = BookingController::priceLabel($appointment);
+            $rebookable = Row::bool($row, 'serviceIsBookable') && Row::bool($row, 'serviceIsVisible') && !Row::bool($row, 'serviceIsArchived');
+            $bookingPath = $rebookable ? '/reservation?service=' . rawurlencode(Row::string($row, 'serviceSlug')) : null;
+        }
+
+        $state = match (true) {
+            $appointment->status === 'CANCELLED' => 'CANCELLED',
+            $appointment->status === 'COMPLETED' => 'COMPLETED',
+            $appointment->status === 'NO_SHOW' => 'NO_SHOW',
+            $appointment->startsAt > $now => 'UPCOMING',
+            $appointment->endsAt > $now => 'IN_PROGRESS',
+            default => 'PAST',
+        };
+
+        return [
+            'id' => $appointment->id,
+            'serviceId' => $appointment->serviceId,
+            'serviceLabel' => $label,
+            'dateLabel' => French::appointmentDate($appointment->startsAt),
+            'dateKey' => LocalTime::localDateKey($appointment->startsAt),
+            'startsAt' => LocalTime::toIso($appointment->startsAt),
+            'endsAt' => LocalTime::toIso($appointment->endsAt),
+            'priceLabel' => $priceLabel,
+            'state' => $state,
+            'stateLabel' => ['UPCOMING' => 'Rendez-vous confirmé', 'IN_PROGRESS' => 'En cours', 'PAST' => 'Rendez-vous passé', 'CANCELLED' => 'Annulé', 'COMPLETED' => 'Terminé', 'NO_SHOW' => 'Absence'][$state],
+            'canChange' => $appointment->status === 'CONFIRMED' && LocalTime::canCustomerChangeAppointment($appointment->startsAt, $now),
+            'changeDeadlineLabel' => French::appointmentDate(LocalTime::customerChangeDeadline($appointment->startsAt)),
+            'bookingPath' => $bookingPath,
+            'calendar' => $withCalendar ? Calendar::appointment($appointment->id, implode(' — ', array_filter([$packageName, $label])), $appointment->startsAt, $appointment->endsAt, $now) : null,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function packagesFor(string $customerId, DateTimeImmutable $now): array
+    {
+        $pdo = $this->services->pdo();
+        $result = [];
+        foreach (Sql::rows($pdo, "SELECT * FROM customer_package WHERE customerId = ? AND status = 'ACTIVE' ORDER BY createdAt DESC", [$customerId]) as $row) {
+            $states = array_map(static fn (array $session): string => Row::string($session, 'creditState'), Sql::rows($pdo, 'SELECT creditState FROM package_session WHERE customerPackageId = ?', [Row::string($row, 'id')]));
+            $credits = PackageRules::creditSummary(Row::int($row, 'sessionCountSnapshot'), $states);
+            $startsAt = Row::nullableString($row, 'validityStartsAt');
+            $override = Row::nullableString($row, 'expiresAtOverride');
+            $expiry = PackageRules::expiry($startsAt === null ? null : LocalTime::fromDatabase($startsAt), Row::int($row, 'validityMonthsSnapshot'), $override === null ? null : LocalTime::fromDatabase($override));
+            $result[] = [
+                'id' => Row::string($row, 'id'),
+                'name' => Row::string($row, 'packageNameSnapshot'),
+                'sessionCount' => Row::int($row, 'sessionCountSnapshot'),
+                'remainingCredits' => $credits['remaining'],
+                'pendingDecisions' => $credits['decisions'],
+                'priceLabel' => 'Prix total du forfait : ' . French::price(Row::int($row, 'packagePriceCents')),
+                'installmentLabel' => PackageRules::formatInstallmentChoice(Row::int($row, 'installmentCount')) . ' sur place',
+                'expiresAt' => $expiry === null ? null : LocalTime::toIso($expiry),
+                'validityLabel' => $expiry === null ? 'La validité commencera au premier rendez-vous.' : 'Valable jusqu’au ' . French::longDate($expiry),
+                'canBook' => $credits['remaining'] > 0 && ($expiry === null || $expiry >= $now),
+                'bookingPath' => '/reservation?type=mon-forfait&utiliserForfait=' . rawurlencode(Row::string($row, 'id')),
+            ];
+        }
+
+        return $result;
+    }
+
+    /** @param callable(): ?string $notify */
+    private function notifySafely(callable $notify): ?string
+    {
+        try {
+            return $notify();
+        } catch (Throwable $exception) {
+            error_log('notification.failed: ' . $exception::class);
+
+            return null;
+        }
+    }
+}

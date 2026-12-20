@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Tests\Http;
+
+use Arbeaute\Http\Session\Sessions;
+
+/** Connexion de l'institut, agenda, fiche d'un rendez-vous, absence et rétablissement. */
+final class AdminApiTest extends ApiTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->bookableInstitute();
+    }
+
+    private function signIn(): void
+    {
+        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+    }
+
+    public function testEveryAdminRouteNeedsTheSession(): void
+    {
+        foreach (['/api/admin/session', '/api/admin/agenda', '/api/admin/appointments/x'] as $path) {
+            $response = $this->call('GET', $path);
+            self::assertSame(401, $response->getStatusCode(), $path);
+            self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        }
+        self::assertSame(401, $this->call('POST', '/api/admin/appointments/x/status', ['targetStatus' => 'NO_SHOW'])->getStatusCode());
+    }
+
+    public function testSignsInWithTheExactPasswordOnly(): void
+    {
+        self::assertSame(401, $this->call('POST', '/api/admin/session', ['password' => ' mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(401, $this->call('POST', '/api/admin/session', [])->getStatusCode());
+        self::assertArrayNotHasKey(Sessions::ADMIN_COOKIE, $this->cookies);
+
+        $this->signIn();
+        $session = self::json($this->call('GET', '/api/admin/session'));
+        self::assertSame('2026-08-09', self::at($session, 'today'));
+        self::assertSame(0, self::at($session, 'attention.totalCount'));
+
+        self::assertSame(204, $this->call('DELETE', '/api/admin/session')->getStatusCode());
+        self::assertSame(401, $this->call('GET', '/api/admin/session')->getStatusCode());
+    }
+
+    public function testLimitsPasswordAttempts(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->call('POST', '/api/admin/session', ['password' => 'mauvais']);
+        }
+
+        self::assertSame(401, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'], ip: '198.51.100.7')->getStatusCode());
+    }
+
+    public function testRefusesASignInFromAnotherSite(): void
+    {
+        self::assertSame(403, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'], sameOrigin: false)->getStatusCode());
+    }
+
+    public function testReturnsTheWeekAroundTheRequestedDate(): void
+    {
+        $this->appointment('lundi', '2026-08-10 06:00:00', '2026-08-10 06:30:00', ['customerFirstName' => 'Léa', 'serviceNameSnapshot' => 'Soin éclat']);
+        $this->appointment('annule', '2026-08-11 06:00:00', '2026-08-11 06:30:00', ['status' => 'CANCELLED']);
+        $this->appointment('suivante', '2026-08-17 06:00:00', '2026-08-17 06:30:00');
+        $this->insert('availability_exception', ['id' => 'ex', 'groupId' => 'g', 'type' => 'UNAVAILABLE', 'startsAt' => '2026-08-12 08:00:00', 'endsAt' => '2026-08-12 10:00:00', 'label' => 'Formation']);
+        $this->pdo->exec("UPDATE agenda_settings SET visibleDays = '[0,3,1]'");
+        $this->signIn();
+
+        $agenda = self::json($this->call('GET', '/api/admin/agenda?date=2026-08-12'));
+
+        self::assertSame('2026-08-12', self::at($agenda, 'anchor'));
+        self::assertSame('2026-08-09', self::at($agenda, 'today'));
+        self::assertSame([1, 3, 0], self::at($agenda, 'visibleDays'));
+        self::assertSame(['lundi'], array_column(self::arrayAt($agenda, 'appointments'), 'id'));
+        self::assertSame('2026-08-10T06:00:00.000Z', self::at($agenda, 'appointments.0.startsAt'));
+        self::assertSame('Visage', self::at($agenda, 'appointments.0.categoryName'));
+        self::assertSame('Formation', self::at($agenda, 'exceptions.0.label'));
+        self::assertCount(2, self::arrayAt($agenda, 'weekly'));
+
+        self::assertSame(self::at($agenda, 'today'), self::at(self::json($this->call('GET', '/api/admin/agenda?date=nimporte')), 'anchor'));
+    }
+
+    public function testCountsWhatIsWaitingForArzu(): void
+    {
+        $this->appointment('a', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['allowsOverlap' => 1]);
+        $this->appointment('b', '2026-08-10 06:30:00', '2026-08-10 07:30:00');
+        $this->signIn();
+
+        $session = self::json($this->call('GET', '/api/admin/session'));
+        self::assertSame(1, self::at($session, 'attention.conflictGroupCount'));
+        self::assertSame(1, self::at($session, 'attention.totalCount'));
+    }
+
+    public function testMarksANoShowThenRestoresIt(): void
+    {
+        $this->appointment('rdv', '2026-08-10 06:00:00', '2026-08-10 06:30:00', ['customerEmail' => 'lea@example.ch']);
+        $this->signIn();
+
+        $absent = $this->call('POST', '/api/admin/appointments/rdv/status', ['targetStatus' => 'NO_SHOW']);
+        self::assertSame('Le rendez-vous est marqué comme absence.', self::at(self::json($absent), 'message'));
+        self::assertSame('NO_SHOW', self::at(self::json($this->call('GET', '/api/admin/appointments/rdv')), 'appointment.status'));
+        self::assertSame(409, $this->call('POST', '/api/admin/appointments/rdv/status', ['targetStatus' => 'NO_SHOW'])->getStatusCode());
+
+        $restored = self::json($this->call('POST', '/api/admin/appointments/rdv/status', ['targetStatus' => 'CONFIRMED']));
+        self::assertTrue(self::at($restored, 'ok'));
+        self::assertSame(2, $this->rowCount('audit_event', "entityId = 'rdv'"));
+        self::assertSame(400, $this->call('POST', '/api/admin/appointments/rdv/status', ['targetStatus' => 'COMPLETED'])->getStatusCode());
+    }
+
+    public function testRefusesARestoreOverAnotherConfirmedAppointment(): void
+    {
+        $this->appointment('absent', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['status' => 'NO_SHOW']);
+        $this->appointment('autre', '2026-08-10 06:30:00', '2026-08-10 07:30:00');
+        $this->signIn();
+
+        $response = $this->call('POST', '/api/admin/appointments/absent/status', ['targetStatus' => 'CONFIRMED']);
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('se superpose', self::str(self::json($response), 'message'));
+    }
+
+    public function testANoShowOnAPackageSessionAsksForADecision(): void
+    {
+        $customer = $this->customer();
+        $this->insert('package', ['id' => 'pkg', 'slug' => 'pkg', 'name' => 'Cure', 'priceCents' => 30000, 'sessionCount' => 3, 'validityMonths' => 6]);
+        $this->insert('package_service', ['packageId' => 'pkg', 'serviceId' => 'svc']);
+        $this->insert('customer_package', ['id' => 'cp', 'packageId' => 'pkg', 'customerId' => $customer, 'packageNameSnapshot' => 'Cure', 'packagePriceCents' => 30000, 'sessionCountSnapshot' => 3, 'validityMonthsSnapshot' => 6, 'installmentCount' => 1]);
+        $this->insert('customer_package_service', ['customerPackageId' => 'cp', 'serviceId' => 'svc']);
+        $this->appointment('seance', '2026-08-10 06:00:00', '2026-08-10 06:30:00', ['customerId' => $customer]);
+        $this->insert('package_session', ['id' => 'ps', 'customerPackageId' => 'cp', 'appointmentId' => 'seance']);
+        $this->signIn();
+
+        $detail = self::json($this->call('GET', '/api/admin/appointments/seance'));
+        self::assertSame('Cure', self::at($detail, 'appointment.package.name'));
+        self::assertSame(1, self::at($detail, 'appointment.package.usedSessions'));
+
+        $this->call('POST', '/api/admin/appointments/seance/status', ['targetStatus' => 'NO_SHOW']);
+        self::assertSame(1, $this->rowCount('package_session', "creditState = 'DECISION_REQUIRED'"));
+        self::assertSame(1, self::at(self::json($this->call('GET', '/api/admin/session')), 'attention.packageCreditCount'));
+
+        // Un bon Realdeals ne s'applique pas à une séance de forfait.
+        $this->call('POST', '/api/admin/appointments/seance/realdeals', ['realdeals' => true]);
+        self::assertSame(0, $this->rowCount('appointment', 'hasRealdeals = 1'));
+    }
+
+    public function testNotesAndRemovesARealdealsVoucher(): void
+    {
+        $this->appointment('rdv', '2026-08-10 06:00:00', '2026-08-10 06:30:00');
+        $this->signIn();
+
+        self::assertTrue(self::at(self::json($this->call('POST', '/api/admin/appointments/rdv/realdeals', ['realdeals' => true])), 'ok'));
+        self::assertTrue(self::at(self::json($this->call('GET', '/api/admin/appointments/rdv')), 'appointment.hasRealdeals'));
+        $this->call('POST', '/api/admin/appointments/rdv/realdeals', ['realdeals' => false]);
+        self::assertSame(0, $this->rowCount('appointment', 'hasRealdeals = 1'));
+        self::assertSame(404, $this->call('GET', '/api/admin/appointments/inconnu')->getStatusCode());
+    }
+}

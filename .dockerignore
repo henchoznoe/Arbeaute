@@ -1,0 +1,11 @@
+.git
+node_modules
+.env*
+api/.env*
+api/vendor
+api/storage
+api/.phpunit.cache
+api/.phpstan-cache
+reports
+dist
+.react-router
