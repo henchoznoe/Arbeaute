@@ -91,7 +91,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         $this->call('POST', "/api/admin/appointments/{$id}", self::form(['time' => '10:00']));
         self::assertSame(['rescheduled'], $this->notifier->sent);
         self::assertSame('2026-08-10 08:00:00.000', Sql::scalar($this->pdo, 'SELECT startsAt FROM appointment'));
-        self::assertStringContainsString('identityChanged', self::text(Sql::scalar($this->pdo, "SELECT changes FROM audit_event WHERE action = 'UPDATED' ORDER BY createdAt, id LIMIT 1")));
+        self::assertSame(2, $this->rowCount('audit_event', "entityType = 'APPOINTMENT' AND action = 'UPDATED' AND changes LIKE '%identityChanged%'"));
 
         $detail = self::json($this->call('GET', "/api/admin/appointments/{$id}"));
         self::assertSame(['svc'], array_column(self::arrayAt($detail, 'services'), 'id'));
@@ -226,10 +226,5 @@ final class AdminAgendaApiTest extends ApiTestCase
         );
 
         self::assertSame(['2026-08-10T08:00:00.000Z', '2026-08-10T12:00:00.000Z', '2026-08-11T07:00:00.000Z'], array_map(static fn (Slot $s): string => $s->startsAt, $ranked));
-    }
-
-    private static function text(mixed $value): string
-    {
-        return is_scalar($value) ? (string) $value : '';
     }
 }
