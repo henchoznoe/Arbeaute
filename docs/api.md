@@ -84,6 +84,20 @@ Les heures d'ouverture figurent aussi dans les pages prérendues (pied de page,
 JSON-LD) : elles y suivront par la publication automatique (phase 5e). Les
 créneaux proposés, eux, sont toujours calculés en direct.
 
+### Recherche, fiches et forfaits vendus
+
+| Méthode et chemin                                                                                                           | Rôle                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/admin/search`                                                                                                     | Soins du filtre, première page des rendez-vous et des personnes                                                                                                                                         |
+| `GET /api/admin/search/appointments?query=&serviceId=&status=&source=&from=&to=&page=`                                      | Rendez-vous, vingt par page, du plus récent ; une adresse ou un numéro (huit chiffres et plus) se cherchent tels quels, le reste par nom                                                                |
+| `GET /api/admin/search/customers?query=&page=`                                                                              | Personnes non anonymisées, dernières vues d'abord                                                                                                                                                       |
+| `GET` et `POST /api/admin/customers/{id}`                                                                                   | Fiche (dix prochains et trente derniers rendez-vous, visites, soin habituel, forfaits) ; enregistrement : les rendez-vous à venir suivent les nouvelles coordonnées, une adresse déjà prise est refusée |
+| `POST /api/admin/customers/{id}/packages` `{ packageId, installmentCount }`                                                 | Ouvrir un forfait dont tous les soins sont réservables                                                                                                                                                  |
+| `GET /api/admin/customer-packages/{id}`                                                                                     | Forfait vendu, séances, échéance et rendez-vous rattachables                                                                                                                                            |
+| `POST /api/admin/customer-packages/{id}/installments`, `/extend` `{ expiresOn }`, `/cancel`, `/attach` `{ appointmentIds }` | Paiement, prolongation (vers l'avant seulement), annulation (sans séance à venir ni à trancher), rattachement                                                                                           |
+| `POST /api/admin/package-sessions/{id}/decision` `{ decision }`, `/detach`                                                  | Compter ou rendre une séance annulée ou manquée ; détacher un rendez-vous à venir                                                                                                                       |
+| `GET /api/admin/package-credits`                                                                                            | Séances qui attendent un choix                                                                                                                                                                          |
+
 ## Limites de tentatives
 
 | Action                                    | Clé           | Limite              |
@@ -110,5 +124,5 @@ code d'origine.
 
 - Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
   les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- Le reste de l'administration (phases 5d à 5f).
+- Le reste de l'administration (phases 5e et 5f).
 - Les e-mails envoyés depuis l'administration ne portent pas encore le contexte du forfait ; il arrivera avec les gabarits (phase 6).

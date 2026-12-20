@@ -101,6 +101,10 @@ describe('ce que la navigation annonce', () => {
     'src/components/admin/admin-agenda-view.tsx',
     'utf8',
   )
+  const SEARCH_TABS = readFileSync(
+    'src/components/admin/admin-search-tabs.tsx',
+    'utf8',
+  )
 
   it('donne aux choses à traiter leur propre texte caché', () => {
     expect(LAYOUT).toContain('chose')
@@ -117,12 +121,17 @@ describe('ce que la navigation annonce', () => {
   })
 
   it('ne déclare aucun rôle d’onglet sans le clavier qui va avec', () => {
-    for (const source of [AGENDA_VIEW]) {
+    for (const source of [AGENDA_VIEW, SEARCH_TABS]) {
       expect(source).not.toContain('role="tablist"')
       expect(source).not.toContain('role="tab"')
       expect(source).not.toContain('role="tabpanel"')
       expect(source).not.toContain('aria-selected')
     }
     expect(AGENDA_VIEW).toContain('aria-pressed={isSelected}')
+  })
+
+  it('n’annonce plus une page là où rien ne navigue', () => {
+    expect(SEARCH_TABS).not.toContain('aria-current')
+    expect(SEARCH_TABS).toContain("aria-pressed={active === 'customers'}")
   })
 })

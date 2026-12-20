@@ -116,6 +116,10 @@ const longDateParts = {
 const timeParts = { hour: '2-digit', minute: '2-digit' } as const
 
 /** « lundi 17 août 2026 » — partout où la place ne manque pas. */
+/** « 17 août 2026 ». */
+export const formatDayDate = (date: Date): string =>
+  new Intl.DateTimeFormat('fr-CH', longDateParts).format(date)
+
 export const formatLongDate = (date: Date): string =>
   normalizeFrenchDate(
     new Intl.DateTimeFormat('fr-CH', {

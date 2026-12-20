@@ -19,6 +19,8 @@ final class AdminException extends RuntimeException
     public const string CHANGED = 'CHANGED';
     /** L'heure choisie n'est plus proposée. */
     public const string UNAVAILABLE = 'UNAVAILABLE';
+    /** L'adresse est déjà celle d'une autre personne. */
+    public const string IDENTITY_CONFLICT = 'IDENTITY_CONFLICT';
 
     public function __construct(
         public readonly string $reason,

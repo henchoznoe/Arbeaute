@@ -7,6 +7,7 @@ namespace Arbeaute\Http;
 use Arbeaute\Http\Action\HealthAction;
 use Arbeaute\Http\Controller\AdminAgendaController;
 use Arbeaute\Http\Controller\AdminController;
+use Arbeaute\Http\Controller\AdminCustomersController;
 use Arbeaute\Http\Controller\AdminSettingsController;
 use Arbeaute\Http\Controller\BookingController;
 use Arbeaute\Http\Controller\CustomerController;
@@ -42,10 +43,11 @@ final class ApplicationFactory
         $admin = new AdminController($services);
         $agenda = new AdminAgendaController($services);
         $settings = new AdminSettingsController($services);
+        $customers = new AdminCustomersController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
@@ -70,7 +72,7 @@ final class ApplicationFactory
 
             $api->post('/admin/session', $admin->signIn(...));
             $api->delete('/admin/session', $admin->signOut(...));
-            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings): void {
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers): void {
                 $group->get('/session', $admin->session(...));
                 $group->get('/agenda', $admin->agenda(...));
                 $group->get('/appointments/{id}', $admin->appointment(...));
@@ -98,6 +100,20 @@ final class ApplicationFactory
                 $group->post('/settings/agenda', $settings->saveAgendaSettings(...));
                 $group->get('/settings/booking', $settings->bookingSettings(...));
                 $group->post('/settings/booking', $settings->saveBookingSettings(...));
+                $group->get('/search', $customers->search(...));
+                $group->get('/search/appointments', $customers->searchAppointments(...));
+                $group->get('/search/customers', $customers->searchCustomers(...));
+                $group->get('/customers/{id}', $customers->profile(...));
+                $group->post('/customers/{id}', $customers->saveProfile(...));
+                $group->post('/customers/{id}/packages', $customers->openPackage(...));
+                $group->get('/customer-packages/{id}', $customers->customerPackage(...));
+                $group->post('/customer-packages/{id}/installments', $customers->setInstallments(...));
+                $group->post('/customer-packages/{id}/extend', $customers->extend(...));
+                $group->post('/customer-packages/{id}/cancel', $customers->cancelPackage(...));
+                $group->post('/customer-packages/{id}/attach', $customers->attach(...));
+                $group->post('/package-sessions/{id}/decision', $customers->decide(...));
+                $group->post('/package-sessions/{id}/detach', $customers->detach(...));
+                $group->get('/package-credits', $customers->credits(...));
             })->add(new AdminOnly($app->getResponseFactory(), $services->sessions()));
         })->add(new SameOrigin($app->getResponseFactory(), self::WRONG_ORIGIN));
 
