@@ -127,12 +127,12 @@ fichier remplacé n'est effacé que si plus aucune fiche ne le nomme.
 
 ### Activité et données
 
-| Méthode et chemin | Rôle |
-| --- | --- |
-| `GET /api/admin/activity?topic=&page=` | Fil « Activité », vingt lignes par page : journal et activité des rendez-vous appariés (lien `activityId`, ou heures et rendez-vous pour les lignes importées), avec les noms utiles ; la mise en mots est faite par l'écran |
-| `GET /api/admin/exports/{type}` | CSV (`appointments` avec `from`, `to`, `status` ou `year`, `customers`, `catalog`, `packages`, `package-sessions`) ; hors du groupe protégé : une session absente redirige vers la connexion, un refus vers `/admin/data?export=…` |
-| `POST /api/admin/anonymization/preview` `{ email }` | Personne trouvée, nombre de rendez-vous et phrase de confirmation |
-| `POST /api/admin/anonymization` `{ customerId, confirmation }` | Efface les coordonnées (fiche, rendez-vous, activité) ; le trigger d'identité expire sa session |
+| Méthode et chemin                                              | Rôle                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/admin/activity?topic=&page=`                         | Fil « Activité », vingt lignes par page : journal et activité des rendez-vous appariés (lien `activityId`, ou heures et rendez-vous pour les lignes importées), avec les noms utiles ; la mise en mots est faite par l'écran       |
+| `GET /api/admin/exports/{type}`                                | CSV (`appointments` avec `from`, `to`, `status` ou `year`, `customers`, `catalog`, `packages`, `package-sessions`) ; hors du groupe protégé : une session absente redirige vers la connexion, un refus vers `/admin/data?export=…` |
+| `POST /api/admin/anonymization/preview` `{ email }`            | Personne trouvée, nombre de rendez-vous et phrase de confirmation                                                                                                                                                                  |
+| `POST /api/admin/anonymization` `{ customerId, confirmation }` | Efface les coordonnées (fiche, rendez-vous, activité) ; le trigger d'identité expire sa session                                                                                                                                    |
 
 ## Limites de tentatives
 

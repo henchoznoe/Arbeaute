@@ -88,7 +88,10 @@ describe('describeActivity', () => {
           },
         }),
       ),
-    ).toMatchObject({ href: null, details: ['Prix : 90\u00a0CHF → 95\u00a0CHF'] })
+    ).toMatchObject({
+      href: null,
+      details: ['Prix : 90\u00a0CHF → 95\u00a0CHF'],
+    })
     expect(
       describeActivity(
         row({
