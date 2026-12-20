@@ -44,6 +44,7 @@ services:
     ports: ["127.0.0.1:8080:80"]
     volumes:
       - ./api:/var/www/html/api
+      - media_uploads:/var/www/html/media/uploads
     environment: *api-env
     healthcheck:
       test:
@@ -85,6 +86,8 @@ services:
       dockerfile: docker/php.Dockerfile
       target: production
     ports: ["127.0.0.1:8081:80"]
+    volumes:
+      - media_uploads:/var/www/html/media/uploads
     environment:
       <<: *api-env
       SITE_ORIGIN: http://localhost:8081
@@ -99,3 +102,4 @@ services:
 volumes:
   node_modules:
   mariadb_data:
+  media_uploads:

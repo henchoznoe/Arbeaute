@@ -98,6 +98,33 @@ créneaux proposés, eux, sont toujours calculés en direct.
 | `POST /api/admin/package-sessions/{id}/decision` `{ decision }`, `/detach`                                                  | Compter ou rendre une séance annulée ou manquée ; détacher un rendez-vous à venir                                                                                                                       |
 | `GET /api/admin/package-credits`                                                                                            | Séances qui attendent un choix                                                                                                                                                                          |
 
+### Catalogue, fichiers et publication
+
+Chaque écriture de cette section pose une demande de mise en ligne (voir
+[publication automatique](migration-hostinger.md#publication-automatique)) ; les
+lectures renvoient `publication: { state: 'up-to-date' | 'pending' | 'stalled' }`.
+
+| Méthode et chemin                                                                        | Rôle                                                             |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /api/admin/catalog`                                                                 | Groupes et toutes leurs prestations, mises de côté comprises     |
+| `POST /api/admin/service-categories[/{id}]` `{ name, description, color }`               | Créer ou modifier un groupe                                      |
+| `POST /api/admin/service-categories/{id}/toggle`, `/move` `{ direction }`                | Désactiver ou réactiver ; monter ou descendre                    |
+| `GET /api/admin/service-form`, `GET /api/admin/services/{id}`                            | Formulaire vide, ou fiche d'une prestation avec ses fichiers     |
+| `POST /api/admin/services[/{id}]`                                                        | Créer ou modifier (prix en centimes `priceCents`) ; renvoie `id` |
+| `POST /api/admin/services/{id}/duplicate`, `/archive`, `/move`                           | Dupliquer (même photo), mettre de côté, changer l'ordre          |
+| `DELETE /api/admin/services/{id}`                                                        | Supprimer une prestation jamais réservée (409 sinon)             |
+| `POST` et `DELETE /api/admin/services/{id}/image`, `/consent-form`                       | Envoi multipart (champ `file`) ou retrait de la photo ou du PDF  |
+| `GET /api/admin/packages`, `GET /api/admin/package-form`, `GET /api/admin/packages/{id}` | Forfaits proposés ; formulaire vide ; fiche d'un forfait         |
+| `POST /api/admin/packages[/{id}]`                                                        | Créer ou modifier ; chaque soin doit être réservable en ligne    |
+| `POST /api/admin/packages/{id}/archive` `{ archived }`, `/move`                          | Mettre de côté ou remettre ; changer l'ordre                     |
+| `POST` et `DELETE /api/admin/packages/{id}/image`                                        | Affiche du forfait                                               |
+
+Une photo (JPEG, PNG ou WebP, 5 Mo, 40 mégapixels au plus) est réorientée,
+convertie en WebP et enregistrée en quatre largeurs dans
+`media/uploads/<dossier>/<nom>-<hasard>[-384|-828|-1080].webp` ; la balise
+`<img>` en tire son `srcset`. Un PDF (10 Mo) est reconnu à sa signature. Un
+fichier remplacé n'est effacé que si plus aucune fiche ne le nomme.
+
 ## Limites de tentatives
 
 | Action                                    | Clé           | Limite              |
@@ -124,5 +151,5 @@ code d'origine.
 
 - Les e-mails (phase 6) : aujourd'hui `SilentNotifier` ne fait rien partir et
   les champs `confirmationEmailTo` / `notifiedEmail` valent `null`.
-- Le reste de l'administration (phases 5e et 5f).
+- Le reste de l'administration (phase 5f).
 - Les e-mails envoyés depuis l'administration ne portent pas encore le contexte du forfait ; il arrivera avec les gabarits (phase 6).

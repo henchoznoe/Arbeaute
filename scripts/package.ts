@@ -42,6 +42,21 @@ for (const path of [
     await cp(`api/${path}`, `dist/hostinger/api/${path}`, { recursive: true })
 }
 
+// L'instant où le build a lu le catalogue en ligne : une fois le site publié,
+// `cron.php published` le note, et l'administration sait ce qui reste à publier.
+// L'instantané versionné n'en a pas : il ne dit rien du catalogue en ligne.
+if (process.env.CATALOG_URL) {
+  const catalog = JSON.parse(
+    await readFile('src/content/catalog.json', 'utf8'),
+  ) as { generatedAt?: unknown }
+  if (typeof catalog.generatedAt !== 'string')
+    throw new Error('Catalogue en ligne sans instant de lecture (generatedAt).')
+  await writeFile(
+    'dist/hostinger/api/catalog-version.txt',
+    `${catalog.generatedAt}\n`,
+  )
+}
+
 const files = async (directory: string): Promise<string[]> => {
   const entries = await readdir(directory, { withFileTypes: true })
   const nested = await Promise.all(

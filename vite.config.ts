@@ -36,6 +36,10 @@ export default defineConfig({
       '/api': {
         target: process.env.API_PROXY_TARGET ?? 'http://localhost:8080',
       },
+      // Les photos envoyées depuis l'administration vivent côté Apache.
+      '/media/uploads': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:8080',
+      },
     },
   },
 })

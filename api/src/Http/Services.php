@@ -6,6 +6,7 @@ namespace Arbeaute\Http;
 
 use Arbeaute\Config;
 use Arbeaute\Http\Session\Sessions;
+use Arbeaute\Media\MediaStore;
 use Arbeaute\Notifications\Notifier;
 use Arbeaute\Security\RateLimiter;
 use Arbeaute\Support\Clock;
@@ -37,6 +38,11 @@ final class Services
     public function sessions(): Sessions
     {
         return new Sessions($this->config->adminSessionSecret, $this->config->customerSessionSecret, $this->config->isProduction(), $this->clock);
+    }
+
+    public function media(): MediaStore
+    {
+        return new MediaStore($this->config->mediaDirectory());
     }
 
     public function rateLimiter(): RateLimiter

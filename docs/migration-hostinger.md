@@ -168,5 +168,29 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
   - [x] **5b — rendez-vous et « À traiter »** : formulaire repris tel quel (ajout, modification, duplication, séance de forfait, répétitions vérifiées puis créées en bloc, recherche de client par nom, adresse ou numéro), annulation, déplacement vers les heures proposées (même jour d'abord), superpositions assumées et leur écran, demandes de dernière minute acceptées ou refusées avec un mot, page « À traiter ». Vérifié dans le navigateur ; les répétitions sont couvertes par les tests de l'API. 172 tests PHPUnit.
   - [x] **5c — horaires et réglages** : semaine habituelle, jours particuliers (fermetures, ouvertures, vacances, horaires recopiés) par périodes de 180 jours au plus, page Réglages, jours affichés par l'agenda, règles de réservation. Vérifié dans le navigateur, y compris l'effet sur les heures proposées au public. 177 tests PHPUnit, 187 tests Vitest. Les horaires du pied de page et du JSON-LD suivront par la publication automatique (5e).
   - [x] **5d — recherche, fiches et forfaits vendus** : recherche de rendez-vous (filtres) et de personnes, fiche cliente (historique, visites, soin habituel, coordonnées réalignées sur les rendez-vous à venir), ouverture d'un forfait, séances planifiées (une ou en série), rattachées, détachées, comptées ou rendues, paiement, prolongation, annulation. Vérifié dans le navigateur, y compris les séances de forfait et les répétitions restées non cliquées en 5b. 183 tests PHPUnit, 188 tests Vitest.
-  - [ ] 5e — soins, groupes et forfaits du catalogue, envoi d'images (variantes GD dans `media/uploads`), publication automatique.
+  - [x] **5e — catalogue et publication** : groupes, prestations (création, modification, duplication, ordre, mise de côté, suppression si jamais réservée), forfaits proposés, photos préparées en WebP par GD (quatre largeurs, `srcset`), formulaires de consentement PDF, publication automatique et son état dans l'administration. Écrans à quatre routes (création et modification partagent la fiche). Vérifié dans le navigateur : création d'un soin, envoi d'une photo et d'un PDF, suppression avec effacement des fichiers, forfait créé et déplacé. 189 tests PHPUnit, 188 tests Vitest ; accueil à 458 Kio sur 460.
   - [ ] 5f — activité et journal, données et exports CSV, aide.
+
+## Publication automatique
+
+1. Toute écriture qui se voit sur une page prérendue (groupe, prestation,
+   forfait proposé, photo, horaires habituels, règles de réservation) pose
+   `site_publication.requestedAt` dans sa transaction.
+2. Le cron hPanel `*/5 * * * *` lance `php <public_html>/api/bin/cron.php publish`.
+   Si une demande a plus de deux minutes et n'a pas encore été envoyée, il
+   appelle `workflow_dispatch` sur `ci.yml` (ref `main`) avec
+   `GITHUB_DISPATCH_TOKEN` (`api/.env`, jeton « fine-grained » limité au dépôt
+   et à « Actions: write »). Sans jeton, rien n'est lancé et le cron le dit.
+3. Le build lit `/api/public/catalog` (variable de dépôt `CATALOG_FROM_API=true`),
+   dont `generatedAt` est écrit par `scripts/package.ts` dans
+   `api/catalog-version.txt` (refusé en HTTP par `api/.htaccess`).
+4. Après publication, `remote-release.sh` lance `cron.php published` : le site
+   est « à jour » quand l'instant de lecture du catalogue n'est pas antérieur
+   à la dernière demande. Un build lancé depuis plus de 30 minutes sans arriver
+   est signalé à l'écran ; il n'est pas relancé automatiquement (coût en
+   minutes GitHub), la modification suivante le relance.
+
+À vérifier en recette (phase 8) : GD avec WebP dans le PHP de Hostinger
+(`php -r 'var_dump(function_exists("imagewebp"));'`), sinon l'envoi d'une photo
+est refusé avec un message clair. Les images importées de Vercel Blob (phase 7)
+devront passer par le même `MediaStore` pour avoir leurs variantes.

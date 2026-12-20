@@ -85,4 +85,10 @@ fi
 # Les droits du dossier de préparation (700) ne doivent pas passer à la racine web.
 rsync -ac --no-perms --no-owner --no-group --exclude='/assets/' --exclude='/media/' --exclude='/api/' --exclude='/.env*' "$STAGE/" "$TARGET/"
 if [[ ! -f "$STAGE/deployment-version.txt" ]]; then rm -f -- "$TARGET/deployment-version.txt"; fi
+# Le site en ligne contient désormais le catalogue lu par ce build : l'écran
+# « Mise en ligne » de l'administration repasse à « Site à jour ». Un échec
+# ici ne défait pas la publication, il laisse seulement l'état en attente.
+if [[ "$MODE" == deploy && -f "$STAGE/api/catalog-version.txt" ]]; then
+  "$PHP_BIN" "$TARGET/api/bin/cron.php" published || echo "Instant de publication non noté" >&2
+fi
 echo "$MODE terminé pour $RELEASE"

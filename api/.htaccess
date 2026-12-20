@@ -5,7 +5,7 @@ RewriteEngine On
 # ni les dépendances, ni la configuration, ni les fichiers cachés.
 RewriteRule ^(src|tests|vendor|bin|migrations|storage)(/|$) - [F,L]
 RewriteRule (^|/)\. - [F,L]
-RewriteRule \.(json|lock|neon|xml|md|sql)$ - [F,L]
+RewriteRule \.(json|lock|neon|xml|md|sql|txt)$ - [F,L]
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [QSA,L]

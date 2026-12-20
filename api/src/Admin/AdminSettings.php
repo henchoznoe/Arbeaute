@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Admin;
 
 use Arbeaute\Audit\Audit;
+use Arbeaute\Catalog\Publication;
 use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
 use Arbeaute\Reservation\BookingSettings;
@@ -97,6 +98,8 @@ final class AdminSettings
                 $exists ? self::bookingValues($previous) : null,
                 self::bookingValues($settings),
             );
+            // Le délai et la période réservable sont cités par les pages publiques.
+            Publication::request($pdo);
         });
     }
 

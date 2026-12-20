@@ -1,12 +1,17 @@
 FROM composer:2 AS composer
 
 FROM php:8.5-apache AS development
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip \
-    && docker-php-ext-install pdo_mysql \
+# GD avec JPEG, PNG et WebP : les photos envoyées depuis l'administration sont
+# redimensionnées et converties en WebP, comme le fait PHP chez Hostinger.
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_mysql gd exif \
     && a2enmod rewrite headers expires \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY docker/apache.conf /etc/apache2/conf-enabled/arbeaute.conf
+# Le dossier des fichiers envoyés, inscriptible par Apache comme chez Hostinger.
+RUN install -d -o www-data -g www-data /var/www/html/media/uploads
 WORKDIR /var/www/html/api
 
 # Reproduit public_html : pages prérendues à la racine, API dans /api.

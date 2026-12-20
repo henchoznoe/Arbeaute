@@ -120,6 +120,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   whole route list, with every route's imports, to every public page: a route
   that imports its screen adds about 2 KiB to the home page, a thin one about
   0.5 KiB. Read `/api/admin` with `adminGet` (401 → login, 404 → not found).
+- Anything that changes a prerendered public page must call
+  `Catalog\Publication::request()` inside its transaction: that is what
+  rebuilds the site (see `docs/migration-hostinger.md`, « Publication
+  automatique »). Uploaded files go through `Media\MediaStore` only.
 - `scripts/verify-build.ts` fails the build when a public page stops being
   prerendered or exceeds its JavaScript or image budget (full download,
   React runtime included).

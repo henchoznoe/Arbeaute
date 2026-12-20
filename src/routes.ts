@@ -35,6 +35,11 @@ export default [
     route('customers/:id', 'pages/admin/customer.tsx'),
     route('customer-packages/:id', 'pages/admin/customer-package.tsx'),
     route('packages/credits', 'pages/admin/package-credits.tsx'),
+    route('services', 'pages/admin/services.tsx'),
+    // `:id` vaut aussi `new` : création et modification partagent l'écran.
+    route('services/:id', 'pages/admin/service.tsx'),
+    route('packages', 'pages/admin/packages.tsx'),
+    route('packages/:id', 'pages/admin/package.tsx'),
     route('settings', 'pages/admin/settings.tsx'),
     route('settings/agenda', 'pages/admin/settings-agenda.tsx'),
     route('settings/booking', 'pages/admin/settings-booking.tsx'),

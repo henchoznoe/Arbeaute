@@ -20,6 +20,11 @@ final readonly class Config
         public string $adminPassword = '',
         /** Hôte SMTP : sans lui, aucun e-mail ne part et le site le dit. */
         public string $mailHost = '',
+        /** `public_html/media/uploads` ; vide : à côté du dossier de l'API. */
+        public string $mediaRoot = '',
+        /** Jeton GitHub de la publication automatique ; vide : rien n'est lancé. */
+        public string $githubDispatchToken = '',
+        public string $githubRepository = 'henchoznoe/ArbeauteV2',
     ) {
     }
 
@@ -33,7 +38,16 @@ final readonly class Config
             customerSessionSecret: Env::get('CUSTOMER_SESSION_SECRET') ?? '',
             adminPassword: Env::get('ADMIN_PASSWORD') ?? '',
             mailHost: Env::get('MAIL_HOST') ?? '',
+            mediaRoot: Env::get('MEDIA_ROOT') ?? '',
+            githubDispatchToken: Env::get('GITHUB_DISPATCH_TOKEN') ?? '',
+            githubRepository: Env::get('GITHUB_REPOSITORY') ?? 'henchoznoe/ArbeauteV2',
         );
+    }
+
+    /** L'API est dans `public_html/api` : les fichiers envoyés vont dans `public_html/media/uploads`. */
+    public function mediaDirectory(): string
+    {
+        return $this->mediaRoot !== '' ? rtrim($this->mediaRoot, '/') : dirname(__DIR__, 2) . '/media/uploads';
     }
 
     public function emailsEnabled(): bool

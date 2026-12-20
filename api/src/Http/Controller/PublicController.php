@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Catalog\PublicCatalog;
+use Arbeaute\Catalog\Publication;
 use Arbeaute\Database\Sql;
 use Arbeaute\Http\ClientIp;
 use Arbeaute\Http\Input;
@@ -52,6 +53,9 @@ final readonly class PublicController
         $limits = LocalTime::bookingDateLimits($this->services->clock->now(), $settings->bookingHorizonMonths);
 
         return Json::write($response, [
+            // Instant de lecture : le site publié depuis ce catalogue contient
+            // toute modification antérieure (voir `Publication::markPublished`).
+            'generatedAt' => Publication::now($pdo),
             'categories' => PublicCatalog::categories($pdo),
             'bookableServices' => PublicCatalog::bookableServices($pdo),
             'packages' => PublicCatalog::packages($pdo),

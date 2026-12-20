@@ -6,6 +6,7 @@ namespace Arbeaute\Http;
 
 use Arbeaute\Http\Action\HealthAction;
 use Arbeaute\Http\Controller\AdminAgendaController;
+use Arbeaute\Http\Controller\AdminCatalogController;
 use Arbeaute\Http\Controller\AdminController;
 use Arbeaute\Http\Controller\AdminCustomersController;
 use Arbeaute\Http\Controller\AdminSettingsController;
@@ -44,10 +45,11 @@ final class ApplicationFactory
         $agenda = new AdminAgendaController($services);
         $settings = new AdminSettingsController($services);
         $customers = new AdminCustomersController($services);
+        $catalog = new AdminCatalogController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
@@ -72,7 +74,7 @@ final class ApplicationFactory
 
             $api->post('/admin/session', $admin->signIn(...));
             $api->delete('/admin/session', $admin->signOut(...));
-            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers): void {
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers, $catalog): void {
                 $group->get('/session', $admin->session(...));
                 $group->get('/agenda', $admin->agenda(...));
                 $group->get('/appointments/{id}', $admin->appointment(...));
@@ -114,6 +116,32 @@ final class ApplicationFactory
                 $group->post('/package-sessions/{id}/decision', $customers->decide(...));
                 $group->post('/package-sessions/{id}/detach', $customers->detach(...));
                 $group->get('/package-credits', $customers->credits(...));
+                $group->get('/catalog', $catalog->catalog(...));
+                $group->post('/service-categories', $catalog->saveCategory(...));
+                $group->post('/service-categories/{id}', $catalog->saveCategory(...));
+                $group->post('/service-categories/{id}/toggle', $catalog->toggleCategory(...));
+                $group->post('/service-categories/{id}/move', $catalog->moveCategory(...));
+                $group->get('/service-form', $catalog->serviceForm(...));
+                $group->post('/services', $catalog->saveService(...));
+                $group->get('/services/{id}', $catalog->service(...));
+                $group->post('/services/{id}', $catalog->saveService(...));
+                $group->delete('/services/{id}', $catalog->deleteService(...));
+                $group->post('/services/{id}/duplicate', $catalog->duplicateService(...));
+                $group->post('/services/{id}/archive', $catalog->toggleServiceArchive(...));
+                $group->post('/services/{id}/move', $catalog->moveService(...));
+                $group->post('/services/{id}/image', $catalog->uploadServiceImage(...));
+                $group->delete('/services/{id}/image', $catalog->removeServiceImage(...));
+                $group->post('/services/{id}/consent-form', $catalog->uploadConsentForm(...));
+                $group->delete('/services/{id}/consent-form', $catalog->removeConsentForm(...));
+                $group->get('/packages', $catalog->packages(...));
+                $group->get('/package-form', $catalog->packageForm(...));
+                $group->post('/packages', $catalog->savePackage(...));
+                $group->get('/packages/{id}', $catalog->package(...));
+                $group->post('/packages/{id}', $catalog->savePackage(...));
+                $group->post('/packages/{id}/archive', $catalog->archivePackage(...));
+                $group->post('/packages/{id}/move', $catalog->movePackage(...));
+                $group->post('/packages/{id}/image', $catalog->uploadPackageImage(...));
+                $group->delete('/packages/{id}/image', $catalog->removePackageImage(...));
             })->add(new AdminOnly($app->getResponseFactory(), $services->sessions()));
         })->add(new SameOrigin($app->getResponseFactory(), self::WRONG_ORIGIN));
 

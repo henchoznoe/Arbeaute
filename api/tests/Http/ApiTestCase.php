@@ -13,6 +13,8 @@ use Arbeaute\Tests\Support\RecordingNotifier;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Factory\StreamFactory;
+use Slim\Psr7\UploadedFile;
 
 /**
  * Requêtes HTTP rejouées dans l'application Slim complète — routes,
@@ -28,19 +30,51 @@ abstract class ApiTestCase extends DatabaseTestCase
     /** @var array<string, string> */
     protected array $cookies = [];
 
+    /** Dossier jetable qui tient lieu de `public_html/media/uploads`. */
+    protected string $mediaRoot = '';
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->clock = new FixedClock(new DateTimeImmutable('2026-08-09T00:00:00.000Z'));
         $this->notifier = new RecordingNotifier();
         $this->cookies = [];
+        $this->mediaRoot = sys_get_temp_dir() . '/arbeaute-media-' . bin2hex(random_bytes(4));
     }
 
-    /** @param array<string, mixed>|null $body */
-    protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5'): ResponseInterface
+    protected function tearDown(): void
+    {
+        if (is_dir($this->mediaRoot)) {
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->mediaRoot, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($files as $file) {
+                if ($file instanceof \SplFileInfo) {
+                    $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+                }
+            }
+            rmdir($this->mediaRoot);
+        }
+        parent::tearDown();
+    }
+
+    /** Envoi d'un fichier comme le fait le navigateur, champ `file` d'un formulaire multipart. */
+    protected function upload(string $uri, string $path, string $type): ResponseInterface
+    {
+        $copy = tempnam(sys_get_temp_dir(), 'upload');
+        self::assertIsString($copy);
+        copy($path, $copy);
+        $file = new UploadedFile((new StreamFactory())->createStreamFromFile($copy), basename($path), $type, (int) filesize($copy), UPLOAD_ERR_OK);
+
+        return $this->call('POST', $uri, files: ['file' => $file]);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     * @param array<string, UploadedFile> $files
+     */
+    protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5', array $files = []): ResponseInterface
     {
         $pdo = $this->pdo;
-        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test'), static fn () => $pdo, $this->clock, $this->notifier);
+        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mediaRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier);
         $request = (new ServerRequestFactory())->createServerRequest($method, 'http://www.arbeaute-bulle.test' . $uri, ['REMOTE_ADDR' => $ip])
             ->withHeader('Host', 'www.arbeaute-bulle.test')
             ->withCookieParams($this->cookies);
@@ -48,6 +82,9 @@ abstract class ApiTestCase extends DatabaseTestCase
         $request = $request->withQueryParams($query);
         if ($sameOrigin) {
             $request = $request->withHeader('Origin', 'https://www.arbeaute-bulle.test');
+        }
+        if ($files !== []) {
+            $request = $request->withHeader('Content-Type', 'multipart/form-data; boundary=test')->withUploadedFiles($files);
         }
         if ($body !== null) {
             $request = $request->withHeader('Content-Type', 'application/json');

@@ -58,6 +58,7 @@ abstract class DatabaseTestCase extends TestCase
         // Le journal refuse DELETE par trigger ; TRUNCATE ne déclenche pas les triggers.
         $this->pdo->exec('TRUNCATE TABLE audit_event');
         $this->pdo->exec("UPDATE booking_settings SET minBookingNoticeHours = 12, bookingHorizonMonths = 3, slotIntervalMinutes = 15, lateRequestsEnabled = 0, lateRequestFloorHours = 2 WHERE id = 'default'");
+        $this->pdo->exec("UPDATE site_publication SET requestedAt = NULL, dispatchedAt = NULL, publishedAt = NULL, lastError = NULL WHERE id = 'default'");
     }
 
     /** Code d'erreur métier levé par un trigger (`SIGNAL ... MESSAGE_TEXT`). */

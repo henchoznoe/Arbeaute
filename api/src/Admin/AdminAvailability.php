@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Admin;
 
 use Arbeaute\Audit\Audit;
+use Arbeaute\Catalog\Publication;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
@@ -42,6 +43,8 @@ final class AdminAvailability
             $id = Id::generate();
             Sql::run($pdo, 'INSERT INTO weekly_availability (id, dayOfWeek, startMinute, endMinute) VALUES (?, ?, ?, ?)', [$id, $dayOfWeek, $startMinute, $endMinute]);
             Audit::write($pdo, 'ADMIN', 'admin', 'WEEKLY_AVAILABILITY', $id, 'CREATED', "Jour {$dayOfWeek}", after: ['dayOfWeek' => $dayOfWeek, 'startMinute' => $startMinute, 'endMinute' => $endMinute]);
+            // Les horaires habituels figurent dans le pied de page et le JSON-LD.
+            Publication::request($pdo);
 
             return $id;
         });
@@ -59,6 +62,7 @@ final class AdminAvailability
                 'startMinute' => Row::int($row, 'startMinute'),
                 'endMinute' => Row::int($row, 'endMinute'),
             ]);
+            Publication::request($pdo);
         });
     }
 
