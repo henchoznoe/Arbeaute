@@ -1,11 +1,3 @@
-import {
-  CalendarPlus,
-  Check,
-  ClipboardCopy,
-  Download,
-  ExternalLink,
-  Printer,
-} from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,7 +16,8 @@ interface ConfirmationActionsProps {
   }
 }
 
-type Feedback = { kind: 'success' | 'info'; message: string } | null
+const linkClass =
+  'inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground'
 
 const copyText = async (value: string): Promise<void> => {
   if (navigator.clipboard?.writeText) {
@@ -50,44 +43,32 @@ const copyText = async (value: string): Promise<void> => {
 export const ConfirmationActions = ({
   appointment,
 }: Readonly<ConfirmationActionsProps>) => {
-  const [calendarFeedback, setCalendarFeedback] = useState<Feedback>(null)
-  const [copyFeedback, setCopyFeedback] = useState<Feedback>(null)
-  const [printFeedback, setPrintFeedback] = useState<Feedback>(null)
+  const [feedback, setFeedback] = useState<string | null>(null)
   const details = createAppointmentDetails(appointment)
   const googleCalendarUrl = createGoogleCalendarUrl(appointment)
 
   const addToCalendar = async () => {
-    setCalendarFeedback(null)
+    setFeedback(null)
     const result = await openCalendar(
       appointment.calendar,
       'rendez-vous-arbeaute.ics',
     )
     if (result === 'SHARED')
-      setCalendarFeedback({
-        kind: 'success',
-        message: 'Le calendrier a été transmis à l’application choisie.',
-      })
+      setFeedback('Le calendrier a été transmis à l’application choisie.')
     else if (result === 'DOWNLOADED')
-      setCalendarFeedback({
-        kind: 'info',
-        message:
-          'Le fichier calendrier a été téléchargé. Ouvrez-le depuis vos téléchargements, puis choisissez Calendrier, Outlook ou une autre application compatible.',
-      })
+      setFeedback(
+        'Le fichier calendrier a été téléchargé. Ouvrez-le depuis vos téléchargements, puis choisissez Calendrier, Outlook ou une autre application compatible.',
+      )
   }
 
   const copyDetails = async () => {
     try {
       await copyText(details)
-      setCopyFeedback({
-        kind: 'success',
-        message: 'Les détails du rendez-vous sont copiés.',
-      })
+      setFeedback('Les détails du rendez-vous sont copiés.')
     } catch {
-      setCopyFeedback({
-        kind: 'info',
-        message:
-          'La copie automatique est indisponible. Faites une capture de cet écran ou utilisez « Enregistrer en PDF ».',
-      })
+      setFeedback(
+        'La copie automatique est indisponible. Faites une capture de cet écran ou utilisez « Enregistrer en PDF ».',
+      )
     }
   }
 
@@ -100,102 +81,42 @@ export const ConfirmationActions = ({
     } catch {
       // Le message ci-dessous guide vers le menu du navigateur.
     }
-    setPrintFeedback({
-      kind: 'info',
-      message:
-        'Ouvrez le menu de votre navigateur, puis choisissez « Imprimer » ou « Partager » et « Enregistrer en PDF ».',
-    })
+    setFeedback(
+      'Ouvrez le menu de votre navigateur, puis choisissez « Imprimer » ou « Partager » et « Enregistrer en PDF ».',
+    )
   }
 
   return (
-    <section className="mt-6 space-y-3 text-left" data-no-print>
-      <h3 className="font-heading text-xl font-bold">Conserver les détails</h3>
-
-      <div className="rounded-2xl border p-4 sm:p-5">
-        <p className="flex items-center gap-3 font-semibold">
-          <CalendarPlus className="size-5 shrink-0 text-primary" />
-          Ajouter au calendrier
-        </p>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Google Agenda s’ouvre directement. Pour Apple Calendar, Outlook ou une
-          autre application, votre téléphone proposera les applications
-          compatibles lorsqu’il le peut.
-        </p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <Button asChild size="lg">
-            <a
-              href={googleCalendarUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Google Agenda
-              <ExternalLink className="size-4" />
-            </a>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={addToCalendar}
-          >
-            <Download className="size-4" />
-            Apple, Outlook ou autre
-          </Button>
-        </div>
-        {calendarFeedback ? (
-          <p
-            className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"
-            role="status"
-          >
-            {calendarFeedback.kind === 'success' ? (
-              <Check className="mt-0.5 size-4 shrink-0 text-success" />
-            ) : null}
-            {calendarFeedback.message}
-          </p>
-        ) : null}
+    <div className="mt-7" data-no-print>
+      <h3 className="text-lg font-medium">Ajouter à mon agenda</h3>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <Button asChild size="lg">
+          <a href={googleCalendarUrl} target="_blank" rel="noopener noreferrer">
+            Google Agenda
+          </a>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={addToCalendar}
+        >
+          Apple, Outlook ou autre
+        </Button>
       </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border p-4">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={copyDetails}
-            className="w-full justify-start gap-3 px-2 font-semibold"
-          >
-            <ClipboardCopy className="size-5 shrink-0 text-primary" />
-            Copier les détails
-          </Button>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Copie le soin, l’horaire, l’adresse et le téléphone.
-          </p>
-          {copyFeedback ? (
-            <p className="mt-2 text-sm text-muted-foreground" role="status">
-              {copyFeedback.message}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="rounded-2xl border p-4">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={printAppointment}
-            className="w-full justify-start gap-3 px-2 font-semibold"
-          >
-            <Printer className="size-5 shrink-0 text-primary" />
-            Enregistrer en PDF
-          </Button>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Ouvre l’impression : choisissez « Enregistrer en PDF ».
-          </p>
-          {printFeedback ? (
-            <p className="mt-2 text-sm text-muted-foreground" role="status">
-              {printFeedback.message}
-            </p>
-          ) : null}
-        </div>
+      <div className="mt-2 flex flex-wrap gap-x-6">
+        <button type="button" onClick={copyDetails} className={linkClass}>
+          Copier les détails
+        </button>
+        <button type="button" onClick={printAppointment} className={linkClass}>
+          Enregistrer en PDF
+        </button>
       </div>
-    </section>
+      {feedback ? (
+        <p className="mt-2 leading-relaxed text-muted-foreground" role="status">
+          {feedback}
+        </p>
+      ) : null}
+    </div>
   )
 }

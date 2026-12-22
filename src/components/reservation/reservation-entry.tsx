@@ -1,29 +1,46 @@
 import { useSearchParams } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { PublicPackage } from '@/lib/catalog/types'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
-import { cn } from '@/lib/utils/cn'
 import { CustomerPackageReservationWizard } from './customer-package-reservation-wizard'
 import { PackageReservationWizard } from './package-reservation-wizard'
-import { ReservationWizard } from './reservation-wizard'
+import {
+  ReservationWizard,
+  type ReservationWizardProps,
+} from './reservation-wizard'
+
+const linkClass =
+  'inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground'
+
+/** Sans ce rappel, on paierait le soin au lieu d'utiliser une séance. */
+const ActivePackageNotice = () => (
+  <div className="mb-8 rounded-xl bg-brand-soft p-5 sm:flex sm:items-center sm:justify-between sm:gap-8">
+    <p className="text-lg leading-snug">
+      Il vous reste des séances de forfait à utiliser
+    </p>
+    <Button asChild className="mt-4 shrink-0 sm:mt-0">
+      <Link href="/reservation?type=mon-forfait">Réserver une séance</Link>
+    </Button>
+  </div>
+)
 
 export const ReservationEntry = ({
   services,
+  categories,
   packages,
   customerPackages,
   customerAuthenticated,
   minDate,
   maxDate,
   customerChangeCutoffLabel,
-}: Readonly<{
-  services: Parameters<typeof ReservationWizard>[0]['services']
-  packages: PublicPackage[]
-  customerPackages: BookableCustomerPackage[]
-  customerAuthenticated: boolean
-  minDate: string
-  maxDate: string
-  customerChangeCutoffLabel: string
-}>) => {
+}: Readonly<
+  Omit<ReservationWizardProps, 'packageLinks' | 'notice'> & {
+    packages: PublicPackage[]
+    customerPackages: BookableCustomerPackage[]
+    customerAuthenticated: boolean
+  }
+>) => {
   const params = useSearchParams()[0]
   const requestedPackage = params.get('forfait')
   const purchaseMode =
@@ -31,55 +48,35 @@ export const ReservationEntry = ({
   const requestedCustomerPackage = params.get('utiliserForfait')
   const customerPackageMode =
     requestedCustomerPackage !== null || params.get('type') === 'mon-forfait'
+
+  if (!purchaseMode && !customerPackageMode)
+    return (
+      <ReservationWizard
+        services={services}
+        categories={categories}
+        minDate={minDate}
+        maxDate={maxDate}
+        customerChangeCutoffLabel={customerChangeCutoffLabel}
+        notice={
+          customerPackages.length > 0 ? <ActivePackageNotice /> : undefined
+        }
+        packageLinks={
+          <div className="mt-8 flex flex-wrap gap-x-8 border-t pt-4">
+            <Link href="/reservation?type=mon-forfait" className={linkClass}>
+              J’ai déjà un forfait
+            </Link>
+            {packages.length > 0 ? (
+              <Link href="/reservation?type=forfait" className={linkClass}>
+                Acheter un forfait
+              </Link>
+            ) : null}
+          </div>
+        }
+      />
+    )
+
   return (
     <>
-      <nav
-        className="mx-auto mb-6 grid max-w-2xl grid-cols-1 gap-1 rounded-2xl bg-muted p-1 sm:grid-cols-3 sm:rounded-full"
-        aria-label="Type de réservation"
-      >
-        <Link
-          href="/reservation"
-          className={cn(
-            'rounded-full px-4 py-2 text-center text-sm font-medium',
-            !purchaseMode && !customerPackageMode && 'bg-background shadow-sm',
-          )}
-        >
-          Réserver un soin
-        </Link>
-        <Link
-          href="/reservation?type=forfait"
-          className={cn(
-            'rounded-full px-4 py-2 text-center text-sm font-medium',
-            purchaseMode && 'bg-background shadow-sm',
-          )}
-        >
-          Acheter un forfait
-        </Link>
-        <Link
-          href="/reservation?type=mon-forfait"
-          className={cn(
-            'rounded-full px-4 py-2 text-center text-sm font-medium',
-            customerPackageMode && 'bg-background shadow-sm',
-          )}
-        >
-          Utiliser mon forfait
-        </Link>
-      </nav>
-      {!purchaseMode && !customerPackageMode ? (
-        <aside className="mx-auto mb-6 max-w-3xl rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm">
-          <p className="font-medium">Vous avez déjà un forfait actif ?</p>
-          <p className="mt-1 text-muted-foreground">
-            Réservez depuis « Utiliser mon forfait » pour déduire une séance au
-            lieu d’afficher le prix normal du soin.
-          </p>
-          <Link
-            href="/reservation?type=mon-forfait"
-            className="mt-2 inline-block font-semibold text-primary underline underline-offset-4"
-          >
-            Utiliser mon forfait
-          </Link>
-        </aside>
-      ) : null}
       {customerPackageMode ? (
         <CustomerPackageReservationWizard
           key={`${requestedCustomerPackage ?? ''}:${params.get('serviceId') ?? ''}:${params.get('startsAt') ?? ''}`}
@@ -91,22 +88,22 @@ export const ReservationEntry = ({
           identificationError={params.get('error') === 'identification'}
           minDate={minDate}
           maxDate={maxDate}
+          customerChangeCutoffLabel={customerChangeCutoffLabel}
         />
-      ) : purchaseMode ? (
+      ) : (
         <PackageReservationWizard
           packages={packages}
           requestedSlug={requestedPackage}
           minDate={minDate}
           maxDate={maxDate}
-        />
-      ) : (
-        <ReservationWizard
-          services={services}
-          minDate={minDate}
-          maxDate={maxDate}
           customerChangeCutoffLabel={customerChangeCutoffLabel}
         />
       )}
+      <p className="mx-auto mt-10 max-w-2xl">
+        <Link href="/reservation" className={linkClass}>
+          Réserver un soin sans forfait
+        </Link>
+      </p>
     </>
   )
 }

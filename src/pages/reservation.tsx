@@ -22,33 +22,38 @@ export const meta = () =>
 
 /** Le catalogue figé au build : de quoi afficher le tunnel sans attendre. */
 export const loader = async () => {
-  const { bookableServices, packages, booking } = await loadCatalog()
-  return { bookableServices, packages, booking }
+  const { bookableServices, categories, packages, booking } =
+    await loadCatalog()
+  return {
+    bookableServices,
+    categories: categories.map(({ id, name }) => ({ id, name })),
+    packages,
+    booking,
+  }
 }
 
-type Catalog = Pick<PublicCatalog, 'bookableServices' | 'packages' | 'booking'>
+type Catalog = Pick<
+  PublicCatalog,
+  'bookableServices' | 'packages' | 'booking'
+> & { categories: { id: string; name: string }[] }
 
-/** Barre d'étapes puis cartes de prestation : la première vue du tunnel. */
+/** Le fil des étapes puis les familles : la première vue du parcours. */
 const WizardSkeleton = () => (
-  <section className="mx-auto max-w-3xl">
+  <section className="mx-auto max-w-2xl">
     <p role="status" className="sr-only">
-      Chargement des prestations…
+      Chargement des soins…
     </p>
-    <div className="mb-5 grid grid-cols-4 gap-1 sm:mb-8 sm:gap-2">
+    <div className="flex h-14 justify-around">
       {skeletonKeys(4).map(key => (
-        <Skeleton key={key} className="h-14" />
+        <Skeleton key={key} className="size-7 rounded-full" />
       ))}
     </div>
-    {skeletonKeys(2).map(key => (
-      <div key={key} className="mt-8 first:mt-0">
-        <Skeleton className="h-7 w-40" />
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {skeletonKeys(4).map(cardKey => (
-            <Skeleton key={cardKey} className="h-36 rounded-2xl" />
-          ))}
-        </div>
-      </div>
-    ))}
+    <Skeleton className="mt-8 h-9 w-72 max-w-full sm:mt-10" />
+    <div className="mt-6 grid grid-cols-3 gap-x-3 gap-y-6">
+      {skeletonKeys(9).map(key => (
+        <Skeleton key={key} className="h-32 rounded-xl sm:h-40" />
+      ))}
+    </div>
   </section>
 )
 
@@ -84,7 +89,7 @@ const ReservationPage = () => {
     }
   }, [])
 
-  const { bookableServices, packages, booking } = catalog
+  const { bookableServices, categories, packages, booking } = catalog
 
   return (
     <>
@@ -92,7 +97,7 @@ const ReservationPage = () => {
         actions={
           <Link
             href="/mes-rendez-vous"
-            className="text-sm font-medium whitespace-nowrap underline underline-offset-4"
+            className="inline-flex min-h-11 items-center font-medium whitespace-nowrap underline-offset-4 hover:underline"
           >
             Mes rendez-vous
           </Link>
@@ -100,22 +105,9 @@ const ReservationPage = () => {
       />
       <main
         id={MAIN_CONTENT_ID}
-        className="min-h-screen px-5 pt-24 pb-8 sm:px-8 sm:pt-28 sm:pb-12"
+        className="min-h-screen px-5 pt-22 pb-16 sm:px-8 md:pt-28"
       >
-        <div className="mx-auto mb-9 max-w-3xl">
-          <p className="text-sm font-semibold tracking-widest text-brand uppercase">
-            Réservation en ligne
-          </p>
-          <h1 className="mt-2 font-heading text-title font-bold">
-            Prendre rendez-vous
-          </h1>
-          <p className="mt-3 text-muted-foreground">
-            Choisissez votre soin et une heure disponible. Une réservation est
-            confirmée immédiatement à l’écran
-            {booking.emailsEnabled ? ', puis par e-mail' : null}. Les heures
-            proposées « sur demande » doivent d’abord être acceptées par Arzu.
-          </p>
-        </div>
+        <h1 className="sr-only">Prendre rendez-vous</h1>
         {ready ? (
           <ReservationEntry
             services={bookableServices.filter(
@@ -123,6 +115,7 @@ const ReservationPage = () => {
                 !service.realdealsOnly ||
                 acceptsRealdealsOn(service.realdealsValidUntil, booking.min),
             )}
+            categories={categories}
             packages={packages}
             customerPackages={customerPackages ?? []}
             customerAuthenticated={customerPackages !== null}

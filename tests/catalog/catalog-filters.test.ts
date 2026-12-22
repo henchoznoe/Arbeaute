@@ -22,7 +22,7 @@ describe('recherche du catalogue', () => {
   it('n’existe qu’en un seul exemplaire', () => {
     // Les deux écrans montent le même composant : aucun ne réécrit le champ.
     for (const source of [WIZARD, SHOWCASE]) {
-      expect(source).toContain('<CatalogFilters')
+      expect(source).toContain('<CatalogSearch')
       expect(source).toContain('<CatalogEmptyState')
       expect(source).not.toContain('type="search"')
     }
@@ -114,7 +114,7 @@ describe('regroupement de la liste plate du tunnel', () => {
     expect(group('massage', null)).toEqual([])
   })
 
-  it('limite la liste à la pastille choisie', () => {
+  it('limite la liste à la famille choisie', () => {
     expect(group('', 'Visage').map(category => category.name)).toEqual([
       'Visage',
     ])

@@ -22,8 +22,8 @@ export const availabilityStateLabels: Record<AvailabilityDayState, string> = {
  * Il n'apparaît qu'à partir de `sm` : en dessous, une pastille fait 42 px et le
  * mot s'y coupait au milieu — on lisait « Comple » et « Fermé— ». Une coupure
  * pareille ne se lit pas comme une abréviation, elle se lit comme un défaut.
- * L'icône reste, la légende sous la bande porte les quatre noms en toutes
- * lettres, et `availabilityStateLabels` garde le nom complet dans l'aria-label.
+ * La perle reste, et `availabilityStateLabels` garde le nom complet dans
+ * l'aria-label.
  */
 export const availabilityShortStateLabels: Record<
   AvailabilityDayState,
@@ -34,6 +34,14 @@ export const availabilityShortStateLabels: Record<
   FULL: 'Complet',
   CLOSED: 'Fermé',
 }
+
+/** « Matin » et « Après-midi » : on cherche un moment avant une minute. */
+export const splitSlotsByHalfDay = <Slot extends { label: string }>(
+  slots: readonly Slot[],
+): { morning: Slot[]; afternoon: Slot[] } => ({
+  morning: slots.filter(slot => slot.label < '12:00'),
+  afternoon: slots.filter(slot => slot.label >= '12:00'),
+})
 
 const parseDateKey = (dateKey: string): Date =>
   new Date(`${dateKey}T12:00:00.000Z`)

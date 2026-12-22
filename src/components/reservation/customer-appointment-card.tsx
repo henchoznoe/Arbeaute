@@ -1,9 +1,8 @@
-import { CalendarDays, Download, Repeat2, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Link } from '@/components/ui/link'
 import {
   cancelCustomerAppointment,
   getCustomerMoveWeekAvailability,
@@ -12,6 +11,7 @@ import {
   moveCustomerAppointment,
 } from '@/lib/actions/reservation'
 import { useRefresh } from '@/lib/api/refresh'
+import { contact } from '@/lib/constants/contact'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
@@ -20,21 +20,20 @@ import {
   formatCalendarPeriod,
 } from '@/lib/reservation/calendar-view'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
-import { addLocalDays } from '@/lib/reservation/time'
+import { addLocalDays, formatAppointmentDate } from '@/lib/reservation/time'
 import {
   hasCompleteWeek,
   mergeAvailability,
+  weekDateKeys,
 } from '@/lib/reservation/week-cache'
 import { capitalizeFirst } from '@/lib/utils/format'
 import { openCalendar } from './calendar-download'
 import { CancellationPolicy } from './cancellation-policy'
 
 interface CustomerAppointmentCardProps {
-  bookingPath: string | null
   calendar: string
   canChange: boolean
   changeDeadlineLabel: string
-  customerChangeCutoffLabel: string
   dateLabel: string
   /** Jour du rendez-vous en cours : le calendrier s'y ouvre. */
   dateKey: string
@@ -43,14 +42,14 @@ interface CustomerAppointmentCardProps {
   minDate: string
   priceLabel: string
   serviceLabel: string
+  /** Le succès s'affiche en haut de page : la carte, elle, peut disparaître. */
+  onChanged: (message: string) => void
 }
 
 export const CustomerAppointmentCard = ({
-  bookingPath,
   calendar,
   canChange,
   changeDeadlineLabel,
-  customerChangeCutoffLabel,
   dateLabel,
   dateKey,
   id,
@@ -58,6 +57,7 @@ export const CustomerAppointmentCard = ({
   minDate,
   priceLabel,
   serviceLabel,
+  onChanged,
 }: Readonly<CustomerAppointmentCardProps>) => {
   const router = useRefresh()
   const [moving, setMoving] = useState(false)
@@ -73,7 +73,8 @@ export const CustomerAppointmentCard = ({
   const [calendarAnnouncement, setCalendarAnnouncement] = useState('')
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [calendarNotice, setCalendarNotice] = useState<string | null>(null)
-  const [result, setResult] = useState<MutationResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const moveHeadingRef = useRef<HTMLHeadingElement>(null)
   const [loadingWeek, startWeekTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
   const [mutating, startMutationTransition] = useTransition()
@@ -100,6 +101,14 @@ export const CustomerAppointmentCard = ({
         loaded,
       )
       setAvailability(availabilityRef.current)
+      // Un jour sans heure ne sert à rien : on ouvre sur le premier qui en a.
+      setDate(current =>
+        (loaded[current]?.slots.length ?? 0) > 0
+          ? current
+          : (weekDateKeys(viewStart).find(
+              key => (loaded[key]?.slots.length ?? 0) > 0,
+            ) ?? current),
+      )
       setStartsAt(current => {
         const candidate = pending?.startsAt ?? current
         const stillAvailable = Object.values(loaded).some(day =>
@@ -113,20 +122,25 @@ export const CustomerAppointmentCard = ({
     else startWeekTransition(run)
   }, [id, moving, viewStart])
 
-  const deliveryNotice = result?.ok
-    ? describeConfirmationDelivery(result.notifiedEmail)
-    : null
+  useEffect(() => {
+    if (moving) moveHeadingRef.current?.focus()
+  }, [moving])
+
+  const succeed = (response: MutationResult) => {
+    setMoving(false)
+    const delivery = describeConfirmationDelivery(response.notifiedEmail)
+    onChanged([response.message, delivery?.title].filter(Boolean).join(' '))
+    router.refresh()
+  }
 
   const openMoveCalendar = () => {
-    // Le calendrier s'ouvrait sur la première date réservable : quelqu'un dont
-    // le rendez-vous est dans trois semaines devait parcourir trois semaines à
-    // la main pour retrouver le sien. Il s'ouvre désormais sur sa semaine, et
-    // décaler d'un jour ne demande plus aucun changement de semaine.
+    // Il s'ouvre sur la semaine du rendez-vous : décaler d'un jour ne demande
+    // alors aucun changement de semaine.
     const anchor = clampDateKey(dateKey, minDate, maxViewStart)
     setDate(anchor)
     setViewStart(anchor)
     setStartsAt('')
-    setResult(null)
+    setError(null)
     setNextSlotNotice(null)
     setMoving(true)
   }
@@ -138,7 +152,11 @@ export const CustomerAppointmentCard = ({
       maxViewStart,
     )
     setViewStart(next)
-    setDate(next)
+    setDate(
+      weekDateKeys(next).find(
+        key => (availability[key]?.slots.length ?? 0) > 0,
+      ) ?? next,
+    )
     setStartsAt('')
     setNextSlotNotice(null)
     setCalendarAnnouncement(
@@ -164,14 +182,14 @@ export const CustomerAppointmentCard = ({
       const found = await getNextCustomerMoveAvailableSlot(id, date)
       if (!found) {
         setNextSlotNotice(
-          'Aucun autre créneau disponible dans les prochains mois.',
+          'Rien de libre ces prochains mois. Appelez Arzu, il reste peut-être une solution.',
         )
         return
       }
 
       setDate(found.dateKey)
       setNextSlotNotice(
-        `Prochain créneau trouvé : ${formatCalendarDate(found.dateKey)} à ${found.slot.label}.`,
+        `Prochaine heure libre : ${formatCalendarDate(found.dateKey)} à ${found.slot.label}.`,
       )
       if (found.dateKey >= viewStart && found.dateKey <= weekEnd) {
         setStartsAt(found.slot.startsAt)
@@ -183,26 +201,23 @@ export const CustomerAppointmentCard = ({
   }
 
   const move = () => {
-    setResult(null)
+    setError(null)
     startMutationTransition(async () => {
       const response = await moveCustomerAppointment({
         appointmentId: id,
         startsAt,
       })
-      setResult(response)
-      if (response.ok) {
-        setMoving(false)
-        router.refresh()
-      }
+      if (response.ok) succeed(response)
+      else setError(response.message)
     })
   }
 
   const cancel = () => {
-    setResult(null)
+    setError(null)
     startMutationTransition(async () => {
       const response = await cancelCustomerAppointment({ appointmentId: id })
-      setResult(response)
-      if (response.ok) router.refresh()
+      if (response.ok) succeed(response)
+      else setError(response.message)
     })
   }
 
@@ -217,74 +232,24 @@ export const CustomerAppointmentCard = ({
   }
 
   return (
-    <article className="rounded-3xl border bg-card p-5 shadow-sm sm:p-7">
-      <p className="text-sm font-medium text-brand-strong">
-        Rendez-vous confirmé
-      </p>
-      <h3 className="mt-1 font-heading text-2xl font-bold">{serviceLabel}</h3>
-      <p className="mt-3">{capitalizeFirst(dateLabel)}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{priceLabel}</p>
+    <article className="rounded-xl border border-input bg-card p-5 sm:p-7">
+      <h3 className="font-heading text-2xl leading-snug text-balance sm:text-3xl">
+        {capitalizeFirst(dateLabel)}
+      </h3>
+      <p className="mt-2 text-lg">{serviceLabel}</p>
+      <p className="text-muted-foreground">{priceLabel}</p>
 
-      {!moving ? (
-        <div className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Button type="button" variant="outline" onClick={addToCalendar}>
-            <Download className="size-4" /> Calendrier
-          </Button>
-          {bookingPath ? (
-            <Button asChild variant="secondary">
-              <Link href={bookingPath}>
-                <Repeat2 className="size-4" /> Réserver à nouveau
-              </Link>
-            </Button>
-          ) : null}
-          {canChange ? (
-            <>
-              <Button type="button" onClick={openMoveCalendar}>
-                <CalendarDays className="size-4" /> Déplacer
-              </Button>
-              <ConfirmDialog
-                title="Annuler ce rendez-vous ?"
-                description="Le créneau sera libéré et rendu disponible pour quelqu’un d’autre. Pour revenir, il faudra en réserver un nouveau."
-                confirmLabel="Annuler le rendez-vous"
-                cancelLabel="Garder mon rendez-vous"
-                onConfirm={cancel}
-                pending={mutating}
-                trigger={
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={mutating}
-                  >
-                    <X className="size-4" /> Annuler
-                  </Button>
-                }
-              />
-            </>
-          ) : null}
-        </div>
-      ) : (
-        <div className="mt-6 rounded-2xl bg-muted p-4 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h4 className="font-heading text-xl font-bold">
-                Choisissez le nouveau créneau
-              </h4>
-              <p className="mt-1 text-sm text-muted-foreground">
-                La prestation reste inchangée.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={findNextSlot}
-              disabled={searchingNext}
-            >
-              <Zap className="size-4" />
-              {searchingNext ? 'Recherche…' : 'Prochain créneau'}
-            </Button>
-          </div>
+      {moving ? (
+        <div className="mt-6 border-t pt-6">
+          <h4
+            ref={moveHeadingRef}
+            tabIndex={-1}
+            className="mb-5 font-heading text-2xl focus:outline-none"
+          >
+            Quelle nouvelle date ?
+          </h4>
           {nextSlotNotice ? (
-            <p className="mt-3 text-sm text-muted-foreground" role="status">
+            <p className="mb-4 leading-relaxed" role="status">
               {nextSlotNotice}
             </p>
           ) : null}
@@ -292,64 +257,120 @@ export const CustomerAppointmentCard = ({
             announcement={calendarAnnouncement}
             availability={availability}
             date={date}
+            findingNext={searchingNext}
             loading={loadingWeek}
             maxDate={maxDate}
             minDate={minDate}
             onChangeWeek={changeWeek}
+            onFindNext={findNextSlot}
             onSelectDate={selectDate}
             onSelectSlot={setStartsAt}
             ready={weekReady}
             startsAt={startsAt}
             viewStart={viewStart}
           />
-          <div className="mt-5 grid grid-cols-2 gap-3">
+          {startsAt ? (
+            <dl className="mt-6 grid gap-4 rounded-xl bg-brand-soft p-5 sm:grid-cols-2">
+              <div>
+                <dt className="text-sm">Avant</dt>
+                <dd className="mt-0.5 line-through decoration-foreground/40">
+                  {capitalizeFirst(dateLabel)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm">Après</dt>
+                <dd className="mt-0.5 font-medium">
+                  {capitalizeFirst(formatAppointmentDate(new Date(startsAt)))}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:justify-end">
             <Button
               type="button"
-              variant="outline"
-              onClick={() => setMoving(false)}
-            >
-              Retour
-            </Button>
-            <Button
-              type="button"
+              size="lg"
               disabled={!startsAt || mutating}
               onClick={move}
             >
-              Confirmer le déplacement
+              {mutating ? 'Un instant…' : 'Confirmer la nouvelle date'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => setMoving(false)}
+            >
+              Ne rien changer
             </Button>
           </div>
         </div>
+      ) : canChange ? (
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:max-w-sm">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="border-primary text-primary"
+              onClick={openMoveCalendar}
+            >
+              Déplacer
+            </Button>
+            {/* La clé referme le dialogue après un échec : le message est
+                dans la carte, derrière lui. */}
+            <ConfirmDialog
+              key={error}
+              title="Annuler ce rendez-vous ?"
+              description={`${capitalizeFirst(dateLabel)}, ${serviceLabel}. L’heure sera proposée à quelqu’un d’autre.`}
+              confirmLabel="Oui, annuler"
+              cancelLabel="Non, le garder"
+              onConfirm={cancel}
+              pending={mutating}
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="border-input"
+                  disabled={mutating}
+                >
+                  Annuler
+                </Button>
+              }
+            />
+          </div>
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+          <CancellationPolicy
+            className="mt-4"
+            deadlineLabel={changeDeadlineLabel}
+          />
+        </>
+      ) : (
+        <div className="mt-5 rounded-lg bg-brand-subtle p-4">
+          <p className="leading-relaxed">
+            Il est trop tard pour changer en ligne. Un empêchement ? Appelez
+            Arzu. En cas d’absence, la séance est due à 100 %.
+          </p>
+          <Button asChild size="lg" className="mt-3">
+            <a href={`tel:${contact.phoneRaw}`}>Appeler le {contact.phone}</a>
+          </Button>
+        </div>
       )}
 
+      {moving ? null : (
+        <button
+          type="button"
+          onClick={addToCalendar}
+          className="mt-2 inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground"
+        >
+          Ajouter à mon agenda
+        </button>
+      )}
       {calendarNotice ? (
-        <p className="mt-3 text-sm text-muted-foreground" role="status">
+        <p className="mt-1 leading-relaxed text-muted-foreground" role="status">
           {calendarNotice}
         </p>
-      ) : null}
-
-      <CancellationPolicy
-        className="mt-5"
-        cutoffLabel={customerChangeCutoffLabel}
-        expired={!canChange}
-        deadlineLabel={canChange ? changeDeadlineLabel : undefined}
-      />
-
-      {result ? (
-        <div
-          className={
-            result.ok
-              ? 'mt-4 rounded-xl bg-success-subtle p-3 text-sm text-success-strong'
-              : 'mt-4 rounded-xl bg-destructive/10 p-3 text-sm text-destructive'
-          }
-          role={result.ok ? 'status' : 'alert'}
-        >
-          <p>{result.message}</p>
-          {/* Le même traitement que l'écran de confirmation : on annonce
-              l'adresse à laquelle le message part, et rien quand rien ne part. */}
-          {deliveryNotice ? (
-            <p className="mt-1">{deliveryNotice.title}</p>
-          ) : null}
-        </div>
       ) : null}
     </article>
   )

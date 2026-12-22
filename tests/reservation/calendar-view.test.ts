@@ -8,6 +8,7 @@ import {
   formatCalendarDate,
   formatCalendarPeriod,
   formatCalendarWeekday,
+  splitSlotsByHalfDay,
 } from '@/lib/reservation/calendar-view'
 
 describe('libellés du calendrier', () => {
@@ -83,13 +84,20 @@ describe('bande de sept jours', () => {
   })
 
   it('n’affiche le nom court qu’à partir de sm', () => {
-    expect(PICKER).toContain('hidden sm:inline')
+    expect(PICKER).toMatch(/hidden [^"]*sm:inline">\s*\{availabilityShort/)
     expect(PICKER).not.toContain("? 'Libre'")
   })
 
-  it('garde le nom complet dans l’aria-label et dans la légende', () => {
+  it('garde le nom complet dans l’aria-label', () => {
     expect(PICKER).toContain('availabilityStateLabels[state]')
-    for (const state of states)
-      expect(PICKER).toContain(availabilityStateLabels[state])
+  })
+})
+
+describe('matin et après-midi', () => {
+  it('range midi l’après-midi, sans perdre une heure', () => {
+    const slots = ['08:30', '11:45', '12:00', '19:00'].map(label => ({ label }))
+    const { morning, afternoon } = splitSlotsByHalfDay(slots)
+    expect(morning.map(slot => slot.label)).toEqual(['08:30', '11:45'])
+    expect(afternoon.map(slot => slot.label)).toEqual(['12:00', '19:00'])
   })
 })

@@ -1,20 +1,9 @@
+import { SessionBeads } from '@/components/sections/session-beads'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { PublicPackage } from '@/lib/catalog/types'
 import { buildPackageReservationPath } from '@/lib/packages/deep-link'
 import { formatPrice } from '@/lib/utils/format'
-
-/** Une perle par séance, enfilées sur le fil. */
-const SessionBeads = ({ count }: Readonly<{ count: number }>) => (
-  <div aria-hidden="true" className="relative flex h-6 items-center">
-    <span className="absolute inset-x-0 h-0.5 bg-primary/35" />
-    <span className="relative flex w-full justify-around">
-      {Array.from({ length: count }, (_, index) => index + 1).map(bead => (
-        <span key={bead} className="size-3.5 rounded-full bg-primary" />
-      ))}
-    </span>
-  </div>
-)
 
 export const PackagesShowcase = ({
   packages,

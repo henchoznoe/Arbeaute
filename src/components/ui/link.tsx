@@ -10,15 +10,27 @@ interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string
   children?: ReactNode
   prefetch?: boolean
+  /** Fondu entre les deux pages, là où le navigateur le propose. */
+  viewTransition?: boolean
   ref?: Ref<HTMLAnchorElement>
 }
 
 const isExternal = (href: string): boolean =>
   /^(https?:|mailto:|tel:|#)/.test(href)
 
-export const Link = ({ href, prefetch, ...props }: LinkProps) =>
+export const Link = ({
+  href,
+  prefetch,
+  viewTransition,
+  ...props
+}: LinkProps) =>
   isExternal(href) ? (
     <a href={href} {...props} />
   ) : (
-    <RouterLink to={href} prefetch={prefetch ? 'intent' : 'none'} {...props} />
+    <RouterLink
+      to={href}
+      prefetch={prefetch ? 'intent' : 'none'}
+      viewTransition={viewTransition}
+      {...props}
+    />
   )

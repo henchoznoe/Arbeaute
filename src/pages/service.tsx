@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, Clock, FileText, Phone } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import {
   data,
   type LoaderFunctionArgs,
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import { getServiceCareContent } from '@/lib/catalog/service-content'
 import {
   buildServiceMetaDescription,
@@ -18,9 +19,10 @@ import {
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import { buildServiceReservationPath } from '@/lib/reservation/deep-link'
-import { formatServiceLabel } from '@/lib/reservation/service-label'
-import { getReadableInk } from '@/lib/utils/contrast'
-import { formatPrice } from '@/lib/utils/format'
+import {
+  describeService,
+  formatServiceLabel,
+} from '@/lib/reservation/service-label'
 
 /**
  * Une page par soin.
@@ -82,149 +84,151 @@ export const meta = ({
 const ServiceDetailPage = () => {
   const { service, category, siblings } = useLoaderData<typeof loader>()
   const { details, faq } = getServiceCareContent(service)
-  const ink = getReadableInk(category.color)
+  const label = describeService(service, category.name)
 
   return (
     <PublicShell>
       <article>
-        <section className="px-6 pt-28 pb-12 sm:pt-32">
-          <div className="mx-auto max-w-5xl">
-            <Button asChild variant="ghost" size="sm" className="-ml-2">
-              <Link href="/prestations">
-                <ChevronLeft className="size-4" />
-                Toutes les prestations
-              </Link>
-            </Button>
+        <section className="px-5 pt-22 pb-14 sm:px-8 md:pt-28 md:pb-20 lg:px-6">
+          <div className="mx-auto max-w-6xl">
+            <Link
+              href={`/prestations#${category.id}`}
+              viewTransition
+              className="-ml-1 inline-flex min-h-11 items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+              Toutes les prestations
+            </Link>
 
-            <div className="mt-6 grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+            <div className="mt-4 grid gap-8 md:mt-8 lg:grid-cols-2 lg:items-center lg:gap-16">
               <div>
-                <Link
-                  href="/prestations"
-                  className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold tracking-widest uppercase ${
-                    ink === 'light' ? 'text-ink-light' : 'text-ink-dark'
-                  }`}
-                  style={{ backgroundColor: category.color }}
-                >
-                  {category.name}
-                </Link>
-                <h1 className="mt-4 font-heading text-display font-semibold">
-                  {formatServiceLabel(service.name, category.name)}
+                <h1>
+                  {label.name === category.name ? null : (
+                    <span className="mb-2 block text-lg text-muted-foreground">
+                      {category.name}
+                    </span>
+                  )}
+                  <span className="block font-heading text-display text-balance">
+                    {label.name}
+                  </span>
                 </h1>
+                <p className="mt-5 text-xl tabular-nums">
+                  <span className="font-medium">{label.price}</span>
+                  {label.duration ? (
+                    <span className="ml-4 text-muted-foreground">
+                      {label.duration}
+                    </span>
+                  ) : null}
+                </p>
+                {label.note ? (
+                  <p className="mt-1 text-muted-foreground">{label.note}</p>
+                ) : null}
                 {service.description ? (
-                  <p className="mt-5 text-lg leading-relaxed text-muted-foreground">
+                  <p className="mt-6 max-w-xl text-lg leading-relaxed">
                     {service.description}
                   </p>
                 ) : null}
 
-                <dl className="mt-8 flex flex-wrap items-end gap-x-10 gap-y-4">
-                  <div>
-                    <dt className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-                      Tarif
-                    </dt>
-                    <dd className="mt-1 font-heading text-title font-semibold text-price">
-                      {formatPrice(service.priceCents)}
-                      {service.priceNote === '/ min' ? ' / min' : ''}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-                      Durée
-                    </dt>
-                    <dd className="mt-1 flex items-center gap-2 font-heading text-title font-semibold">
-                      <Clock className="size-5 text-muted-foreground" />
-                      {service.durationMinutes} min
-                    </dd>
-                  </div>
-                </dl>
-
-                {service.priceNote && service.priceNote !== '/ min' ? (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {service.priceNote}
-                  </p>
-                ) : null}
-
                 {/* La barre fixe du bas s'efface quand un vrai bouton de
-                    réservation est à l'écran : sans ce repère, les deux se
-                    seraient superposés. */}
+                    réservation est à l'écran. */}
                 <div
                   data-primary-booking-cta
-                  className="mt-9 flex flex-wrap gap-3"
+                  className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2"
                 >
                   {service.isBookable ? (
-                    <Button
-                      asChild
-                      size="lg"
-                      className="h-12 rounded-full px-8"
-                    >
-                      <Link href={buildServiceReservationPath(service.slug)}>
-                        <CalendarDays className="size-5" />
-                        Réserver ce soin
-                      </Link>
-                    </Button>
+                    <>
+                      <Button asChild size="lg">
+                        <Link href={buildServiceReservationPath(service.slug)}>
+                          Réserver ce soin
+                        </Link>
+                      </Button>
+                      <a
+                        href={`tel:${contact.phoneRaw}`}
+                        className="inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground"
+                      >
+                        {contact.phone}
+                      </a>
+                    </>
                   ) : (
-                    <Button
-                      asChild
-                      size="lg"
-                      className="h-12 rounded-full px-8"
-                    >
+                    <Button asChild size="lg">
                       <a href={`tel:${contact.phoneRaw}`}>
-                        <Phone className="size-5" />
-                        Nous appeler
+                        Appeler le {contact.phone}
                       </a>
                     </Button>
                   )}
-                  <Button
-                    asChild
-                    variant="outline"
-                    size="lg"
-                    className="h-12 rounded-full px-8"
-                  >
-                    <a href={`tel:${contact.phoneRaw}`}>{contact.phone}</a>
-                  </Button>
                 </div>
-
                 {service.isBookable ? null : (
-                  <p className="mt-4 text-sm text-muted-foreground">
-                    Cette prestation se prend par téléphone : sa durée dépend de
-                    la zone traitée.
+                  <p className="mt-3 text-muted-foreground">
+                    Ce soin se réserve par téléphone, car sa durée dépend de la
+                    zone à traiter.
                   </p>
                 )}
               </div>
 
               {service.imageUrl ? (
-                <figure className="overflow-hidden rounded-3xl bg-muted shadow-sm">
-                  <Image
-                    src={service.imageUrl}
-                    alt={`${service.name}, ${category.name}`}
-                    width={880}
-                    height={1100}
-                    sizes="(min-width: 1024px) 42vw, 100vw"
-                    priority
-                    className={
-                      service.imageDisplayMode === 'CONTAIN'
-                        ? 'aspect-video w-full object-contain'
-                        : 'drift-on-scroll aspect-4/5 w-full object-cover'
-                    }
+                <Image
+                  src={service.imageUrl}
+                  alt={`${label.name}, ${category.name}`}
+                  width={880}
+                  height={880}
+                  sizes="(min-width: 1024px) 34rem, 100vw"
+                  priority
+                  className={`w-full rounded-xl ${
+                    service.imageDisplayMode === 'CONTAIN'
+                      ? 'aspect-video bg-muted object-contain'
+                      : 'aspect-4/3 object-cover lg:aspect-square'
+                  }`}
+                />
+              ) : (
+                <div className="hidden justify-center rounded-xl bg-brand-subtle lg:flex">
+                  <img
+                    src={getCategoryIllustration(category.id)}
+                    alt=""
+                    width={320}
+                    height={320}
+                    className="my-20 size-64"
                   />
-                </figure>
-              ) : null}
+                </div>
+              )}
             </div>
           </div>
         </section>
 
-        {details.length > 0 ? (
-          <section className="bg-muted/35 px-6 py-20">
-            <div className="mx-auto max-w-5xl">
-              <h2 className="font-heading text-title font-semibold">
-                Ce qu’il faut savoir
-              </h2>
-              <div className="mt-10 grid gap-10 sm:grid-cols-2">
-                {details.map(detail => (
-                  <div key={detail.label} className="reveal-on-scroll">
-                    <h3 className="font-heading text-xl font-semibold">
-                      {detail.label}
+        {details.length > 0 || service.consentFormUrl ? (
+          <section className="bg-brand-subtle px-5 py-14 sm:px-8 md:py-20 lg:px-6">
+            <div className="mx-auto max-w-6xl">
+              <h2 className="font-heading text-title">Avant de venir</h2>
+              {service.consentFormUrl ? (
+                <div className="mt-8 rounded-xl bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-8 sm:p-6">
+                  <div>
+                    <h3 className="text-lg font-medium">
+                      Un formulaire à apporter
                     </h3>
-                    <p className="mt-3 whitespace-pre-line leading-relaxed text-muted-foreground">
+                    <p className="mt-1 leading-relaxed text-muted-foreground">
+                      Imprimez-le, remplissez-le et prenez-le avec vous. Sans
+                      lui, le soin ne peut pas commencer.
+                    </p>
+                  </div>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="mt-4 shrink-0 sm:mt-0"
+                  >
+                    <a
+                      href={service.consentFormUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Télécharger (PDF)
+                    </a>
+                  </Button>
+                </div>
+              ) : null}
+              <div className="mt-8 grid gap-x-16 gap-y-10 md:grid-cols-2">
+                {details.map(detail => (
+                  <div key={detail.label}>
+                    <h3 className="text-lg font-medium">{detail.label}</h3>
+                    <p className="mt-2 leading-relaxed whitespace-pre-line text-muted-foreground">
                       {detail.value}
                     </p>
                   </div>
@@ -235,18 +239,14 @@ const ServiceDetailPage = () => {
         ) : null}
 
         {faq.length > 0 ? (
-          <section className="px-6 py-20">
-            <div className="mx-auto max-w-3xl">
-              <h2 className="font-heading text-title font-semibold">
-                Questions fréquentes
-              </h2>
-              <dl className="mt-10 divide-y border-y">
+          <section className="px-5 pt-14 sm:px-8 md:pt-20 lg:px-6">
+            <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[20rem_1fr] lg:gap-16">
+              <h2 className="font-heading text-title">Questions fréquentes</h2>
+              <dl className="mt-6 divide-y border-y lg:mt-0">
                 {faq.map(item => (
-                  <div key={item.question} className="py-6">
-                    <dt className="font-heading text-lg font-semibold">
-                      {item.question}
-                    </dt>
-                    <dd className="mt-2 whitespace-pre-line leading-relaxed text-muted-foreground">
+                  <div key={item.question} className="py-5">
+                    <dt className="text-lg font-medium">{item.question}</dt>
+                    <dd className="mt-1 leading-relaxed whitespace-pre-line text-muted-foreground">
                       {item.answer}
                     </dd>
                   </div>
@@ -256,59 +256,35 @@ const ServiceDetailPage = () => {
           </section>
         ) : null}
 
-        {service.consentFormUrl ? (
-          <section className="px-6 pb-20">
-            <div className="mx-auto flex max-w-3xl flex-col gap-4 rounded-3xl border border-warning-accent bg-warning-subtle p-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="flex items-start gap-3 text-sm leading-relaxed text-warning-strong">
-                <FileText className="mt-0.5 size-5 shrink-0" />
-                <span>
-                  <strong className="font-semibold">
-                    Formulaire de consentement obligatoire.
-                  </strong>{' '}
-                  À imprimer, remplir et apporter le jour du rendez-vous. Sans
-                  lui, le soin ne peut pas commencer.
-                </span>
-              </p>
-              <Button
-                asChild
-                variant="outline"
-                className="shrink-0 border-warning-accent bg-background"
-              >
-                <a
-                  href={service.consentFormUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Télécharger (PDF)
-                </a>
-              </Button>
-            </div>
-          </section>
-        ) : null}
-
         {siblings.length > 0 ? (
-          <section className="border-t px-6 py-20">
-            <div className="mx-auto max-w-5xl">
-              <h2 className="font-heading text-title font-semibold">
-                Aussi en {category.name.toLocaleLowerCase('fr-CH')}
+          <section className="px-5 py-14 sm:px-8 md:py-20 lg:px-6">
+            <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[20rem_1fr] lg:gap-16">
+              <h2 className="font-heading text-title">
+                {category.name}, les autres soins
               </h2>
-              <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {siblings.slice(0, 6).map(sibling => (
-                  <li key={sibling.id}>
-                    <Link
-                      href={`/prestations/${sibling.slug}`}
-                      className="flex h-full min-h-24 flex-col justify-between rounded-2xl border bg-card p-5 transition hover:border-primary hover:shadow-md"
-                    >
-                      <span className="font-medium">{sibling.name}</span>
-                      <span className="mt-3 text-sm text-muted-foreground">
-                        <span className="font-semibold text-price">
-                          {formatPrice(sibling.priceCents)}
-                        </span>{' '}
-                        · {sibling.durationMinutes} min
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+              <ul className="mt-6 divide-y border-y lg:mt-0">
+                {siblings.map(sibling => {
+                  const other = describeService(sibling, category.name)
+                  return (
+                    <li key={sibling.id}>
+                      <Link
+                        href={`/prestations/${sibling.slug}`}
+                        viewTransition
+                        className="group flex min-h-14 items-center justify-between gap-4 py-3"
+                      >
+                        <span className="font-medium decoration-primary/50 underline-offset-4 group-hover:underline">
+                          {other.name}
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          {other.price}
+                          <span className="ml-3 inline-block min-w-16 text-right text-muted-foreground">
+                            {other.duration}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           </section>

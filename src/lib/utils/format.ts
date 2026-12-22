@@ -37,6 +37,14 @@ export const formatPrice = (priceCents: number): string => {
   return `${priceCents < 0 ? '-' : ''}${francs}${centimes ? `.${centimes.toString().padStart(2, '0')}` : ''}\u00a0CHF`
 }
 
+/** « 45 min », « 1 h », « 1 h 30 » : personne ne compte en 120 minutes. */
+export const formatDuration = (minutes: number): string => {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) return `${minutes}\u00a0min`
+  return `${hours}\u00a0h${rest ? `\u00a0${rest.toString().padStart(2, '0')}` : ''}`
+}
+
 const counts = new Intl.NumberFormat('fr-CH')
 
 export const formatCount = (value: number): string => counts.format(value)

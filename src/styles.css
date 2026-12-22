@@ -223,6 +223,11 @@
   }
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
 /* Le fil : un trait qui se dessine une fois, à l'arrivée. */
 .fil-trace {
   stroke-dasharray: 1;
@@ -314,6 +319,12 @@
 
   html {
     scroll-behavior: auto;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 
   *,
