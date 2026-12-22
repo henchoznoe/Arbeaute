@@ -220,6 +220,8 @@ devront passer par le même `MediaStore` pour avoir leurs variantes.
 
 La liste complète, dans l'ordre, est dans [recette.md](recette.md).
 
+Le déroulé du soir de la bascule est dans [bascule.md](bascule.md).
+
 ## Import des données (phases 8 et 9)
 
 L'import se fait deux fois : sur la base de recette (phase 8), puis sur la base de production le soir de la bascule (phase 9), réservations en ligne coupées sur Vercel.

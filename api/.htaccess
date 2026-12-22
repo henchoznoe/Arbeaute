@@ -7,5 +7,13 @@ RewriteRule ^(src|tests|vendor|bin|migrations|storage)(/|$) - [F,L]
 RewriteRule (^|/)\. - [F,L]
 RewriteRule \.(json|lock|neon|xml|md|sql|txt)$ - [F,L]
 
+# Maintenance (voir le .htaccess de la racine) : aucune écriture ; seuls le
+# catalogue, lu par le build, et le contrôle de santé restent ouverts.
+RewriteCond %{DOCUMENT_ROOT}/maintenance.enable -f
+RewriteCond %{HTTP_COOKIE} !(^|;\s*)apercu=1(;|$)
+# L'adresse demandée, et non celle déjà réécrite vers index.php.
+RewriteCond %{THE_REQUEST} !\s/api/(public/catalog|health)[?\s]
+RewriteRule ^ - [R=503,L]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [QSA,L]
