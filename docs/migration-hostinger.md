@@ -86,7 +86,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 - `0 5 * * *` → `php api/bin/cron.php reminders` ; `0 18 * * 0` → `weekly-digest` (calcul par clés de date locales, comme aujourd'hui) ;
 - `*/5 * * * *` → `outbox` et `publish` (voir rebuild) ;
-- `30 2 * * *` → `backup` : `mysqldump` compressé dans un dossier privé hors `public_html`, avec 14 jours de rotation. Il remplace `scripts/backup-local.sh`, et les sauvegardes Hostinger du plan Premium sont hebdomadaires (à confirmer en phase 0).
+- `30 2 * * *` → `backup` : copie SQL compressée, écrite en PHP (l'hébergement désactive `proc_open`, donc pas de `mysqldump`), dans un dossier privé hors `public_html`, avec 14 jours de rotation. Il remplace `scripts/backup-local.sh`, et les sauvegardes Hostinger du plan Premium sont hebdomadaires (à confirmer en phase 0).
 
 ### Rebuild automatique après modification du catalogue
 
@@ -172,7 +172,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
   - [x] **5f — activité, données et aide** : fil « Activité » par sujet (appariement du journal et de l'activité porté en SQL MariaDB, y compris pour les lignes importées sans lien), téléchargements CSV (rendez-vous, relevé annuel, clients, catalogue, forfaits, séances), effacement des coordonnées avec phrase de confirmation, aide rapide. Vérifié dans le navigateur. 193 tests PHPUnit, 191 tests Vitest ; accueil à 459 Kio sur 460.
   - L'écran « E-mails envoyés », le renvoi et l'état des e-mails sur un rendez-vous passent en phase 6 : ils dépendent des gabarits, de la file SMTP et du quota Hostinger, qui remplacent les messages et limites propres à Resend.
 
-- [x] **Phase 6 — e-mails, crons et sauvegardes** : les neuf gabarits portés en PHP (texte et HTML, `.ics` joint), file d'envoi dans `email_delivery` (corps gardé le temps de l'envoi seulement), envoi par PHPMailer sur le SMTP Hostinger après la réponse HTTP, débit plafonné (10 par minute, 100 par jour) avec deux reprises, rappels de la veille et bilan du dimanche dédupliqués, contexte du forfait retrouvé pour tous les messages (administration comprise), écran « E-mails envoyés », renvoi et état sur la fiche d'un rendez-vous, sauvegarde nocturne `mysqldump` gardée 14 jours hors du web. Vérifié de bout en bout avec Mailpit : réservation, rappels, bilan, renvoi d'un échec. 209 tests PHPUnit (dont un envoi SMTP réel vers Mailpit), 193 tests Vitest.
+- [x] **Phase 6 — e-mails, crons et sauvegardes** : les neuf gabarits portés en PHP (texte et HTML, `.ics` joint), file d'envoi dans `email_delivery` (corps gardé le temps de l'envoi seulement), envoi par PHPMailer sur le SMTP Hostinger après la réponse HTTP, débit plafonné (10 par minute, 100 par jour) avec deux reprises, rappels de la veille et bilan du dimanche dédupliqués, contexte du forfait retrouvé pour tous les messages (administration comprise), écran « E-mails envoyés », renvoi et état sur la fiche d'un rendez-vous, sauvegarde nocturne gardée 14 jours hors du web. Vérifié de bout en bout avec Mailpit : réservation, rappels, bilan, renvoi d'un échec. 209 tests PHPUnit (dont un envoi SMTP réel vers Mailpit), 193 tests Vitest.
 
 - [x] **Phase 7 — outil d'import** : `bin/import-export.php` lit Neon dans une transaction en lecture seule (instantané cohérent), convertit les valeurs pour MariaDB et prépare les fichiers de Vercel Blob comme un envoi de l'administration ; `bin/import-apply.php` charge le tout dans une transaction, vérifie les clés, compare comptes et sommes à l'export et annule tout au moindre écart. Répété sur la base PostgreSQL locale de la version Vercel : 30 rendez-vous, 17 clientes, 34 soins, 64 événements du journal, 31 photos sur 32 récupérées depuis Blob (la 32e n'y existe pas) ; contrôles identiques, écrans et photos vérifiés dans un preview branché sur la base importée. 212 tests PHPUnit.
 
@@ -188,7 +188,9 @@ Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/p
 | `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                      |
 | `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours        |
 
-Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` (et, si hPanel annonce d'autres plafonds, `MAIL_DAILY_LIMIT` et `MAIL_PER_MINUTE`). À vérifier en recette : `mysqldump` disponible pour le cron, et SPF/DKIM/DMARC de la boîte d'envoi (test sur mail-tester).
+Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` (et, si hPanel annonce d'autres plafonds, `MAIL_DAILY_LIMIT` et `MAIL_PER_MINUTE`). Restaurer une sauvegarde, toujours dans une base à part : `gunzip -c <archive>.sql.gz | mariadb -u <utilisateur> -p <base>`.
+
+À vérifier en recette : SPF/DKIM/DMARC de la boîte d'envoi (test sur mail-tester).
 
 ## Publication automatique
 

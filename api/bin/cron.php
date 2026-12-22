@@ -65,7 +65,7 @@ try {
             echo "Bilan {$report['periodLabel']} : {$report['visitCount']} visites, " . ($report['queued'] ? 'préparé' : 'non envoyé') . ".\n", $drain(), "\n";
             break;
         case 'backup':
-            $file = (new Backup(DatabaseConfig::fromEnvironment(), $config->backupPath()))->run($now);
+            $file = (new Backup($pdo, $config->backupPath()))->run($now);
             echo "Sauvegarde : {$file}\n";
             break;
         case 'publish':
