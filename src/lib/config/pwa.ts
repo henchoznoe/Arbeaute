@@ -168,7 +168,7 @@ const adminManifest: Manifest = {
   display: 'standalone',
   orientation: 'portrait',
   background_color: siteConfig.backgroundColor,
-  theme_color: '#3a2f28',
+  theme_color: siteConfig.themeColor,
   lang: siteConfig.language,
   dir: 'ltr',
   categories: ['business', 'productivity'],

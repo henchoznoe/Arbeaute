@@ -1,4 +1,3 @@
-import { CalendarDays } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from '@/components/ui/link'
 import { navigationItemBaseClass } from '@/components/ui/navigation'
@@ -51,27 +50,25 @@ export const MobileBookingBar = () => {
       data-mobile-booking-bar
       aria-label="Actions de réservation"
       aria-hidden={hidden}
-      className={`fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur-lg transition duration-200 sm:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-40 border-t bg-card px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] transition duration-200 lg:hidden ${
         hidden
           ? 'pointer-events-none translate-y-full opacity-0'
           : 'translate-y-0 opacity-100'
       }`}
     >
-      <div className="mx-auto grid max-w-md grid-cols-[1fr_2fr] gap-2">
+      <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
         <Link
           href="/mes-rendez-vous"
-          aria-label="Mes rendez-vous"
           tabIndex={hidden ? -1 : undefined}
-          className={`${navigationItemBaseClass} h-12 border bg-background px-3 text-center`}
+          className={`${navigationItemBaseClass} h-12 border border-input px-3 text-center`}
         >
-          Mes RDV
+          Mes rendez-vous
         </Link>
         <Link
           href="/reservation"
           tabIndex={hidden ? -1 : undefined}
-          className={`${navigationItemBaseClass} h-12 gap-2 bg-primary px-4 text-primary-foreground`}
+          className={`${navigationItemBaseClass} h-12 bg-primary px-4 text-primary-foreground`}
         >
-          <CalendarDays className="size-4" />
           Réserver
         </Link>
       </div>

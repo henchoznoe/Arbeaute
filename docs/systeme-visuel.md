@@ -4,6 +4,30 @@ Ce document décrit les primitives communes à la vitrine, à la réservation et
 l’administration. Elles servent de référence avant d’ajouter de nouvelles
 classes locales.
 
+## Deux apparences
+
+Le site public a été redessiné en décembre 2026, l’administration garde pour
+l’instant l’apparence d’avant. `<html data-espace="public">` ou `"admin"` choisit
+le jeu de jetons dans `src/styles.css` ; un script dans la tête du document pose
+l’attribut avant le premier affichage. Les primitives communes ne connaissent que
+les jetons : aucune n’a deux versions.
+
+Ce qui fait le site public :
+
+- **Le fil.** Une seule ligne fine, en souvenir de l’épilation au fil. Elle passe
+  derrière Arzu, dessine chaque famille de soins, relie les étapes de la
+  réservation, porte une perle par séance de forfait et se noue quand le
+  rendez-vous est pris. C’est le seul décor.
+- **Un accent, prune**, pour l’action principale, la sélection et le fil. Un
+  aplat rose poudré (`brand-soft`), au plus deux sections par page. Pas de beige.
+- **Un bouton plein par écran.** Le reste est en contour ou en lien souligné.
+- **Une question par écran** dans la réservation, 16 px au moins pour lire.
+- Pas de sur-titre en majuscules espacées, d’italique, de dégradé, de pilule ni
+  d’apparition au défilement.
+- Un seul dessin par famille, dans `public/illustrations/`, relié par
+  l’identifiant du groupe (`src/lib/catalog/illustration.ts`). Un nouveau groupe
+  reçoit le dessin par défaut.
+
 ## Principes
 
 - Toute action principale et toute action uniquement représentée par une icône
@@ -21,14 +45,14 @@ classes locales.
 
 ## Typographie
 
-Deux familles seulement, chargées par `next/font/google` dans `app/layout.tsx` :
+Les polices sont servies par le site, depuis `@fontsource` :
 
-| Rôle                      | Variable         | Famille  |
-| ------------------------- | ---------------- | -------- |
-| Corps de texte, interface | `--font-sans`    | Geist    |
-| Titres (`font-heading`)   | `--font-heading` | Fraunces |
+| Rôle                      | Site public                         | Administration |
+| ------------------------- | ----------------------------------- | -------------- |
+| Corps de texte, interface | Figtree, 400 et 500                 | Geist          |
+| Titres (`font-heading`)   | Marcellus, une graisse, jamais gras | Fraunces       |
 
-Les grandes tailles sont **fluides** et déclarées dans `app/globals.css`. Il ne
+Les grandes tailles sont **fluides** et déclarées dans `src/styles.css`. Il ne
 faut plus écrire de suite `text-3xl sm:text-4xl` pour un titre de page :
 
 | Utilitaire               | Usage                                                     | Bornes           |
@@ -51,9 +75,9 @@ libellé ne tient plus, c’est le libellé qu’il faut raccourcir, pas la poli
 ## Couleur
 
 Aucune couleur littérale (`#rrggbb`) ni teinte brute de la palette Tailwind
-(`rose-500`, `amber-50`, `emerald-200`…) ne doit apparaître dans `app/` ou
-`components/`. Les intentions passent par des jetons déclarés dans
-`app/globals.css` :
+(`rose-500`, `amber-50`, `emerald-200`…) ne doit apparaître dans
+`src/`. Les intentions passent par des jetons déclarés dans
+`src/styles.css` :
 
 | Rampe           | Jetons                                                                                          | Usage                                                                               |
 | --------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -85,18 +109,22 @@ Il n’y a pas de mode sombre, et la surface qui laissait croire le contraire a
 variante déclarée sans jeu de jetons donnait le change — on croyait pouvoir s’en
 servir, et le jour où `.dark` serait posé, ces utilitaires se seraient
 déclenchés contre des jetons clairs. La règle n’a donc plus d’exception :
-**aucune classe `dark:` dans `app/` ni `components/`**, et
+**aucune classe `dark:` dans `src/`**, et
 `tests/ui/system.test.ts` la vérifie.
 
-### La seule exception : les gabarits d’e-mail
+### La seule exception : les e-mails
 
-`lib/email/templates.ts` écrit ses couleurs en dur (`#9c5566`, `#241c19`,
-`#faf7f5`, `#ece5e1`, `#6d605b`). **Ce n’est pas un oubli**, et il ne faut pas le
-« corriger » : les variables CSS ne fonctionnent dans aucun client de messagerie,
-et une feuille de style externe encore moins. Les valeurs reprennent celles des
-jetons `brand` ; si la marque change de teinte, ces cinq constantes changent à la
-main. La règle ci-dessus reste entière pour `app/` et `components/`, qui sont les
-seuls répertoires concernés.
+`api/src/Mail/Templates.php` écrit ses couleurs en dur. **Ce n’est pas un
+oubli** : les variables CSS ne fonctionnent dans aucun client de messagerie. Les
+constantes reprennent les jetons du site public ; si la marque change de teinte,
+elles changent à la main.
+
+Les neuf e-mails partagent une seule composition : ce qui se passe en titre, la
+date en grand dans un bloc, une phrase, puis un ou deux boutons. Le bloc est
+plein quand l’heure est prise, en pointillés quand Arzu doit encore répondre,
+vide avec la date barrée quand le rendez-vous n’existe plus. Le nœud du fil
+(`public/images/fil-email.png`) n’apparaît que dans le premier cas. Georgia
+remplace Marcellus, que les messageries n’ont pas.
 
 ## Rayons
 
@@ -151,6 +179,7 @@ formateurs partagés sont les seuls autorisés, et ils sont couverts par
 | Date et heure, en liste | `formatCompactMoment`   | lun. 17 août 2026 à 14:00      |
 | Heure seule             | `formatSlotTime`        | 14:00                          |
 | Prix                    | `formatPrice`           | 30 CHF · 75.50 CHF · 1'250 CHF |
+| Durée d’un soin         | `formatDuration`        | 45 min · 1 h · 1 h 30          |
 
 La classe CSS `capitalize` est **interdite** : elle met une majuscule à chaque
 mot et produisait « Créneau À Choisir » ou « Lundi, 17 Août 2026 ». Pour une
@@ -172,7 +201,7 @@ rendez-vous depuis le site passe elle aussi par `ConfirmDialog`.
 Les points 1 à 7, 10 et 13 de [ROADMAP-V2.md](../ROADMAP-V2.md) ont aligné
 l’ensemble des écrans sur ce document :
 
-- typographie unifiée sur Geist et Plus Jakarta Sans, avec une échelle fluide ;
+- typographie unifiée, avec une échelle fluide ;
 - toutes les actions passent par `Button`, `SubmitButton` ou `ConfirmDialog` ;
 - tous les champs passent par `FormField` et `formControlClass` ;
 - plus aucune couleur littérale ni teinte Tailwind brute ;

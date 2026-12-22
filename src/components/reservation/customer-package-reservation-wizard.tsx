@@ -1,26 +1,51 @@
-import { Check, ChevronLeft, Mail } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { ConfirmationActions } from '@/components/reservation/confirmation-actions'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { BookingDone } from '@/components/reservation/booking-done'
+import { CancellationPolicy } from '@/components/reservation/cancellation-policy'
+import {
+  Honeypot,
+  publicFieldClass,
+  ReviewFields,
+} from '@/components/reservation/customer-fields'
+import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
+import {
+  BackButton,
+  ChoiceRow,
+  ContinueBar,
+  ErrorNote,
+  ReviewList,
+  ReviewRow,
+  StepHeading,
+  StepThread,
+} from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
-import { FormField, formControlClass } from '@/components/ui/form-field'
+import { FormField } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import {
   createPublicCustomerPackageSession,
   identifyCustomerForPackageBooking,
   type PackageBookingResult,
 } from '@/lib/actions/packages'
-import { getPublicWeekAvailability } from '@/lib/actions/reservation'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
-import { formatInstallmentChoice } from '@/lib/packages/domain'
-import type { DayAvailability } from '@/lib/reservation/availability'
-import { formatCalendarPeriod } from '@/lib/reservation/calendar-view'
 import {
-  addLocalDays,
+  emptyCustomerForm,
+  validateCustomerField,
+} from '@/lib/reservation/customer-form'
+import { formatServiceLabel } from '@/lib/reservation/service-label'
+import {
+  formatAppointmentDate,
   formatLongDate,
   getLocalDateKey,
 } from '@/lib/reservation/time'
-import { formatPrice } from '@/lib/utils/format'
+import { capitalizeFirst, formatDuration } from '@/lib/utils/format'
+
+const STEP_LABELS = ['Séance', 'Date', 'Confirmer'] as const
+
+const describeRemaining = (item: BookableCustomerPackage): string =>
+  `${item.remainingCredits} séance${item.remainingCredits > 1 ? 's' : ''} sur ${item.sessionCount}`
+
+const onlyServiceId = (item: BookableCustomerPackage | null): string =>
+  item?.services.length === 1 ? (item.services[0]?.id ?? '') : ''
 
 export const CustomerPackageReservationWizard = ({
   packages,
@@ -31,6 +56,7 @@ export const CustomerPackageReservationWizard = ({
   identificationError,
   minDate,
   maxDate,
+  customerChangeCutoffLabel,
 }: Readonly<{
   packages: BookableCustomerPackage[]
   requestedId: string | null
@@ -40,116 +66,74 @@ export const CustomerPackageReservationWizard = ({
   identificationError: boolean
   minDate: string
   maxDate: string
+  customerChangeCutoffLabel: string
 }>) => {
-  const initial = packages.find(item => item.id === requestedId) ?? null
-  const initialService = initial?.services.find(
-    service => service.id === requestedServiceId,
-  )
+  const initial =
+    packages.find(item => item.id === requestedId) ??
+    (packages.length === 1 ? (packages[0] ?? null) : null)
+  const initialServiceId =
+    initial?.services.find(service => service.id === requestedServiceId)?.id ??
+    onlyServiceId(initial)
   const requestedDate = (() => {
     if (!requestedStartsAt) return null
     const value = new Date(requestedStartsAt)
     return Number.isNaN(value.getTime()) ? null : getLocalDateKey(value)
   })()
-  const initialDate =
-    requestedDate && requestedDate >= minDate && requestedDate <= maxDate
-      ? requestedDate
-      : minDate
+  const dateIsBookable =
+    requestedDate !== null &&
+    requestedDate >= minDate &&
+    requestedDate <= maxDate
+  const [step, setStep] = useState(initialServiceId ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
-  const selectedPackage = packages.find(item => item.id === packageId)
-  const [serviceId, setServiceId] = useState(
-    initialService?.id ??
-      (initial?.services.length === 1 ? (initial.services[0]?.id ?? '') : ''),
-  )
-  const [viewStart, setViewStart] = useState(initialDate)
-  const [date, setDate] = useState(initialDate)
-  const [startsAt, setStartsAt] = useState(
-    requestedDate === initialDate ? (requestedStartsAt ?? '') : '',
-  )
-  const [availability, setAvailability] = useState<
-    Record<string, DayAvailability>
-  >({})
-  const [loading, startLoading] = useTransition()
-  const [submitting, startSubmitting] = useTransition()
+  const [serviceId, setServiceId] = useState(initialServiceId)
+  const [customer, setCustomer] = useState(emptyCustomerForm)
+  const [website, setWebsite] = useState('')
+  const [consentError, setConsentError] = useState<string | null>(null)
   const [result, setResult] = useState<PackageBookingResult | null>(null)
-  const availabilityRequest = useRef(0)
+  const [submitting, startSubmitting] = useTransition()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const selectedPackage = packages.find(item => item.id === packageId)
   const selectedService = selectedPackage?.services.find(
     service => service.id === serviceId,
   )
   const packageMaxDate = selectedPackage?.expiresAt
     ? getLocalDateKey(new Date(selectedPackage.expiresAt))
     : maxDate
-  const effectiveMaxDate = packageMaxDate < maxDate ? packageMaxDate : maxDate
-  const maxViewStart =
-    addLocalDays(effectiveMaxDate, -6) < minDate
-      ? minDate
-      : addLocalDays(effectiveMaxDate, -6)
-  const ready = useMemo(
-    () =>
-      Array.from({ length: 7 }, (_, index) =>
-        addLocalDays(viewStart, index),
-      ).every(key => Boolean(availability[key])),
-    [availability, viewStart],
-  )
+  const { startsAt, reset, pickerProps } = usePackageCalendar({
+    serviceId,
+    minDate,
+    maxDate: packageMaxDate < maxDate ? packageMaxDate : maxDate,
+    initialDate: dateIsBookable ? requestedDate : minDate,
+    initialStartsAt: dateIsBookable ? (requestedStartsAt ?? '') : '',
+  })
 
+  const focusKey = `${step}:${packageId}:${Boolean(result?.appointment)}`
+  const focusedRef = useRef(focusKey)
   useEffect(() => {
-    const request = availabilityRequest.current + 1
-    availabilityRequest.current = request
-    if (!serviceId) return
-    startLoading(async () => {
-      const loaded = await getPublicWeekAvailability(serviceId, viewStart)
-      if (availabilityRequest.current !== request) return
-      const bookableOnly = Object.fromEntries(
-        Object.entries(loaded).map(([key, day]) => [
-          key,
-          {
-            ...day,
-            slots: day.slots.filter(
-              slot => slot.state === 'OPEN' && key <= effectiveMaxDate,
-            ),
-            state: day.slots.some(
-              slot => slot.state === 'OPEN' && key <= effectiveMaxDate,
-            )
-              ? 'AVAILABLE'
-              : day.state === 'CLOSED'
-                ? 'CLOSED'
-                : 'FULL',
-          },
-        ]),
-      ) as Record<string, DayAvailability>
-      setAvailability(current => ({ ...current, ...bookableOnly }))
-      setStartsAt(current =>
-        current &&
-        Object.values(bookableOnly).some(day =>
-          day.slots.some(slot => slot.startsAt === current),
-        )
-          ? current
-          : '',
-      )
-      const first = Array.from({ length: 7 }, (_, index) =>
-        addLocalDays(viewStart, index),
-      ).find(key => bookableOnly[key]?.slots.length)
-      if (first) setDate(first)
-    })
-  }, [effectiveMaxDate, serviceId, viewStart])
+    if (focusedRef.current === focusKey) return
+    focusedRef.current = focusKey
+    window.scrollTo({ top: 0 })
+    headingRef.current?.focus({ preventScroll: true })
+  }, [focusKey])
 
   if (!authenticated)
     return (
-      <section className="mx-auto max-w-md rounded-3xl border bg-card p-6 shadow-sm sm:p-8">
-        <h2 className="font-heading text-2xl font-bold">
-          Retrouver mon forfait
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Saisissez l’adresse e-mail utilisée lors de l’achat. Elle suffit pour
-          retrouver vos séances, sans créer de doublon.
-        </p>
+      <section className="mx-auto max-w-2xl">
+        <StepHeading help="Votre adresse e-mail suffit pour retrouver vos séances.">
+          Réserver une séance de mon forfait
+        </StepHeading>
         <form
           action={identifyCustomerForPackageBooking}
-          className="mt-6 space-y-4"
+          className="max-w-md space-y-5"
         >
           {requestedId ? (
             <input type="hidden" name="customerPackageId" value={requestedId} />
           ) : null}
-          <FormField controlId="package-customer-email" label="Adresse e-mail">
+          <FormField
+            controlId="package-customer-email"
+            label="Adresse e-mail"
+            className="text-base"
+          >
             <input
               id="package-customer-email"
               name="email"
@@ -157,293 +141,241 @@ export const CustomerPackageReservationWizard = ({
               required
               maxLength={254}
               autoComplete="email"
-              className={formControlClass}
+              className={publicFieldClass}
             />
           </FormField>
-          <label className="sr-only" aria-hidden="true">
-            Site web
-            <input name="website" tabIndex={-1} autoComplete="off" />
-          </label>
+          <Honeypot />
           {identificationError ? (
-            <p
-              className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
-              role="alert"
-            >
-              Aucun forfait actif ne peut être ouvert avec cette adresse.
-              Vérifiez l’adresse ou contactez Arzu.
-            </p>
+            <ErrorNote>
+              Nous ne trouvons pas de forfait avec cette adresse. Vérifiez-la
+              dans votre e-mail de confirmation, ou appelez Arzu.
+            </ErrorNote>
           ) : null}
-          <Button type="submit" className="w-full">
-            <Mail className="size-4" />
+          <Button type="submit" size="lg" className="w-full sm:w-auto">
             Voir mes forfaits
           </Button>
         </form>
       </section>
     )
 
-  if (result?.appointment)
+  if (result?.appointment) {
+    const { remainingCredits, packageLabel } = result.appointment
     return (
-      <section className="mx-auto max-w-3xl rounded-3xl border bg-card p-6 sm:p-9">
-        <p className="flex items-center gap-2 font-semibold text-success">
-          <Check className="size-5" />
-          Séance confirmée
-        </p>
-        <h2 className="mt-3 font-heading text-3xl font-bold">
-          {result.appointment.packageLabel}
-        </h2>
-        <p className="mt-4">{result.appointment.dateLabel}</p>
-        <p className="mt-1 text-muted-foreground">
-          {result.appointment.serviceLabel}
-        </p>
-        <p className="mt-1 text-muted-foreground">
-          {result.appointment.priceLabel} ·{' '}
-          {result.appointment.installmentLabel}
-        </p>
-        <p className="mt-3 font-medium text-primary">
-          {result.appointment.remainingCredits > 0
-            ? `${result.appointment.remainingCredits} séance${result.appointment.remainingCredits > 1 ? 's' : ''} restante${result.appointment.remainingCredits > 1 ? 's' : ''}.`
+      <BookingDone headingRef={headingRef} appointment={result.appointment}>
+        <p className="mt-5 text-lg leading-relaxed">
+          {packageLabel}.{' '}
+          {remainingCredits > 0
+            ? `Il vous reste ${remainingCredits} séance${remainingCredits > 1 ? 's' : ''}.`
             : 'Cette séance termine le forfait.'}
         </p>
-        <ConfirmationActions appointment={result.appointment} />
+      </BookingDone>
+    )
+  }
+
+  if (packages.length === 0)
+    return (
+      <section className="mx-auto max-w-2xl">
+        <StepHeading help="Vos forfaits sont terminés ou ne sont plus valables. S’il vous reste une séance, appelez Arzu.">
+          Aucune séance à réserver
+        </StepHeading>
+        <Button asChild size="lg" variant="outline">
+          <Link href="/mes-rendez-vous">Voir mes rendez-vous</Link>
+        </Button>
       </section>
     )
 
-  if (!selectedPackage)
-    return (
-      <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
-        {packages.length === 0 ? (
-          <section className="rounded-3xl border bg-card p-6 sm:col-span-2">
-            <h2 className="font-heading text-xl font-semibold">
-              Aucun forfait utilisable en ligne
-            </h2>
-            <p className="mt-2 text-muted-foreground">
-              Vos forfaits sont peut-être terminés, expirés ou associés à un
-              soin qui n’est plus réservable en ligne. Arzu peut vous aider si
-              vous pensez qu’il reste une séance.
-            </p>
-            <Button asChild variant="outline" className="mt-5">
-              <Link href="/mes-rendez-vous">Voir tous mes forfaits</Link>
-            </Button>
-          </section>
-        ) : null}
-        {packages.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setPackageId(item.id)
-              setServiceId(
-                item.services.length === 1 ? (item.services[0]?.id ?? '') : '',
-              )
-              setAvailability({})
-              setStartsAt('')
-              window.history.replaceState(
-                window.history.state,
-                '',
-                `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`,
-              )
-            }}
-            className="rounded-3xl border bg-card p-5 text-left transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            <span className="font-heading text-xl font-semibold">
-              {item.name}
-            </span>
-            <span className="mt-2 block text-sm text-muted-foreground">
-              {item.remainingCredits} séance
-              {item.remainingCredits > 1 ? 's' : ''} restante
-              {item.remainingCredits > 1 ? 's' : ''}
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">
-              Prix total {formatPrice(item.priceCents)} ·{' '}
-              {formatInstallmentChoice(item.installmentCount).toLowerCase()}
-            </span>
-          </button>
-        ))}
-      </div>
-    )
+  const chooseService = (id: string) => {
+    if (id !== serviceId) {
+      setServiceId(id)
+      reset()
+    }
+    setResult(null)
+    setStep(2)
+  }
 
-  const submit = (formData: FormData) => {
+  const choosePackage = (item: BookableCustomerPackage | null) => {
+    setPackageId(item?.id ?? '')
+    window.history.replaceState(
+      window.history.state,
+      '',
+      item
+        ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
+        : '/reservation?type=mon-forfait',
+    )
+    const single = onlyServiceId(item)
+    if (single) chooseService(single)
+  }
+
+  const submit = () => {
+    const error = validateCustomerField('consent', customer)
+    setConsentError(error)
+    if (error || !selectedPackage) return
     setResult(null)
     startSubmitting(async () => {
       const response = await createPublicCustomerPackageSession({
         customerPackageId: selectedPackage.id,
         serviceId,
         startsAt,
-        comment: formData.get('comment'),
-        consent: formData.get('consent') === 'on',
-        website: formData.get('website'),
+        comment: customer.comment,
+        consent: customer.consent,
+        website,
       })
       setResult(response)
+      if (response.reason === 'SLOT_CONFLICT') {
+        reset()
+        setStep(2)
+      }
     })
   }
 
+  const selectedMoment = startsAt
+    ? capitalizeFirst(formatAppointmentDate(new Date(startsAt)))
+    : ''
+  const failure =
+    result && !result.ok ? <ErrorNote>{result.message}</ErrorNote> : null
+
   return (
-    <section className="mx-auto max-w-3xl rounded-3xl border bg-card p-5 sm:p-8">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          setPackageId('')
-          setServiceId('')
-          setStartsAt('')
-          window.history.replaceState(
-            window.history.state,
-            '',
-            '/reservation?type=mon-forfait',
-          )
-        }}
-        className="-ml-2"
-      >
-        <ChevronLeft className="size-4" />
-        Changer de forfait
-      </Button>
-      <h2 className="mt-4 font-heading text-2xl font-bold">
-        {selectedPackage.name}
-      </h2>
-      <p className="mt-2 text-muted-foreground">
-        {selectedPackage.remainingCredits} séance
-        {selectedPackage.remainingCredits > 1 ? 's' : ''} restante
-        {selectedPackage.remainingCredits > 1 ? 's' : ''} sur{' '}
-        {selectedPackage.sessionCount}
-      </p>
-      <div className="mt-4 rounded-2xl bg-muted/60 p-4 text-sm">
-        <p>
-          <strong>Prix total du forfait :</strong>{' '}
-          {formatPrice(selectedPackage.priceCents)}
-        </p>
-        <p className="mt-1">
-          <strong>Modalité choisie :</strong>{' '}
-          {formatInstallmentChoice(
-            selectedPackage.installmentCount,
-          ).toLowerCase()}{' '}
-          sur place
-        </p>
-        <p className="mt-2 text-muted-foreground">
-          Ce choix concerne le règlement global du forfait. Les montants ne sont
-          pas attribués automatiquement à chaque rendez-vous.
-        </p>
-      </div>
-      {selectedPackage.expiresAt ? (
-        <p className="mt-3 text-sm text-muted-foreground">
-          Valable jusqu’au {formatLongDate(new Date(selectedPackage.expiresAt))}
-        </p>
-      ) : null}
-      {selectedPackage.pendingDecisions > 0 ? (
-        <p className="mt-4 rounded-xl bg-warning-subtle p-3 text-sm text-warning-strong">
-          Une séance annulée attend encore la décision de l’institut. Le solde
-          affiché en tient compte provisoirement.
-        </p>
-      ) : null}
-      {selectedPackage.services.length > 1 ? (
-        <FormField
-          controlId="customer-package-service"
-          label="Soin de cette séance"
-          className="mt-6"
-        >
-          <select
-            id="customer-package-service"
-            value={serviceId}
-            onChange={event => {
-              setServiceId(event.target.value)
-              setAvailability({})
-              setStartsAt('')
-            }}
-            className={formControlClass}
-          >
-            <option value="">Choisir un soin</option>
-            {selectedPackage.services.map(service => (
-              <option key={service.id} value={service.id}>
-                {service.categoryName
-                  ? `${service.categoryName} — ${service.name}`
-                  : service.name}{' '}
-                · {service.durationMinutes} min
-              </option>
-            ))}
-          </select>
-        </FormField>
-      ) : null}
-      {selectedService ? (
-        <>
-          <h3 className="mt-8 font-heading text-xl font-semibold">
-            Choisir l’heure · {selectedService.name}
-          </h3>
-          <WeekAvailabilityPicker
-            announcement={`Période du ${formatCalendarPeriod(viewStart, addLocalDays(viewStart, 6))} affichée.`}
-            availability={availability}
-            date={date}
-            loading={loading}
-            maxDate={effectiveMaxDate}
-            minDate={minDate}
-            onChangeWeek={amount => {
-              const next = addLocalDays(viewStart, amount)
-              setViewStart(
-                next < minDate
-                  ? minDate
-                  : next > maxViewStart
-                    ? maxViewStart
-                    : next,
-              )
-              setStartsAt('')
-            }}
-            onSelectDate={key => {
-              setDate(key)
-              setStartsAt('')
-            }}
-            onSelectSlot={setStartsAt}
-            ready={ready}
-            startsAt={startsAt}
-            viewStart={viewStart}
-          />
-        </>
-      ) : null}
-      <form action={submit} className="mt-8 space-y-4">
-        <FormField
-          controlId="customer-package-comment"
-          label="Message"
-          optional
-        >
-          <textarea
-            id="customer-package-comment"
-            name="comment"
-            maxLength={1000}
-            rows={3}
-            className={formControlClass}
-          />
-        </FormField>
-        <label className="sr-only" aria-hidden="true">
-          Site web
-          <input name="website" tabIndex={-1} autoComplete="off" />
-        </label>
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            name="consent"
-            required
-            className="mt-1 size-4"
-          />
-          <span>
-            J’accepte que mes informations soient utilisées pour gérer ce
-            rendez-vous.
-          </span>
-        </label>
-        {result && !result.ok ? (
-          <p
-            className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
-            role="alert"
-          >
-            {result.message}
-          </p>
+    <section className="mx-auto max-w-2xl">
+      <StepThread labels={STEP_LABELS} current={step} onSelect={setStep} />
+      <div className="mt-8 sm:mt-10">
+        {step === 1 && !selectedPackage ? (
+          <>
+            <StepHeading ref={headingRef}>
+              Quel forfait utilisez-vous ?
+            </StepHeading>
+            <ul className="divide-y border-y">
+              {packages.map(item => (
+                <ChoiceRow
+                  key={item.id}
+                  title={item.name.replace(' — ', ' : ')}
+                  detail={`Il vous reste ${describeRemaining(item)}`}
+                  onClick={() => choosePackage(item)}
+                />
+              ))}
+            </ul>
+          </>
         ) : null}
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={!startsAt || !serviceId || submitting}
-        >
-          {submitting ? 'Confirmation…' : 'Confirmer cette séance'}
-        </Button>
-      </form>
+
+        {step === 1 && selectedPackage ? (
+          <>
+            {packages.length > 1 ? (
+              <BackButton onClick={() => choosePackage(null)}>
+                Changer de forfait
+              </BackButton>
+            ) : null}
+            <StepHeading
+              ref={headingRef}
+              help={selectedPackage.name.replace(' — ', ' : ')}
+            >
+              Quel soin pour cette séance ?
+            </StepHeading>
+            <ul className="divide-y border-y">
+              {selectedPackage.services.map(service => (
+                <ChoiceRow
+                  key={service.id}
+                  title={formatServiceLabel(service.name, service.categoryName)}
+                  aside={
+                    <span className="text-muted-foreground">
+                      {formatDuration(service.durationMinutes)}
+                    </span>
+                  }
+                  onClick={() => chooseService(service.id)}
+                />
+              ))}
+            </ul>
+          </>
+        ) : null}
+
+        {step === 2 && selectedPackage && selectedService ? (
+          <>
+            <BackButton
+              onClick={() => {
+                if (selectedPackage.services.length === 1) choosePackage(null)
+                setStep(1)
+              }}
+            />
+            <StepHeading
+              ref={headingRef}
+              help={`Il vous reste ${describeRemaining(selectedPackage)}${
+                selectedPackage.expiresAt
+                  ? `, à utiliser jusqu’au ${formatLongDate(new Date(selectedPackage.expiresAt))}`
+                  : ''
+              }.`}
+            >
+              Quand voulez-vous venir ?
+            </StepHeading>
+            {selectedPackage.pendingDecisions > 0 ? (
+              <p className="mb-5 rounded-lg bg-brand-subtle p-4 leading-relaxed">
+                Arzu doit encore décider si une séance annulée vous est rendue.
+                Ce nombre peut changer.
+              </p>
+            ) : null}
+            {failure}
+            <WeekAvailabilityPicker {...pickerProps} />
+            <ContinueBar choice={selectedMoment || 'Choisissez une heure'}>
+              <Button
+                type="button"
+                size="lg"
+                disabled={!startsAt}
+                onClick={() => {
+                  setResult(null)
+                  setStep(3)
+                }}
+              >
+                Continuer
+              </Button>
+            </ContinueBar>
+          </>
+        ) : null}
+
+        {step === 3 && selectedPackage && selectedService ? (
+          <>
+            <BackButton onClick={() => setStep(2)} />
+            <StepHeading ref={headingRef}>Tout est juste ?</StepHeading>
+            <ReviewList>
+              <ReviewRow label="Date" onEdit={() => setStep(2)}>
+                {selectedMoment}
+              </ReviewRow>
+              <ReviewRow label="Soin" onEdit={() => setStep(1)}>
+                {formatServiceLabel(
+                  selectedService.name,
+                  selectedService.categoryName,
+                )}
+                <span className="block text-base text-muted-foreground">
+                  {formatDuration(selectedService.durationMinutes)}
+                </span>
+              </ReviewRow>
+              <ReviewRow label="Forfait">
+                {selectedPackage.name.replace(' — ', ' : ')}
+                <span className="block text-base text-muted-foreground">
+                  Une séance sera déduite
+                </span>
+              </ReviewRow>
+            </ReviewList>
+            <ReviewFields
+              customer={customer}
+              onCustomerChange={next => {
+                setCustomer(next)
+                if (next.consent) setConsentError(null)
+              }}
+              consentError={consentError}
+            >
+              <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
+            </ReviewFields>
+            <Honeypot value={website} onChange={setWebsite} />
+            {failure}
+            <Button
+              type="button"
+              size="lg"
+              onClick={submit}
+              disabled={submitting || !startsAt}
+              className="mt-7 w-full sm:w-auto"
+            >
+              {submitting ? 'Un instant…' : 'Confirmer ma séance'}
+            </Button>
+          </>
+        ) : null}
+      </div>
     </section>
   )
 }

@@ -28,7 +28,6 @@ const TermsPage = () => {
   } = useLoaderData<typeof loader>()
   return (
     <LegalLayout
-      eyebrow="Informations légales"
       title="Conditions générales de réservation"
       lastUpdated={LEGAL_LAST_UPDATED}
     >
@@ -105,7 +104,7 @@ const TermsPage = () => {
         <p>
           Passé ce délai, ou en cas d’absence sans nouvelles (« no-show »), la
           prestation réservée est considérée comme due et pourra être facturée à
-          100 % de son prix. Ce délai permet à {contact.owner} de proposer le
+          100 % de son prix. Ce délai permet à {contact.owner} de proposer le
           créneau libéré à quelqu’un d’autre.
         </p>
         <p>

@@ -39,7 +39,7 @@ final class AdminEmailsApiTest extends ApiTestCase
 
         self::assertSame('L’e-mail est reparti.', self::at(self::json($this->call('POST', '/api/admin/emails/echec/resend')), 'message'));
         self::assertCount(1, $this->mailer->sent);
-        self::assertStringStartsWith('Rendez-vous déplacé — lundi 10 août 2026 à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertStringStartsWith('Rendez-vous déplacé : lundi 10 août à 08:00', $this->mailer->sent[0]['subject']);
         self::assertStringContainsString('Bonjour Léa', $this->mailer->sent[0]['text']);
         // L'échec reste dans l'historique ; le nouvel envoi s'y ajoute.
         self::assertSame(2, $this->rowCount('email_delivery', "kind = 'BOOKING_RESCHEDULED'"));

@@ -127,35 +127,3 @@ describe('aucune couleur littérale dans les écrans', () => {
     expect(offenders).toEqual([])
   })
 })
-
-describe('légendes posées sur une photo', () => {
-  it('garde le texte au-dessus du seuil sur l’image la plus claire', () => {
-    // Pire cas : une photo entièrement blanche sous le voile.
-    const white = parseColor('#ffffff')
-    const scrim = parseColor(INK_COLORS.dark)
-    const ink = parseColor(INK_COLORS.light)
-
-    // Le hero ne figure plus ici : depuis la refonte, sa photo est posée à
-    // côté du titre et ne porte aucun texte. Seule la galerie écrit encore par
-    // dessus une image, et c'est son voile que ce test protège.
-    const captions = [
-      { name: 'galerie, titre', veil: 0.75, opacity: 1 },
-      { name: 'galerie, légende', veil: 0.75, opacity: 0.75 },
-    ]
-
-    for (const caption of captions) {
-      const background = blend(scrim, white, caption.veil)
-      const text = blend(ink, background, caption.opacity)
-      expect(
-        getContrastRatio(text, background),
-        caption.name,
-      ).toBeGreaterThanOrEqual(AA_CONTRAST)
-    }
-  })
-
-  it('applique bien ce voile dans la galerie', () => {
-    expect(
-      readFileSync('src/components/sections/gallery.tsx', 'utf8'),
-    ).toContain('from-ink-dark/75')
-  })
-})

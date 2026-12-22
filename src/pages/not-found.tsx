@@ -1,7 +1,6 @@
-import { Compass } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ErrorScreen } from '@/components/ui/error-screen'
 import { Link } from '@/components/ui/link'
+import { PublicMessage } from '@/components/ui/public-message'
 
 export const meta = () => [
   { title: 'Page introuvable | Arbeauté' },
@@ -10,18 +9,16 @@ export const meta = () => [
 
 /** Une adresse qui ne mène à rien : on nomme les deux pages qui servent. */
 const PublicNotFound = () => (
-  <ErrorScreen
-    icon={Compass}
-    eyebrow="Arbeauté"
+  <PublicMessage
     title="Cette page n’existe pas"
-    description="L’adresse est peut-être ancienne, ou mal recopiée. Reprenez depuis l’accueil, ou allez directement à la réservation."
+    description="L’adresse est peut-être ancienne ou mal recopiée."
     actions={
       <>
-        <Button asChild>
+        <Button asChild size="lg">
           <Link href="/reservation">Prendre rendez-vous</Link>
         </Button>
-        <Button asChild variant="outline">
-          <Link href="/">Retour à l’accueil</Link>
+        <Button asChild size="lg" variant="outline">
+          <Link href="/">Aller à l’accueil</Link>
         </Button>
       </>
     }

@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { formatServiceLabel } from '@/lib/reservation/service-label'
+import {
+  describeService,
+  formatServiceLabel,
+} from '@/lib/reservation/service-label'
 import {
   formatAppointmentDate,
   formatCompactMoment,
   formatLongDate,
   formatSlotTime,
 } from '@/lib/reservation/time'
-import { capitalizeFirst, formatPrice } from '@/lib/utils/format'
+import {
+  capitalizeFirst,
+  formatDuration,
+  formatPrice,
+} from '@/lib/utils/format'
 
 /**
  * Garde-fous de l'élément 13 : une même donnée ne doit pas s'écrire de deux
@@ -89,5 +96,52 @@ describe('formatServiceLabel', () => {
   it('se contente du nom quand le groupe manque', () => {
     expect(formatServiceLabel('Visage')).toBe('Visage')
     expect(formatServiceLabel('Visage', null)).toBe('Visage')
+  })
+})
+
+describe('soins de la vitrine', () => {
+  it('écrit les durées en heures', () => {
+    expect(formatDuration(45)).toBe('45\u00a0min')
+    expect(formatDuration(60)).toBe('1\u00a0h')
+    expect(formatDuration(65)).toBe('1\u00a0h\u00a005')
+    expect(formatDuration(120)).toBe('2\u00a0h')
+  })
+
+  it('nomme un soin à la minute d’après sa famille', () => {
+    expect(
+      describeService(
+        {
+          name: 'Tarif',
+          durationMinutes: 1,
+          priceCents: 200,
+          priceNote: '/ min',
+        },
+        'Épilation diélectrique',
+      ),
+    ).toEqual({
+      name: 'Épilation diélectrique',
+      duration: null,
+      price: '2\u00a0CHF la minute',
+      note: null,
+    })
+  })
+
+  it('garde le nom, la durée et la note des autres', () => {
+    expect(
+      describeService(
+        {
+          name: 'Visage',
+          durationMinutes: 30,
+          priceCents: 8000,
+          priceNote: 'dès',
+        },
+        'Épilation laser',
+      ),
+    ).toEqual({
+      name: 'Visage',
+      duration: '30\u00a0min',
+      price: '80\u00a0CHF',
+      note: 'dès',
+    })
   })
 })

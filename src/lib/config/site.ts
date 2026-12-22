@@ -14,12 +14,15 @@ export const siteConfig = {
   url: 'https://www.arbeaute-bulle.ch',
   locale: 'fr_CH',
   language: 'fr-CH',
-  ogImage: '/og.png',
-  themeColor: '#927b59',
-  backgroundColor: '#fdf8f3',
-  /** Coordonnées extraites de contact.mapsEmbed (paramètres !2d / !3d). */
+  ogImage: '/og.jpg',
+  themeColor: '#7a2444',
+  backgroundColor: '#fefbfb',
+  /**
+   * Le bâtiment lui-même, tel que le lien Maps le situe. Les paramètres
+   * !2d / !3d de `mapsEmbed` donnent le centre de la carte, 200 m plus loin.
+   */
   geo: {
-    latitude: 46.61949387111656,
-    longitude: 7.055952776781569,
+    latitude: 46.6194939,
+    longitude: 7.0585277,
   },
 } as const

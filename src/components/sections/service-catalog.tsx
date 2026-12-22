@@ -1,198 +1,198 @@
-import { CalendarDays, Phone } from 'lucide-react'
-import { useDeferredValue, useLayoutEffect, useRef, useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 import {
   CatalogEmptyState,
-  CatalogFilters,
+  CatalogSearch,
 } from '@/components/catalog/catalog-filters'
-import { Button } from '@/components/ui/button'
 import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
 import { filterCatalog } from '@/lib/catalog/filter'
+import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import type { CatalogCategory } from '@/lib/catalog/types'
 import { contact } from '@/lib/constants/contact'
 import { buildServiceReservationPath } from '@/lib/reservation/deep-link'
-import { getReadableInk, getSecondaryInkOpacity } from '@/lib/utils/contrast'
-import { formatPrice } from '@/lib/utils/format'
+import { describeService } from '@/lib/reservation/service-label'
+
+const bookingLinkClass =
+  'relative z-10 inline-flex min-h-11 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary'
+
+type CatalogService = CatalogCategory['services'][number]
+
+/** Une affiche avec du texte (`CONTAIN`) ne fait pas une grande photo. */
+const hasPhoto = (service: CatalogService): boolean =>
+  service.imageUrl !== null && service.imageDisplayMode !== 'CONTAIN'
+
+const CategoryChapter = ({
+  category,
+}: Readonly<{ category: CatalogCategory }>) => {
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const photo =
+    category.services.find(
+      service => service.id === hoveredId && hasPhoto(service),
+    ) ?? category.services.find(hasPhoto)
+
+  return (
+    <section
+      id={category.id}
+      aria-labelledby={`${category.id}-title`}
+      className="scroll-mt-32 pt-14 md:pt-20 lg:grid lg:grid-cols-[20rem_1fr] lg:gap-16"
+    >
+      <div className="lg:sticky lg:top-36 lg:self-start">
+        <div className="flex items-center gap-4 lg:block">
+          <img
+            src={getCategoryIllustration(category.id)}
+            alt=""
+            width={160}
+            height={160}
+            loading="lazy"
+            className="size-16 shrink-0 lg:size-20"
+          />
+          <h2
+            id={`${category.id}-title`}
+            className="font-heading text-title lg:mt-3"
+          >
+            {category.name}
+          </h2>
+        </div>
+        {category.description ? (
+          <p className="mt-2 leading-relaxed text-muted-foreground">
+            {category.description}
+          </p>
+        ) : null}
+        {photo?.imageUrl ? (
+          <Image
+            key={photo.id}
+            src={photo.imageUrl}
+            alt=""
+            width={640}
+            height={640}
+            sizes="20rem"
+            className="mt-6 hidden aspect-square w-full animate-in rounded-xl object-cover duration-300 fade-in lg:block"
+          />
+        ) : null}
+      </div>
+
+      <ul className="mt-5 divide-y border-y lg:mt-0">
+        {category.services.map(service => {
+          const label = describeService(service, category.name)
+          return (
+            // La ligne entière mène au soin ; le lien s'étend par un
+            // pseudo-élément pour que « Réserver » reste une cible distincte.
+            <li
+              key={service.id}
+              onPointerEnter={() => setHoveredId(service.id)}
+              className="group relative flex gap-4 py-5"
+            >
+              {service.imageUrl ? (
+                <Image
+                  src={service.imageUrl}
+                  alt=""
+                  width={72}
+                  height={72}
+                  sizes="4.5rem"
+                  className={`size-18 shrink-0 rounded-lg lg:hidden ${service.imageDisplayMode === 'CONTAIN' ? 'bg-muted object-contain' : 'object-cover'}`}
+                />
+              ) : null}
+              <div className="min-w-0 flex-1 lg:flex lg:items-start lg:gap-8">
+                <div className="min-w-0 lg:flex-1">
+                  <h3 className="text-lg leading-snug font-medium">
+                    <Link
+                      href={`/prestations/${service.slug}`}
+                      viewTransition
+                      className="decoration-primary/50 underline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:underline"
+                    >
+                      {label.name}
+                    </Link>
+                  </h3>
+                  {service.description ? (
+                    <p className="mt-1 line-clamp-2 leading-relaxed text-muted-foreground">
+                      {service.description}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 lg:mt-0 lg:w-68 lg:flex-nowrap lg:items-start">
+                  <p className="tabular-nums">
+                    <span className="font-medium">{label.price}</span>
+                    {label.duration ? (
+                      <span className="ml-3 text-muted-foreground">
+                        {label.duration}
+                      </span>
+                    ) : null}
+                    {label.note ? (
+                      <span className="block text-sm text-muted-foreground">
+                        {label.note}
+                      </span>
+                    ) : null}
+                  </p>
+                  {service.isBookable ? (
+                    <Link
+                      href={buildServiceReservationPath(service.slug)}
+                      aria-label={`Réserver ${label.name}, ${category.name}`}
+                      className={`${bookingLinkClass} lg:-mt-2.5`}
+                    >
+                      Réserver
+                    </Link>
+                  ) : (
+                    <a
+                      href={`tel:${contact.phoneRaw}`}
+                      className={`${bookingLinkClass} lg:-mt-2.5`}
+                    >
+                      Appeler
+                    </a>
+                  )}
+                </div>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 export const ServiceCatalog = ({
   categories,
 }: Readonly<{ categories: CatalogCategory[] }>) => {
   const [query, setQuery] = useState('')
-  const [categoryId, setCategoryId] = useState<string | null>(null)
-  const scrollPositionRef = useRef<{
-    categoryId: string | null
-    top: number
-  } | null>(null)
-  const deferredQuery = useDeferredValue(query)
-  const filteredCategories = filterCatalog(
-    categories,
-    deferredQuery,
-    categoryId,
-  )
-  const resultCount = filteredCategories.reduce(
-    (count, category) => count + category.services.length,
-    0,
-  )
-
-  useLayoutEffect(() => {
-    const request = scrollPositionRef.current
-    if (request === null || request.categoryId !== categoryId) return
-    const root = document.documentElement
-    const previousScrollBehavior = root.style.scrollBehavior
-    root.style.scrollBehavior = 'auto'
-    window.scrollTo({ top: request.top })
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: request.top })
-      root.style.scrollBehavior = previousScrollBehavior
-    })
-    scrollPositionRef.current = null
-  }, [categoryId])
-
-  const selectCategory = (nextCategoryId: string | null) => {
-    scrollPositionRef.current = {
-      categoryId: nextCategoryId,
-      top: window.scrollY,
-    }
-    setCategoryId(nextCategoryId)
-  }
+  const visible = filterCatalog(categories, useDeferredValue(query), null)
 
   return (
-    <div>
-      <CatalogFilters
-        categories={categories}
+    <>
+      <CatalogSearch
+        id="service-search"
         query={query}
         onQueryChange={setQuery}
-        categoryId={categoryId}
-        onCategoryChange={selectCategory}
-        resultCount={resultCount}
-        searchId="service-search"
-        pillsClassName="sticky top-16 z-30 -mx-6 mb-8 border-y bg-background/95 px-6 py-2 backdrop-blur-md"
       />
+      <p className="sr-only" aria-live="polite">
+        {query
+          ? `${visible.reduce((count, category) => count + category.services.length, 0)} soins trouvés`
+          : ''}
+      </p>
 
-      {filteredCategories.length > 0 ? (
-        <div className="columns-1 gap-8 lg:columns-2">
-          {filteredCategories.map(category => (
-            <article
-              key={category.id}
-              className="mb-8 break-inside-avoid overflow-hidden rounded-2xl border bg-card shadow-sm"
-            >
-              {/* La seule couleur du site qui échappe aux jetons : elle est
-                  saisie dans l'administration. L'encre s'en déduit — claire sur
-                  fond foncé, foncée sur fond clair — au lieu d'être forcée en
-                  blanc, et l'opacité de la description est la plus discrète qui
-                  reste au-dessus de 4,5:1. */}
-              <header
-                className={`px-5 py-4 ${
-                  getReadableInk(category.color) === 'light'
-                    ? 'text-ink-light'
-                    : 'text-ink-dark'
-                }`}
-                style={{ backgroundColor: category.color }}
+      <nav
+        aria-label="Familles de soins"
+        className="sticky top-16 z-30 -mx-5 mt-6 border-b bg-background px-5 sm:-mx-8 sm:px-8 lg:mx-0 lg:px-0"
+      >
+        <ul className="flex gap-x-5 overflow-x-auto [scrollbar-width:none] lg:flex-wrap [&::-webkit-scrollbar]:hidden">
+          {visible.map(category => (
+            <li key={category.id} className="shrink-0">
+              <a
+                href={`#${category.id}`}
+                className="inline-flex min-h-12 items-center font-medium text-muted-foreground transition-colors hover:text-primary lg:text-sm"
               >
-                <h2 className="font-heading text-xl font-bold uppercase">
-                  {category.name}
-                </h2>
-                {category.description ? (
-                  <p
-                    className="mt-1 text-sm"
-                    style={{
-                      opacity: getSecondaryInkOpacity(
-                        category.color,
-                        getReadableInk(category.color),
-                      ),
-                    }}
-                  >
-                    {category.description}
-                  </p>
-                ) : null}
-              </header>
-              <div className="divide-y">
-                {category.services.map(service => (
-                  // La carte entière mène au soin, et le bouton reste une
-                  // cible distincte : le lien s'étend par un pseudo-élément
-                  // plutôt qu'en enveloppant la rangée, ce qui imbriquerait
-                  // deux liens l'un dans l'autre.
-                  <div
-                    key={service.id}
-                    className="group relative flex items-start gap-4 px-4 py-4 transition-colors even:bg-muted/45 hover:bg-brand-subtle/60 focus-within:bg-brand-subtle/60"
-                  >
-                    {service.imageUrl ? (
-                      <Image
-                        src={service.imageUrl}
-                        alt=""
-                        width={96}
-                        height={96}
-                        sizes="(min-width: 640px) 96px, 80px"
-                        className={`size-20 shrink-0 rounded-xl transition-transform duration-500 group-hover:scale-105 sm:size-24 ${service.imageDisplayMode === 'CONTAIN' ? 'bg-muted object-contain' : 'object-cover'}`}
-                      />
-                    ) : null}
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium">
-                        <Link
-                          href={`/prestations/${service.slug}`}
-                          className="after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-none"
-                        >
-                          {service.name}
-                        </Link>
-                      </p>
-                      {service.description ? (
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                          {service.description}
-                        </p>
-                      ) : null}
-                      <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-price">
-                            {formatPrice(service.priceCents)}
-                            {service.priceNote === '/ min' ? ' / min' : ''}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {service.durationMinutes} min
-                          </p>
-                        </div>
-                        {service.isBookable ? (
-                          <Button
-                            asChild
-                            size="lg"
-                            className="relative z-10 h-11 rounded-full px-4"
-                          >
-                            <Link
-                              href={buildServiceReservationPath(service.slug)}
-                              aria-label={`Réserver ${service.name}`}
-                            >
-                              <CalendarDays className="size-4" />
-                              Réserver
-                            </Link>
-                          </Button>
-                        ) : (
-                          <Button
-                            asChild
-                            variant="outline"
-                            size="lg"
-                            className="relative z-10 h-11 rounded-full px-4"
-                          >
-                            <a href={`tel:${contact.phoneRaw}`}>
-                              <Phone className="size-4" />
-                              Nous appeler
-                            </a>
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </article>
+                {category.name}
+              </a>
+            </li>
           ))}
-        </div>
+        </ul>
+      </nav>
+
+      {visible.length > 0 ? (
+        visible.map(category => (
+          <CategoryChapter key={category.id} category={category} />
+        ))
       ) : (
-        <CatalogEmptyState
-          onReset={() => {
-            setQuery('')
-            setCategoryId(null)
-          }}
-        />
+        <CatalogEmptyState onReset={() => setQuery('')} />
       )}
-    </div>
+    </>
   )
 }

@@ -28,30 +28,26 @@ export const SiteHeader = ({
   return (
     <header
       className={cn(
-        'fixed inset-x-0 top-0 z-50 h-16 border-b border-foreground/10 bg-background/70 backdrop-blur-lg supports-[backdrop-filter]:bg-background/60',
+        'fixed inset-x-0 top-0 z-50 h-16 border-b bg-background',
         className,
       )}
     >
-      <div className="mx-auto grid h-full max-w-6xl grid-cols-[1fr_auto_1fr] items-center px-4 sm:px-6">
-        <Link
-          href="/"
-          className="justify-self-start font-heading text-xl font-bold"
-        >
+      <div className="mx-auto grid h-full max-w-[75rem] grid-cols-[1fr_auto_1fr] items-center px-5 sm:px-8 lg:px-6">
+        <Link href="/" className="justify-self-start font-heading text-2xl">
           Arbeauté
         </Link>
 
         <div className="justify-self-center">
           {links.length > 0 ? (
-            <nav className="hidden items-center gap-8 text-sm font-medium sm:flex">
+            <nav className="hidden items-center gap-6 font-medium lg:flex lg:gap-8">
               {links.map(link => (
                 <Link
                   key={link.href}
                   href={link.href}
                   aria-current={isCurrent(link.href) ? 'page' : undefined}
                   className={cn(
-                    'transition-colors hover:text-brand',
-                    isCurrent(link.href) &&
-                      'text-brand underline decoration-2 underline-offset-8',
+                    'underline-offset-8 transition-colors hover:text-brand',
+                    isCurrent(link.href) && 'text-brand underline decoration-2',
                   )}
                 >
                   {link.label}
@@ -71,7 +67,7 @@ export const SiteHeader = ({
               onClick={() => setOpen(value => !value)}
               aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
               aria-expanded={open}
-              className="rounded-full sm:hidden"
+              className="-mr-2.5 lg:hidden"
             >
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </Button>
@@ -80,7 +76,7 @@ export const SiteHeader = ({
       </div>
 
       {open && links.length > 0 ? (
-        <nav className="flex flex-col gap-1 border-t border-foreground/10 bg-background px-4 py-3 shadow-lg sm:hidden">
+        <nav className="flex flex-col gap-1 border-t bg-background px-3 py-3 shadow-lg lg:hidden">
           {links.map(link => (
             <Link
               key={link.href}
@@ -88,7 +84,7 @@ export const SiteHeader = ({
               onClick={() => setOpen(false)}
               aria-current={isCurrent(link.href) ? 'page' : undefined}
               className={cn(
-                'rounded-lg px-3 py-3 text-sm font-medium hover:bg-muted',
+                'rounded-lg px-3 py-3 text-lg font-medium hover:bg-muted',
                 isCurrent(link.href) && 'bg-brand-subtle text-brand-strong',
               )}
             >
