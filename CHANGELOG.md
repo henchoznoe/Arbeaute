@@ -1,3 +1,13 @@
+# [1.1.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.0.1...v1.1.0) (2026-12-22)
+
+### Bug Fixes
+
+* page de maintenance sans appel téléphonique ([1098420](https://github.com/henchoznoe/ArbeauteV2/commit/1098420d791d67c4be3caea0d37c43708669189d))
+
+### Features
+
+* page de maintenance et déroulé de la bascule ([79dfa0b](https://github.com/henchoznoe/ArbeauteV2/commit/79dfa0b9194c3b65da42425d939de68078df4d61))
+
 ## [1.0.1](https://github.com/henchoznoe/ArbeauteV2/compare/v1.0.0...v1.0.1) (2026-12-22)
 
 ### Bug Fixes
