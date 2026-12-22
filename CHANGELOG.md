@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/henchoznoe/ArbeauteV2/compare/v1.0.0...v1.0.1) (2026-12-22)
+
+### Bug Fixes
+
+* écrire la sauvegarde nocturne sans programme externe ([d40a707](https://github.com/henchoznoe/ArbeauteV2/commit/d40a707e3f0a7484ebf5957e89bc9df4f7303e5d))
+
 # 1.0.0 (2026-12-20)
 
 ### Bug Fixes
