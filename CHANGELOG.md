@@ -1,3 +1,13 @@
+# [1.2.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.1.0...v1.2.0) (2026-12-22)
+
+### Features
+
+* e-mails courts, au style du nouveau site ([1dbcb80](https://github.com/henchoznoe/ArbeauteV2/commit/1dbcb80c4ca4aa6f712bc0415457dfdff8f97b69))
+* icônes de l'app admin et de l'onglet Safari au nouveau style ([1362356](https://github.com/henchoznoe/ArbeauteV2/commit/1362356d746c2246b20904ddf904a949f96bef8c))
+* institut, contact et pages secondaires redessinés ([0a32f90](https://github.com/henchoznoe/ArbeauteV2/commit/0a32f90887bf363805cdeb14571f276f715ffff8))
+* nouvelle identité visuelle et accueil redessiné ([e3bb8a6](https://github.com/henchoznoe/ArbeauteV2/commit/e3bb8a6c516ed53cf30959ce2c9c49533fcf2141))
+* prestations, réservation guidée et rendez-vous simplifiés ([8da56b1](https://github.com/henchoznoe/ArbeauteV2/commit/8da56b14c5b799950bd6a7ed59a84bc087d220c3))
+
 # [1.1.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.0.1...v1.1.0) (2026-12-22)
 
 ### Bug Fixes
