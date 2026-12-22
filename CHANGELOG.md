@@ -1,3 +1,9 @@
+# [1.3.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.2.0...v1.3.0) (2026-12-22)
+
+### Features
+
+* **admin:** refaire toute l'administration ([0202eb8](https://github.com/henchoznoe/ArbeauteV2/commit/0202eb82d06362e219c8a09034aff452c8985570))
+
 # [1.2.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.1.0...v1.2.0) (2026-12-22)
 
 ### Features
