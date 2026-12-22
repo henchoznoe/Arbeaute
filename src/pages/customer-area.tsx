@@ -84,7 +84,7 @@ export const clientLoader = async (_: ClientLoaderFunctionArgs) =>
 
 const mainClass = 'min-h-screen px-5 pt-26 pb-16 sm:px-8 md:pt-36 md:pb-24'
 const headerLinkClass =
-  'inline-flex min-h-11 items-center font-medium whitespace-nowrap underline-offset-4 hover:underline'
+  'inline-flex min-h-11 items-center text-right font-medium underline-offset-4 hover:underline'
 
 /** Le titre et deux rendez-vous : la forme de la page la plus fréquente. */
 const CustomerAppointmentsSkeleton = () => (
@@ -105,7 +105,10 @@ const CustomerAppointmentsSkeleton = () => (
 
 export const HydrateFallback = CustomerAppointmentsSkeleton
 
-const IdentifyForm = ({ failed }: Readonly<{ failed: boolean }>) => (
+const IdentifyForm = ({
+  failed,
+  message,
+}: Readonly<{ failed: boolean; message: string | null }>) => (
   <>
     <SiteHeader
       actions={
@@ -117,6 +120,7 @@ const IdentifyForm = ({ failed }: Readonly<{ failed: boolean }>) => (
     <main id={MAIN_CONTENT_ID} className={mainClass}>
       <section className="mx-auto max-w-md">
         <h1 className="font-heading text-display">Mes rendez-vous</h1>
+        {message && !failed ? <ErrorNote>{message}</ErrorNote> : null}
         <form action={identifyCustomer} className="mt-8 space-y-5">
           <FormField
             controlId="customer-email"
@@ -162,6 +166,7 @@ const CustomerAppointmentsPage = () => {
   const dashboard = useLoaderData<typeof clientLoader>()
   const error = useSearchParams()[0].get('error')
   const [notice, setNotice] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const noticeRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
@@ -170,7 +175,8 @@ const CustomerAppointmentsPage = () => {
     noticeRef.current?.focus({ preventScroll: true })
   }, [notice])
 
-  if (!dashboard) return <IdentifyForm failed={Boolean(error)} />
+  if (!dashboard)
+    return <IdentifyForm failed={Boolean(error)} message={failure} />
 
   const { upcoming, history, pendingRequests, packages, booking } = dashboard
 
@@ -216,6 +222,7 @@ const CustomerAppointmentsPage = () => {
                     dateLabel={request.dateLabel}
                     priceLabel={request.priceLabel}
                     onChanged={setNotice}
+                    onFailed={setFailure}
                   />
                 ))}
               </div>
@@ -242,6 +249,7 @@ const CustomerAppointmentsPage = () => {
                     minDate={booking.min}
                     maxDate={booking.max}
                     onChanged={setNotice}
+                    onFailed={setFailure}
                   />
                 ))}
               </div>

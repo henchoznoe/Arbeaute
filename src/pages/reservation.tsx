@@ -97,7 +97,7 @@ const ReservationPage = () => {
         actions={
           <Link
             href="/mes-rendez-vous"
-            className="inline-flex min-h-11 items-center font-medium whitespace-nowrap underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center text-right font-medium underline-offset-4 hover:underline"
           >
             Mes rendez-vous
           </Link>

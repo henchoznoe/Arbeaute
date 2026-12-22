@@ -13,7 +13,6 @@ export const meta = () =>
 
 const PrivacyPage = () => (
   <LegalLayout
-    eyebrow="Informations légales"
     title="Politique de confidentialité"
     lastUpdated={LEGAL_LAST_UPDATED}
   >

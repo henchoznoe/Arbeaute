@@ -639,7 +639,11 @@ export const ReservationWizard = ({
         {delivery ? (
           <div className="mt-6 leading-relaxed">
             <p className="font-medium wrap-anywhere">{delivery.title}</p>
-            <p className="text-muted-foreground">{delivery.detail}</p>
+            {/* `delivery.detail` parle d'un rendez-vous enregistré. */}
+            <p className="text-muted-foreground">
+              Cette adresse comporte une faute ? Appelez-nous, sinon la réponse
+              ne vous parviendra pas.
+            </p>
           </div>
         ) : null}
         <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">

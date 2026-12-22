@@ -123,11 +123,11 @@ opposés. Le cas historique : un bouton « Annuler le rendez-vous » à côté d
 La règle : le bouton qui agit reprend l’action au complet, celui qui renonce dit
 qu’il renonce.
 
-| Déclencheur              | Confirmer                              | Renoncer               |
-| ------------------------ | -------------------------------------- | ---------------------- |
-| Annuler le rendez-vous   | Oui, annuler ce rendez-vous            | Non, le garder         |
-| Annuler (depuis le site) | Annuler le rendez-vous                 | Garder mon rendez-vous |
-| Effacer les coordonnées  | Effacer définitivement ces coordonnées | Annuler                |
+| Déclencheur              | Confirmer                              | Renoncer       |
+| ------------------------ | -------------------------------------- | -------------- |
+| Annuler le rendez-vous   | Oui, annuler ce rendez-vous            | Non, le garder |
+| Annuler (depuis le site) | Oui, annuler                           | Non, le garder |
+| Effacer les coordonnées  | Effacer définitivement ces coordonnées | Annuler        |
 
 ## Messages d’erreur
 
@@ -152,6 +152,7 @@ autorisées, et elles sont couvertes par `tests/reservation/formatting.test.ts`.
 | Date et heure, en liste | `formatCompactMoment`   | lun. 17 août 2026 à 14:00      |
 | Heure seule             | `formatSlotTime`        | 14:00                          |
 | Prix                    | `formatPrice`           | 30 CHF · 75.50 CHF · 1'250 CHF |
+| Durée d’un soin         | `formatDuration`        | 45 min · 1 h · 1 h 30          |
 
 Deux pièges que ces fonctions existent pour éviter :
 
@@ -168,3 +169,16 @@ La classe CSS `capitalize` met une majuscule à **chaque** mot : appliquée à u
 phrase elle produisait « Créneau À Choisir », appliquée à une date « Lundi, 17
 Août 2026 ». Elle n’est plus employée nulle part. Pour une majuscule initiale,
 `capitalizeFirst` de `lib/utils/format.ts`.
+
+## Sur le site public, on dit peu
+
+Les personnes qui réservent ne sont pas forcément à l’aise en ligne.
+
+- Un titre d’étape est une question : « Quand voulez-vous venir ? »
+- Un bouton dit le geste : « Déplacer », « Annuler », « Confirmer la nouvelle
+  date ». Les mêmes mots que dans les e-mails.
+- Une règle tient en une phrase, à l’endroit où elle sert. Elle n’est rouge que
+  si quelque chose ne va pas.
+- Quand le site ne peut plus rien faire, il donne le téléphone : « Il est trop
+  tard pour changer en ligne. Appelez Arzu. »
+- Ni point d’exclamation, ni point à la fin d’un titre ou d’un bouton.

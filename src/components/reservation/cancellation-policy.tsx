@@ -20,6 +20,6 @@ export const CancellationPolicy = ({
         rendez-vous.
       </>
     )}{' '}
-    Après, la séance est due à 100 %.
+    Après, la séance est due à 100 %.
   </p>
 )

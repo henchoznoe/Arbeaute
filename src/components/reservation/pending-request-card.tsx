@@ -13,6 +13,7 @@ interface PendingRequestCardProps {
   dateLabel: string
   priceLabel: string
   onChanged: (message: string) => void
+  onFailed: (message: string) => void
 }
 
 /**
@@ -25,6 +26,7 @@ export const PendingRequestCard = ({
   dateLabel,
   priceLabel,
   onChanged,
+  onFailed,
 }: Readonly<PendingRequestCardProps>) => {
   const router = useRefresh()
   const [pending, startTransition] = useTransition()
@@ -34,10 +36,12 @@ export const PendingRequestCard = ({
     startTransition(async () => {
       setError(null)
       const result = await withdrawLateRequest(requestId)
-      if (result.ok) {
-        onChanged(result.message)
-        router.refresh()
-      } else setError(result.message)
+      if (result.ok) onChanged(result.message)
+      else {
+        setError(result.message)
+        onFailed(result.message)
+      }
+      router.refresh()
     })
   }
 

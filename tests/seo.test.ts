@@ -32,7 +32,7 @@ describe('métadonnées des pages publiques', () => {
   it('conserve une image de partage absolue sur les pages enfants', () => {
     expect(meta).toContainEqual({
       property: 'og:image',
-      content: 'https://www.arbeaute-bulle.ch/og.png',
+      content: 'https://www.arbeaute-bulle.ch/og.jpg',
     })
   })
 

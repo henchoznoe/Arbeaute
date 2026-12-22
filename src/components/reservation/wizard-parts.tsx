@@ -120,8 +120,8 @@ export const ContinueBar = ({
   choice,
   children,
 }: Readonly<{ choice: ReactNode; children: ReactNode }>) => (
-  <div className="sticky bottom-0 z-20 -mx-5 mt-8 flex items-center justify-between gap-4 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8 md:mx-0 md:px-0">
-    <p className="min-w-0 leading-snug" aria-live="polite">
+  <div className="sticky bottom-0 z-20 -mx-5 mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8 md:mx-0 md:px-0">
+    <p className="min-w-32 flex-1 leading-snug" aria-live="polite">
       {choice}
     </p>
     <div className="shrink-0">{children}</div>

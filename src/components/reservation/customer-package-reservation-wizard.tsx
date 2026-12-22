@@ -258,9 +258,11 @@ export const CustomerPackageReservationWizard = ({
 
         {step === 1 && selectedPackage ? (
           <>
-            <BackButton onClick={() => choosePackage(null)}>
-              Changer de forfait
-            </BackButton>
+            {packages.length > 1 ? (
+              <BackButton onClick={() => choosePackage(null)}>
+                Changer de forfait
+              </BackButton>
+            ) : null}
             <StepHeading
               ref={headingRef}
               help={selectedPackage.name.replace(' — ', ' : ')}

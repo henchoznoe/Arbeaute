@@ -12,11 +12,7 @@ export const meta = () =>
   })
 
 const LegalNoticePage = () => (
-  <LegalLayout
-    eyebrow="Informations légales"
-    title="Mentions légales"
-    lastUpdated={LEGAL_LAST_UPDATED}
-  >
+  <LegalLayout title="Mentions légales" lastUpdated={LEGAL_LAST_UPDATED}>
     <section>
       <h2>Éditeur du site</h2>
       <p>

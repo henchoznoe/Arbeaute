@@ -14,7 +14,7 @@ export const siteConfig = {
   url: 'https://www.arbeaute-bulle.ch',
   locale: 'fr_CH',
   language: 'fr-CH',
-  ogImage: '/og.png',
+  ogImage: '/og.jpg',
   themeColor: '#7a2444',
   backgroundColor: '#fefbfb',
   /** Coordonnées extraites de contact.mapsEmbed (paramètres !2d / !3d). */

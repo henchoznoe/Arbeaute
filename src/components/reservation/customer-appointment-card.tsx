@@ -44,6 +44,8 @@ interface CustomerAppointmentCardProps {
   serviceLabel: string
   /** Le succès s'affiche en haut de page : la carte, elle, peut disparaître. */
   onChanged: (message: string) => void
+  /** La page se relit : session expirée, elle redemande l'adresse. */
+  onFailed: (message: string) => void
 }
 
 export const CustomerAppointmentCard = ({
@@ -58,6 +60,7 @@ export const CustomerAppointmentCard = ({
   priceLabel,
   serviceLabel,
   onChanged,
+  onFailed,
 }: Readonly<CustomerAppointmentCardProps>) => {
   const router = useRefresh()
   const [moving, setMoving] = useState(false)
@@ -130,6 +133,12 @@ export const CustomerAppointmentCard = ({
     setMoving(false)
     const delivery = describeConfirmationDelivery(response.notifiedEmail)
     onChanged([response.message, delivery?.title].filter(Boolean).join(' '))
+    router.refresh()
+  }
+
+  const fail = (message: string) => {
+    setError(message)
+    onFailed(message)
     router.refresh()
   }
 
@@ -208,7 +217,7 @@ export const CustomerAppointmentCard = ({
         startsAt,
       })
       if (response.ok) succeed(response)
-      else setError(response.message)
+      else fail(response.message)
     })
   }
 
@@ -217,7 +226,7 @@ export const CustomerAppointmentCard = ({
     startMutationTransition(async () => {
       const response = await cancelCustomerAppointment({ appointmentId: id })
       if (response.ok) succeed(response)
-      else setError(response.message)
+      else fail(response.message)
     })
   }
 
@@ -350,7 +359,7 @@ export const CustomerAppointmentCard = ({
         <div className="mt-5 rounded-lg bg-brand-subtle p-4">
           <p className="leading-relaxed">
             Il est trop tard pour changer en ligne. Un empêchement ? Appelez
-            Arzu. En cas d’absence, la séance est due à 100 %.
+            Arzu. En cas d’absence, la séance est due à 100 %.
           </p>
           <Button asChild size="lg" className="mt-3">
             <a href={`tel:${contact.phoneRaw}`}>Appeler le {contact.phone}</a>

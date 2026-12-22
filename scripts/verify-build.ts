@@ -51,7 +51,7 @@ const maximumPublicImagesBytes = 450 * 1024
  * L'image de partage n'est jamais chargée par une page : seuls les réseaux
  * sociaux la lisent. La version Next.js la générait hors de `public/`.
  */
-const outsidePageWeight = new Set(['og.png'])
+const outsidePageWeight = new Set(['og.jpg'])
 
 const kib = (bytes: number): string => `${Math.ceil(bytes / 1024)} Kio`
 const htmlFor = (route: string): string =>
