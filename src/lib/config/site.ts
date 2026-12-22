@@ -15,8 +15,8 @@ export const siteConfig = {
   locale: 'fr_CH',
   language: 'fr-CH',
   ogImage: '/og.png',
-  themeColor: '#927b59',
-  backgroundColor: '#fdf8f3',
+  themeColor: '#7a2444',
+  backgroundColor: '#fefbfb',
   /** Coordonnées extraites de contact.mapsEmbed (paramètres !2d / !3d). */
   geo: {
     latitude: 46.61949387111656,

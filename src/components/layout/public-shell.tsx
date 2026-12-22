@@ -16,7 +16,7 @@ import { contact } from '@/lib/constants/contact'
  * surtout que la barre de réservation manque là où elle sert le plus.
  *
  * Le dégagement du bas réserve la place de cette barre, safe area iOS
- * comprise ; au-delà de `sm`, la barre n'existe pas et le dégagement non plus.
+ * comprise ; au-delà de `lg`, la barre n'existe pas et le dégagement non plus.
  */
 
 const PUBLIC_LINKS = [
@@ -34,16 +34,12 @@ export const PublicShell = ({
     <SiteHeader
       links={[...PUBLIC_LINKS]}
       actions={
-        <Button
-          asChild
-          size="lg"
-          className="hidden h-11 rounded-full px-6 text-base sm:inline-flex"
-        >
+        <Button asChild className="hidden lg:inline-flex">
           <Link href={contact.bookingUrl}>Réserver</Link>
         </Button>
       }
     />
-    <div className="pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:pb-0">
+    <div className="pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
       <main id={MAIN_CONTENT_ID}>{children}</main>
       <Footer />
     </div>

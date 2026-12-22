@@ -1,135 +1,128 @@
+import { useRouteLoaderData } from 'react-router'
 import { InstallAppButton } from '@/components/pwa/install-app-button'
-import { Animate } from '@/components/ui/animate'
+import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
-import { Separator } from '@/components/ui/separator'
 import { FacebookIcon, InstagramIcon } from '@/components/ui/social-icons'
 import { contact } from '@/lib/constants/contact'
+import { summarizeOpeningHours } from '@/lib/reservation/opening-hours'
+import type { loader as rootLoader } from '@/root'
 
 const socials = [
-  { Icon: FacebookIcon, href: contact.social.facebook, label: 'Facebook' },
   { Icon: InstagramIcon, href: contact.social.instagram, label: 'Instagram' },
+  { Icon: FacebookIcon, href: contact.social.facebook, label: 'Facebook' },
 ]
 
+const pages = [
+  { href: '/prestations', label: 'Prestations' },
+  { href: '/forfaits', label: 'Forfaits' },
+  { href: '/institut', label: 'L’institut' },
+  { href: '/contact', label: 'Contact' },
+  { href: '/mes-rendez-vous', label: 'Mes rendez-vous' },
+]
+
+const legal = [
+  { href: '/politique-de-confidentialite', label: 'Confidentialité' },
+  { href: '/mentions-legales', label: 'Mentions légales' },
+  { href: '/conditions-generales', label: 'Conditions générales' },
+  { href: '/admin/login', label: 'Administration' },
+]
+
+const linkClass =
+  'inline-flex min-h-11 items-center underline-offset-4 hover:underline'
+
+/** Où, quand, comment joindre Arzu : ce qu'on cherche en bas d'un site de salon. */
 export function Footer() {
-  // Injectés par Vite au build (vite.config.ts) : version publiée et commit.
-  const appVersion = __APP_VERSION__
-  const commitHash = __COMMIT_HASH__
+  const root = useRouteLoaderData<typeof rootLoader>('root')
+  const hours = summarizeOpeningHours(root?.openingHours ?? [])
 
   return (
-    <footer className="bg-muted/50 px-6 py-12">
+    <footer className="bg-primary px-5 pt-14 pb-8 text-primary-foreground sm:px-8 md:pt-20 lg:px-6">
       <div className="mx-auto max-w-6xl">
-        <Animate animation="fade-in">
-          <div className="flex flex-col items-center gap-6 text-center">
-            <Link href="/" className="font-heading text-2xl font-bold">
-              Arbeauté
-            </Link>
-
-            <div className="flex gap-5">
-              {socials.map(social => (
-                <Link
-                  key={social.label}
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={social.label}
-                  className="flex size-11 items-center justify-center rounded-full bg-background text-muted-foreground shadow-sm transition-colors hover:bg-brand-subtle hover:text-brand"
-                >
-                  <social.Icon className="size-4" />
-                </Link>
-              ))}
-            </div>
-
-            <nav className="flex flex-wrap justify-center gap-6 text-sm text-muted-foreground">
-              <Link
-                href="/prestations"
-                className="transition-colors hover:text-foreground"
-              >
-                Prestations
-              </Link>
-              <Link
-                href="/institut"
-                className="transition-colors hover:text-foreground"
-              >
-                L’institut
-              </Link>
-              <Link
-                href="/forfaits"
-                className="transition-colors hover:text-foreground"
-              >
-                Forfaits
-              </Link>
-              <Link
-                href="/contact"
-                className="transition-colors hover:text-foreground"
-              >
-                Contact
-              </Link>
-              <Link
-                href={contact.bookingUrl}
-                className="transition-colors hover:text-foreground"
-              >
-                Réserver
-              </Link>
-              <Link
-                href="/mes-rendez-vous"
-                className="transition-colors hover:text-foreground"
-              >
-                Mes rendez-vous
-              </Link>
-              <InstallAppButton className="no-underline" />
-            </nav>
-
-            <Separator className="w-full max-w-md" />
-
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p>
-                &copy; {new Date().getFullYear()} {contact.name} —{' '}
-                {contact.address}
-              </p>
-              <p>
-                Créé par{' '}
-                <Link
-                  href="https://henchoznoe.ch/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
-                >
-                  Noé Henchoz
-                </Link>{' '}
-                &middot; v{appVersion} &middot; {commitHash}
-              </p>
-              <p className="flex flex-wrap justify-center gap-x-3 gap-y-1">
-                <Link
-                  href="/politique-de-confidentialite"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
-                >
-                  Politique de confidentialité
-                </Link>
-                <span aria-hidden="true">·</span>
-                <Link
-                  href="/mentions-legales"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
-                >
-                  Mentions légales
-                </Link>
-                <span aria-hidden="true">·</span>
-                <Link
-                  href="/conditions-generales"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
-                >
-                  Conditions générales
-                </Link>
-                <span aria-hidden="true">·</span>
-                <Link
-                  href="/admin/login"
-                  className="underline underline-offset-2 transition-colors hover:text-foreground"
-                >
-                  Administration
-                </Link>
-              </p>
-            </div>
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_auto] lg:gap-16">
+          <div>
+            <p className="font-heading text-title">
+              Place du marché 25
+              <br />
+              1630 Bulle
+            </p>
+            <p className="mt-4 flex flex-wrap gap-x-6">
+              <a href={`tel:${contact.phoneRaw}`} className={linkClass}>
+                {contact.phone}
+              </a>
+              <a href={`mailto:${contact.email}`} className={linkClass}>
+                {contact.email}
+              </a>
+            </p>
+            <Button asChild variant="inverse" size="lg" className="mt-4">
+              <Link href={contact.bookingUrl}>Prendre rendez-vous</Link>
+            </Button>
           </div>
-        </Animate>
+
+          <div>
+            <h2 className="font-heading text-xl">Horaires</h2>
+            <dl className="mt-3">
+              {hours.map(line => (
+                <div key={line.label} className="flex gap-4 py-1.5">
+                  <dt className="w-28 shrink-0">{line.label}</dt>
+                  <dd className="tabular-nums">
+                    {line.hours.length > 0
+                      ? line.hours.map(range => (
+                          <span key={range} className="block">
+                            {range}
+                          </span>
+                        ))
+                      : 'Fermé'}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <nav
+            aria-label="Pages du site"
+            className="grid grid-cols-2 gap-x-6 sm:flex sm:flex-col"
+          >
+            {pages.map(page => (
+              <Link key={page.href} href={page.href} className={linkClass}>
+                {page.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+
+        <div className="mt-12 flex flex-wrap items-center gap-x-6 border-t border-primary-foreground/20 pt-5 text-sm text-primary-foreground/85">
+          {socials.map(social => (
+            <a
+              key={social.label}
+              href={social.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${linkClass} gap-2`}
+            >
+              <social.Icon className="size-4" />
+              {social.label}
+            </a>
+          ))}
+          {legal.map(page => (
+            <Link key={page.href} href={page.href} className={linkClass}>
+              {page.label}
+            </Link>
+          ))}
+          <InstallAppButton className="px-0 font-normal text-primary-foreground/85" />
+        </div>
+        {/* Version et commit injectés par Vite au build (vite.config.ts). */}
+        <p className="mt-3 text-sm text-primary-foreground/70">
+          © {new Date().getFullYear()} {contact.name}. Créé par{' '}
+          <a
+            href="https://henchoznoe.ch/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-4"
+          >
+            Noé Henchoz
+          </a>
+          , v{__APP_VERSION__} {__COMMIT_HASH__}
+        </p>
       </div>
     </footer>
   )
