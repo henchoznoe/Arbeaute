@@ -33,30 +33,15 @@ final class AdminCustomersApiTest extends ApiTestCase
         $this->insert('package_service', ['packageId' => 'pkg', 'serviceId' => 'svc']);
     }
 
-    public function testSearchesAppointmentsByNameEmailOrPhone(): void
-    {
-        $this->appointmentFor('passe', '2026-08-01 07:00:00', '2026-08-01 07:30:00');
-        $this->appointmentFor('futur', '2026-08-10 07:00:00', '2026-08-10 07:30:00');
-        $this->appointment('autre', '2026-08-11 07:00:00', '2026-08-11 07:30:00');
-
-        foreach (['mull', 'LEA@example.ch', '079 123 45 67'] as $query) {
-            $body = self::json($this->call('GET', '/api/admin/search/appointments?query=' . rawurlencode($query)));
-            self::assertSame(['futur', 'passe'], array_column(self::arrayAt($body, 'result.appointments'), 'id'), $query);
-        }
-        $filtered = self::json($this->call('GET', '/api/admin/search/appointments?from=2026-08-05&to=2026-08-10'));
-        self::assertSame('1 rendez-vous trouvé.', self::at($filtered, 'message'));
-        self::assertSame('Visage', self::at($filtered, 'result.appointments.0.service.category.name'));
-        self::assertSame(400, $this->call('GET', '/api/admin/search/appointments?from=2026-08-10&to=2026-08-01')->getStatusCode());
-
-        $first = self::json($this->call('GET', '/api/admin/search'));
-        self::assertSame(3, self::at($first, 'appointments.totalCount'));
-        self::assertSame(['svc'], array_column(self::arrayAt($first, 'services'), 'id'));
-    }
-
     public function testSearchesCustomersAndHidesAnonymizedOnes(): void
     {
         $this->appointmentFor('rdv', '2026-08-10 07:00:00', '2026-08-10 07:30:00');
         $this->pdo->exec("UPDATE customer SET anonymizedAt = NOW(3) WHERE id = 'zoe'");
+
+        foreach (['mull', 'LEA@', '079 123'] as $query) {
+            self::assertSame(1, self::at(self::json($this->call('GET', '/api/admin/search/customers?query=' . rawurlencode($query))), 'result.totalCount'), $query);
+        }
+        self::assertSame(0, self::at(self::json($this->call('GET', '/api/admin/search/customers?query=%25%25')), 'result.totalCount'));
 
         $all = self::json($this->call('GET', '/api/admin/search/customers'));
         self::assertSame('1 client trouvé.', self::at($all, 'message'));

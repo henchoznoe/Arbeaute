@@ -3,7 +3,7 @@ import { adminMeta } from '@/lib/admin/meta'
 
 const screen = () => import('@/screens/admin/data')
 
-export const meta = () => adminMeta('Données et confidentialité')
+export const meta = () => adminMeta('Fichiers et sauvegardes')
 
 /** Les téléchargements sont des liens vers l'API ; rien à lire au chargement. */
 export const clientLoader = async () => {

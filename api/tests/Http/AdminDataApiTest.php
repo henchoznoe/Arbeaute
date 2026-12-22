@@ -98,7 +98,7 @@ final class AdminDataApiTest extends ApiTestCase
         self::assertSame(409, $this->call('POST', '/api/admin/anonymization', ['customerId' => 'cus', 'confirmation' => 'ANONYMISER 2 RENDEZ-VOUS'])->getStatusCode());
         $version = Sql::int($this->pdo, "SELECT identityVersion FROM customer WHERE id = 'cus'");
         $done = self::json($this->call('POST', '/api/admin/anonymization', ['customerId' => 'cus', 'confirmation' => 'ANONYMISER 1 RENDEZ-VOUS']));
-        self::assertSame('Coordonnées effacées. 1 rendez-vous et 1 activités ont été nettoyés.', self::at($done, 'message'));
+        self::assertSame('Les coordonnées sont effacées.', self::at($done, 'message'));
 
         $customer = Sql::rows($this->pdo, "SELECT email, lastName, identityVersion, anonymizedAt FROM customer WHERE id = 'cus'")[0] ?? [];
         self::assertSame(['anonymized-cus@invalid.local', 'Coordonnées effacées'], [$customer['email'] ?? null, $customer['lastName'] ?? null]);

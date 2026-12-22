@@ -94,13 +94,14 @@ final readonly class Availability
     }
 
     /**
-     * Déplacement depuis l'administration : le rendez-vous garde ses durées
-     * enregistrées, même pour un soin mis de côté, et le quart d'heure reste
-     * la grille quelle que soit celle du site public.
+     * Les heures libres vues par l'administration, sans délai ni horizon : un
+     * rendez-vous déplacé garde ses durées enregistrées, même pour un soin mis
+     * de côté, et le quart d'heure reste la grille quelle que soit celle du
+     * site public.
      *
-     * @return list<Slot>
+     * @return array<string, DayAvailability>
      */
-    public function adminRescheduleSlots(string $appointmentId, string $serviceId, ServiceTimings $timings, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
+    public function adminAvailabilityByDate(?string $appointmentId, string $serviceId, ServiceTimings $timings, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
     {
         if (!self::validRange($fromDateKey, $toDateKey)) {
             return [];
@@ -111,12 +112,12 @@ final readonly class Availability
         }
 
         $settings = new BookingSettings(slotIntervalMinutes: 15);
-        $slots = [];
+        $days = [];
         foreach (LocalTime::dateKeysInRange($fromDateKey, $toDateKey) as $dateKey) {
-            array_push($slots, ...AvailabilityCalculator::day($window, $dateKey, $now, $settings, admin: true)->slots);
+            $days[$dateKey] = AvailabilityCalculator::day($window, $dateKey, $now, $settings, admin: true);
         }
 
-        return $slots;
+        return $days;
     }
 
     private static function validRange(string $from, string $to): bool

@@ -47,7 +47,7 @@ final class AdminSettingsApiTest extends ApiTestCase
         self::assertCount(5, self::arrayAt($listed, 'exceptions'));
         $groupId = self::str($listed, 'exceptions.0.groupId');
 
-        self::assertSame('5 exceptions supprimées.', self::at(self::json($this->call('DELETE', "/api/admin/availability-exception-groups/{$groupId}")), 'message'));
+        self::assertSame('C’est supprimé.', self::at(self::json($this->call('DELETE', "/api/admin/availability-exception-groups/{$groupId}")), 'message'));
         self::assertSame(409, $this->call('DELETE', "/api/admin/availability-exception-groups/{$groupId}")->getStatusCode());
     }
 

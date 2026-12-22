@@ -17,100 +17,14 @@ use InvalidArgumentException;
 use PDO;
 
 /**
- * Port de `lib/admin/search.ts`, `customer-search.ts` et `customer-profile.ts` :
- * retrouver un rendez-vous ou une personne, lire sa fiche, la corriger.
+ * Port de `customer-search.ts` et `customer-profile.ts` : retrouver une
+ * personne, lire sa fiche, la corriger.
  */
 final class AdminCustomers
 {
     private const int PAGE_SIZE = 20;
     private const int MAX_PAGE = 500;
     private const array STATUSES = ['CONFIRMED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'];
-
-    /**
-     * Les rendez-vous, du plus récent au plus ancien. Une adresse se cherche
-     * telle quelle, un numéro de huit chiffres ou plus aussi ; tout le reste
-     * est un nom.
-     *
-     * @param array{query: string, serviceId: ?string, status: ?string, source: ?string, from: ?string, to: ?string, page: int} $input
-     * @return array{appointments: list<array<string, mixed>>, page: int, totalPages: int, totalCount: int}
-     */
-    public static function searchAppointments(PDO $pdo, array $input): array
-    {
-        $where = ['1 = 1'];
-        $parameters = [];
-        $query = trim($input['query']);
-        if ($query !== '') {
-            try {
-                if (str_contains($query, '@')) {
-                    $where[] = 'a.customerEmail = ?';
-                    $parameters[] = Identity::normalizeEmail($query);
-                } elseif (strlen((string) preg_replace('/\D/', '', $query)) >= 8) {
-                    $where[] = 'a.customerPhone = ?';
-                    $parameters[] = Identity::normalizePhone($query);
-                } else {
-                    $where[] = 'a.customerSearchName LIKE ?';
-                    $parameters[] = '%' . self::like(Customers::searchName(null, $query)) . '%';
-                }
-            } catch (InvalidArgumentException) {
-                $where[] = '1 = 0';
-            }
-        }
-        foreach (['serviceId' => 'a.serviceId', 'status' => 'a.status', 'source' => 'a.source'] as $field => $column) {
-            if ($input[$field] !== null) {
-                $where[] = "{$column} = ?";
-                $parameters[] = $input[$field];
-            }
-        }
-        if ($input['from'] !== null) {
-            $where[] = 'a.startsAt >= ?';
-            $parameters[] = LocalTime::toDatabase(LocalTime::localDayBounds($input['from'])['start']);
-        }
-        if ($input['to'] !== null) {
-            $where[] = 'a.startsAt < ?';
-            $parameters[] = LocalTime::toDatabase(LocalTime::localDayBounds($input['to'])['end']);
-        }
-        $condition = implode(' AND ', $where);
-        $total = Sql::int($pdo, "SELECT COUNT(*) FROM appointment a WHERE {$condition}", $parameters);
-        [$page, $totalPages] = self::paging($total, $input['page']);
-        $rows = Sql::rows(
-            $pdo,
-            "SELECT a.id, a.customerId, a.customerFirstName, a.customerLastName, a.customerEmail, a.customerPhone, a.serviceNameSnapshot,
-                    a.startsAt, a.endsAt, a.status, a.source, s.color, c.name AS categoryName, cp.packageNameSnapshot
-               FROM appointment a
-               JOIN service s ON s.id = a.serviceId
-               LEFT JOIN service_category c ON c.id = s.categoryId
-               LEFT JOIN package_session ps ON ps.appointmentId = a.id
-               LEFT JOIN customer_package cp ON cp.id = ps.customerPackageId
-              WHERE {$condition}
-              ORDER BY a.startsAt DESC, a.id
-              LIMIT " . self::PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::PAGE_SIZE),
-            $parameters,
-        );
-
-        return [
-            'appointments' => array_map(static fn (array $row): array => [
-                'id' => Row::string($row, 'id'),
-                'customerId' => Row::nullableString($row, 'customerId'),
-                'customerFirstName' => Row::nullableString($row, 'customerFirstName'),
-                'customerLastName' => Row::string($row, 'customerLastName'),
-                'customerEmail' => Row::nullableString($row, 'customerEmail'),
-                'customerPhone' => Row::nullableString($row, 'customerPhone'),
-                'serviceNameSnapshot' => Row::string($row, 'serviceNameSnapshot'),
-                'startsAt' => self::iso($row, 'startsAt'),
-                'endsAt' => self::iso($row, 'endsAt'),
-                'status' => Row::string($row, 'status'),
-                'source' => Row::string($row, 'source'),
-                'service' => [
-                    'color' => Row::string($row, 'color'),
-                    'category' => Row::nullableString($row, 'categoryName') === null ? null : ['name' => Row::string($row, 'categoryName')],
-                ],
-                'packageSession' => Row::nullableString($row, 'packageNameSnapshot') === null ? null : ['customerPackage' => ['packageNameSnapshot' => Row::string($row, 'packageNameSnapshot')]],
-            ], $rows),
-            'page' => $page,
-            'totalPages' => $totalPages,
-            'totalCount' => $total,
-        ];
-    }
 
     /**
      * Les personnes, dernières vues d'abord : une recherche vide montre donc

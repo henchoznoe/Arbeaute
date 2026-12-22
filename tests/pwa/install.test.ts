@@ -9,7 +9,7 @@ import { invitesInstall } from '@/lib/pwa/install'
  * c'est-à-dire avant même que quiconque soit identifié.
  */
 describe('moment d’une proposition d’installation', () => {
-  it.each(['/'])('s’invite sur %s', pathname => {
+  it.each(['/', '/admin'])('s’invite sur %s', pathname => {
     expect(invitesInstall(pathname)).toBe(true)
   })
 
@@ -18,17 +18,12 @@ describe('moment d’une proposition d’installation', () => {
     '/reservation?service=soin-eclat',
     '/mes-rendez-vous',
     '/admin/login',
+    '/admin/demandes',
+    '/admin/appointments/new',
     '/conditions-generales',
   ])('ne s’invite pas sur %s', pathname => {
     expect(invitesInstall(pathname)).toBe(false)
   })
-
-  it.each(['/admin', '/admin/demandes', '/admin/services'])(
-    'reste proposée sur l’écran authentifié %s',
-    pathname => {
-      expect(invitesInstall(pathname)).toBe(true)
-    },
-  )
 })
 
 describe('bannière d’installation', () => {

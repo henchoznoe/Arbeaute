@@ -7,8 +7,6 @@ namespace Arbeaute\Http\Controller;
 use Arbeaute\Admin\AdminCustomers;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AdminPackages;
-use Arbeaute\Database\Row;
-use Arbeaute\Database\Sql;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
 use Arbeaute\Http\Json;
@@ -20,63 +18,17 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Port de `lib/actions/admin-search.ts`, `admin-customers.ts` et des actions
+ * Port de `lib/actions/admin-customers.ts` et des actions
  * de forfaits vendus de `lib/actions/packages.ts`, avec les lectures des écrans
- * « Rechercher », fiche cliente, forfait vendu et séances à décider.
+ * « Clients », fiche d'un client, forfait vendu et séances à décider.
  */
 final readonly class AdminCustomersController
 {
     private const string PACKAGE_FAILED = 'Ce changement n’a pas pu être enregistré : le forfait a changé entre-temps. Rechargez la page pour voir son état actuel.';
-    private const string NOT_FOUND = 'Cette fiche n’existe plus. Revenez à la recherche.';
+    private const string NOT_FOUND = 'Cette fiche n’existe plus. Revenez à la liste des clients.';
 
     public function __construct(private Services $services)
     {
-    }
-
-    /** L'écran « Rechercher » : la liste des soins pour le filtre, et la première page de chaque onglet. */
-    public function search(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
-    {
-        $pdo = $this->services->pdo();
-
-        return Json::write($response, [
-            'ok' => true,
-            'services' => array_map(static fn (array $row): array => [
-                'id' => Row::string($row, 'id'),
-                'name' => Row::string($row, 'name'),
-                'isArchived' => Row::bool($row, 'isArchived'),
-                'category' => Row::nullableString($row, 'categoryName') === null ? null : ['name' => Row::string($row, 'categoryName')],
-            ], Sql::rows($pdo, 'SELECT s.id, s.name, s.isArchived, c.name AS categoryName FROM service s LEFT JOIN service_category c ON c.id = s.categoryId ORDER BY c.sortOrder IS NULL, c.sortOrder, s.sortOrder, s.name')),
-            'appointments' => AdminCustomers::searchAppointments($pdo, ['query' => '', 'serviceId' => null, 'status' => null, 'source' => null, 'from' => null, 'to' => null, 'page' => 1]),
-            'customers' => AdminCustomers::searchCustomers($pdo, '', 1),
-        ]);
-    }
-
-    public function searchAppointments(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
-    {
-        $query = $request->getQueryParams();
-        $text = static fn (string $name): ?string => isset($query[$name]) && is_string($query[$name]) && $query[$name] !== '' ? $query[$name] : null;
-        $page = (int) ($text('page') ?? '1');
-        $from = $text('from');
-        $to = $text('to');
-        $status = $text('status');
-        $source = $text('source');
-        if (mb_strlen((string) $text('query')) > 100 || $page < 1 || $page > 500
-            || ($from !== null && !LocalTime::isDateKey($from)) || ($to !== null && !LocalTime::isDateKey($to)) || ($from !== null && $to !== null && $from > $to)
-            || ($status !== null && !in_array($status, ['CONFIRMED', 'CANCELLED', 'COMPLETED', 'NO_SHOW'], true))
-            || ($source !== null && !in_array($source, ['PUBLIC', 'ADMIN'], true))) {
-            return Json::write($response, ['ok' => false, 'message' => 'Un des filtres n’est pas valable. Réinitialisez-les, puis relancez la recherche.'], 400);
-        }
-        $result = AdminCustomers::searchAppointments($this->services->pdo(), [
-            'query' => $text('query') ?? '',
-            'serviceId' => $text('serviceId'),
-            'status' => $status,
-            'source' => $source,
-            'from' => $from,
-            'to' => $to,
-            'page' => $page,
-        ]);
-
-        return Json::write($response, ['ok' => true, 'message' => $result['totalCount'] . ' rendez-vous trouvé' . ($result['totalCount'] > 1 ? 's' : '') . '.', 'result' => $result]);
     }
 
     public function searchCustomers(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

@@ -19,6 +19,11 @@ describe('describeBookingNotice', () => {
     )
   })
 
+  it('passe au lendemain quand le délai franchit minuit', () => {
+    expect(describeBookingNotice(16)).toContain('avant 0 h le lendemain')
+    expect(describeBookingNotice(20)).toContain('avant 4 h le lendemain')
+  })
+
   it('accorde le singulier', () => {
     expect(describeBookingNotice(1)).toContain('Avec 1 heure,')
   })
@@ -60,7 +65,7 @@ describe('formatSlotIntervalLabel', () => {
 describe('describeLateRequests', () => {
   it('nomme ce que produit le réglage éteint', () => {
     const phrase = describeLateRequests(false, 12, 2)
-    expect(phrase).toContain('Désactivé')
+    expect(phrase).toContain('Sans cette option')
     expect(phrase).toContain('complète')
   })
 
@@ -71,6 +76,10 @@ describe('describeLateRequests', () => {
     expect(phrase).toContain('sur demande')
   })
 
+  it('ne parle pas de « 0 heure » sans délai minimum', () => {
+    expect(describeLateRequests(true, 12, 0)).toContain('moins de 12 heures')
+  })
+
   it('dit quand le plancher vide la marge au lieu de laisser un réglage sans effet', () => {
     const phrase = describeLateRequests(true, 12, 12)
     expect(phrase).toContain('Aucune heure ne sera proposée sur demande')
@@ -79,7 +88,7 @@ describe('describeLateRequests', () => {
 
 describe('describeLateRequestFloor', () => {
   it('nomme l’absence de plancher', () => {
-    expect(describeLateRequestFloor(0)).toContain('Aucun plancher')
+    expect(describeLateRequestFloor(0)).toContain('Aucun délai')
   })
 
   it('accorde le pluriel des heures', () => {

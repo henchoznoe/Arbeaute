@@ -1,8 +1,10 @@
-import { Settings2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
 import { PublicationStatus } from '@/components/admin/publication-status'
 import { ServiceCatalogManager } from '@/components/admin/service-catalog-manager'
+import { Button } from '@/components/ui/button'
+import { Link } from '@/components/ui/link'
 import type { CatalogResponse } from '@/pages/admin/services'
 
 const ServicesScreen = () => {
@@ -13,8 +15,13 @@ const ServicesScreen = () => {
         backHref="/admin/settings"
         backLabel="Réglages"
         title="Prestations"
-        icon={Settings2}
-        description="Recherchez un soin ou ouvrez un groupe."
+        aside={
+          <Button asChild>
+            <Link href="/admin/services/new">
+              <Plus className="size-4" /> Nouvelle prestation
+            </Link>
+          </Button>
+        }
       />
       <PublicationStatus status={publication} />
       <ServiceCatalogManager categories={categories} />

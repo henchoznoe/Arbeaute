@@ -38,7 +38,7 @@ const Arrow = ({
         <span
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--admin-nav-height,5.25rem)+1rem)] z-[60] mx-auto flex min-h-12 max-w-sm items-center justify-center gap-2 rounded-2xl border bg-foreground px-4 py-3 text-sm font-semibold text-background shadow-xl md:bottom-auto md:top-20"
+          className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--admin-nav-height,5.25rem)+1rem)] z-[60] mx-auto flex min-h-12 max-w-sm items-center justify-center gap-2 rounded-lg bg-foreground px-4 py-3 font-medium text-background shadow-lg md:bottom-auto md:top-20"
         >
           <LoaderCircle className="size-5 animate-spin" />
           Chargement de la semaine…
@@ -52,14 +52,12 @@ export const AdminWeekLink = ({
   children,
   href,
   label,
-  variant = 'ghost',
 }: Readonly<{
   children: ReactNode
   href: string
   label: string
-  variant?: 'ghost' | 'outline'
 }>) => (
-  <Button asChild variant={variant} size="icon">
+  <Button asChild variant="outline" size="icon">
     <Link href={href} aria-label={label}>
       <Arrow href={href}>{children}</Arrow>
     </Link>

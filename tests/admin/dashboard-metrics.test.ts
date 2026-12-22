@@ -4,7 +4,6 @@ import { buildDashboardMetrics } from '@/lib/admin/dashboard-metrics'
 describe('admin dashboard metrics', () => {
   it('uses snapshots, effective openings and separate no-shows', () => {
     const metrics = buildDashboardMetrics({
-      anchorDateKey: '2026-08-10',
       dateKeys: ['2026-08-10'],
       weekly: [{ dayOfWeek: 1, startMinute: 8 * 60, endMinute: 12 * 60 }],
       exceptions: [
@@ -35,7 +34,7 @@ describe('admin dashboard metrics', () => {
     })
 
     expect(metrics).toEqual({
-      selectedDayCount: 2,
+      appointmentCount: 1,
       bookedMinutes: 90,
       plannedRevenueCents: 12_000,
       occupancyRate: 50,
@@ -46,7 +45,6 @@ describe('admin dashboard metrics', () => {
   it('reports an unavailable occupancy rate when there is no opening', () => {
     expect(
       buildDashboardMetrics({
-        anchorDateKey: '2026-08-16',
         dateKeys: ['2026-08-16'],
         weekly: [],
         exceptions: [],

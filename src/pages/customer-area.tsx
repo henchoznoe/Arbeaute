@@ -8,15 +8,12 @@ import {
 import { SiteHeader } from '@/components/layout/site-header'
 import { CustomerAppointmentCard } from '@/components/reservation/customer-appointment-card'
 import { CustomerAppointmentHistoryCard } from '@/components/reservation/customer-appointment-history-card'
-import {
-  Honeypot,
-  publicFieldClass,
-} from '@/components/reservation/customer-fields'
+import { Honeypot } from '@/components/reservation/customer-fields'
 import { PendingRequestCard } from '@/components/reservation/pending-request-card'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { SessionBeads } from '@/components/sections/session-beads'
 import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/ui/form-field'
+import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MAIN_CONTENT_ID } from '@/components/ui/skip-link'
@@ -136,7 +133,7 @@ const IdentifyForm = ({
               required
               autoComplete="email"
               aria-describedby="customer-email-help"
-              className={publicFieldClass}
+              className={formControlClass}
             />
           </FormField>
           <Honeypot />

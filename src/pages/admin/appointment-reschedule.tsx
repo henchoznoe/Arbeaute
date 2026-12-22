@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { type ClientLoaderFunctionArgs, redirect } from 'react-router'
 import { adminMeta } from '@/lib/admin/meta'
 import { adminGet } from '@/lib/api/admin'
+import type { DayAvailability } from '@/lib/reservation/availability'
 
 const screen = () => import('@/screens/admin/appointment-reschedule')
 
@@ -31,7 +32,7 @@ export interface RescheduleResponse {
     endsAt: string
     buffersOnly: boolean
   }[]
-  slots: { startsAt: string; label: string }[]
+  days: Record<string, DayAvailability>
 }
 
 export const clientLoader = async ({

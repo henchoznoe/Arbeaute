@@ -85,6 +85,7 @@ final class ApplicationFactory
                 $group->post('/appointments/{id}/status', $admin->changeStatus(...));
                 $group->post('/appointments/{id}/realdeals', $admin->setRealdeals(...));
                 $group->get('/appointment-form', $agenda->newForm(...));
+                $group->get('/free-hours', $agenda->freeHours(...));
                 $group->post('/appointments', $agenda->create(...));
                 $group->post('/appointments/{id}', $agenda->update(...));
                 $group->post('/appointments/{id}/cancel', $agenda->cancel(...));
@@ -92,7 +93,6 @@ final class ApplicationFactory
                 $group->post('/appointments/{id}/move', $agenda->move(...));
                 $group->post('/appointment-series/preview', $agenda->previewSeries(...));
                 $group->post('/appointment-series', $agenda->createSeries(...));
-                $group->get('/customers/search', $agenda->searchCustomers(...));
                 $group->get('/conflicts', $agenda->conflicts(...));
                 $group->get('/late-requests', $agenda->lateRequests(...));
                 $group->post('/late-requests/{id}/accept', $agenda->acceptRequest(...));
@@ -106,8 +106,6 @@ final class ApplicationFactory
                 $group->post('/settings/agenda', $settings->saveAgendaSettings(...));
                 $group->get('/settings/booking', $settings->bookingSettings(...));
                 $group->post('/settings/booking', $settings->saveBookingSettings(...));
-                $group->get('/search', $customers->search(...));
-                $group->get('/search/appointments', $customers->searchAppointments(...));
                 $group->get('/search/customers', $customers->searchCustomers(...));
                 $group->get('/customers/{id}', $customers->profile(...));
                 $group->post('/customers/{id}', $customers->saveProfile(...));

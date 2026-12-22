@@ -1,12 +1,12 @@
-import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import { useLoaderData } from 'react-router'
 import {
   AdminPage,
-  AdminPageAside,
-  AdminPageColumns,
   AdminPageHeader,
+  CheckRow,
+  Notice,
 } from '@/components/admin/admin-page'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { saveAgendaSettings } from '@/lib/actions/admin-settings'
 import {
@@ -34,76 +34,44 @@ const AgendaSettingsScreen = () => {
       <AdminPageHeader
         backHref="/admin/settings"
         backLabel="Réglages"
-        eyebrow="Arbeauté"
-        title="Agenda"
-        icon={CalendarDays}
-        description="Choisissez les jours montrés dans la vue semaine sur ordinateur."
+        title="Jours de l’agenda"
+        description="Un jour décoché n’apparaît plus dans la semaine. Ses rendez-vous restent, et la vue par jour les montre toujours."
       />
 
-      <AdminPageColumns>
-        <AdminPageAside>
-          {status === 'saved' ? (
-            <p
-              role="status"
-              className="rounded-2xl border border-success-line bg-success-subtle p-4 text-sm leading-relaxed text-success-strong"
-            >
-              Les jours affichés ont été enregistrés.
-            </p>
-          ) : null}
-          {status === 'error' ? (
-            <p
-              role="alert"
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm leading-relaxed text-destructive"
-            >
-              Rien n’a été enregistré : gardez au moins un jour affiché, puis
-              réessayez.
-            </p>
-          ) : null}
-          <div className="rounded-2xl border bg-card p-4 text-sm leading-relaxed text-muted-foreground">
-            <p className="font-semibold text-foreground">Bon à savoir</p>
-            <p className="mt-2">
-              Un jour décoché disparaît de la vue semaine sur ordinateur. Aucun
-              rendez-vous n’est supprimé, et les onglets du téléphone continuent
-              d’afficher les sept jours.
-            </p>
+      {/* Recréé quand les jours relus changent, pour afficher l'état enregistré. */}
+      <form key={settings.visibleDays.join()} action={save} className="mt-6">
+        <fieldset>
+          <legend className="sr-only">Jours affichés</legend>
+          <div className="divide-y border-y">
+            {AGENDA_DAY_ORDER.map(day => (
+              <CheckRow
+                key={day}
+                name="visibleDays"
+                value={day}
+                defaultChecked={settings.visibleDays.includes(day)}
+                label={AGENDA_DAY_LABELS[day]}
+              />
+            ))}
           </div>
-        </AdminPageAside>
-
-        {/* Recréé quand les jours relus changent, pour afficher l'état enregistré. */}
-        <form
-          key={settings.visibleDays.join()}
-          action={save}
-          className="min-w-0 rounded-3xl border bg-card p-5 shadow-sm sm:p-7"
+        </fieldset>
+        {status === 'saved' ? (
+          <Notice tone="success" className="mt-5">
+            Les jours sont enregistrés
+          </Notice>
+        ) : status === 'error' ? (
+          <ErrorNote>
+            Rien n’a été enregistré. Gardez au moins un jour coché, puis
+            réessayez.
+          </ErrorNote>
+        ) : null}
+        <SubmitButton
+          size="lg"
+          pendingLabel="Un instant…"
+          className="mt-6 w-full sm:w-auto"
         >
-          <fieldset>
-            <legend className="text-sm font-medium">Jours affichés</legend>
-            <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {AGENDA_DAY_ORDER.map(day => (
-                <label
-                  key={day}
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-4 text-sm font-medium transition hover:bg-muted"
-                >
-                  <input
-                    type="checkbox"
-                    name="visibleDays"
-                    value={day}
-                    defaultChecked={settings.visibleDays.includes(day)}
-                    className="size-5 accent-primary"
-                  />
-                  {AGENDA_DAY_LABELS[day]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <SubmitButton
-            pendingLabel="Enregistrement…"
-            className="mt-7 w-full sm:w-auto"
-          >
-            Enregistrer les jours affichés
-          </SubmitButton>
-        </form>
-      </AdminPageColumns>
+          Enregistrer
+        </SubmitButton>
+      </form>
     </AdminPage>
   )
 }

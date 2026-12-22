@@ -15,6 +15,7 @@ use Arbeaute\Packages\PackageRules;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\AppointmentWriter;
 use Arbeaute\Reservation\Availability\Availability;
+use Arbeaute\Reservation\Availability\DayAvailability;
 use Arbeaute\Reservation\Availability\PdoWindowLoader;
 use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Reservation\Availability\Slot;
@@ -300,50 +301,50 @@ final class AdminAppointments
     }
 
     /**
-     * Les heures où déplacer un rendez-vous : celles du même jour d'abord, les
-     * plus proches en tête, puis les autres jours dans l'ordre.
+     * Les heures libres où déplacer un rendez-vous, sans celle qu'il occupe déjà.
      *
-     * @return list<Slot>
+     * @return array<string, DayAvailability>
      */
-    public static function rescheduleSlots(PDO $pdo, Appointment $appointment, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
+    public static function rescheduleDays(PDO $pdo, Appointment $appointment, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
     {
-        $slots = (new Availability(new PdoWindowLoader($pdo)))->adminRescheduleSlots(
-            $appointment->id,
-            $appointment->serviceId,
-            new ServiceTimings($appointment->durationMinutes, $appointment->preparationMinutes, $appointment->cleanupMinutes),
+        $current = LocalTime::toIso($appointment->startsAt);
+
+        return array_map(
+            static fn (DayAvailability $day): DayAvailability => new DayAvailability(
+                $day->state,
+                array_values(array_filter($day->slots, static fn (Slot $slot): bool => $slot->startsAt !== $current)),
+            ),
+            (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
+                $appointment->id,
+                $appointment->serviceId,
+                new ServiceTimings($appointment->durationMinutes, $appointment->preparationMinutes, $appointment->cleanupMinutes),
+                $fromDateKey,
+                $toDateKey,
+                $now,
+            ),
+        );
+    }
+
+    /**
+     * Les heures libres pour un nouveau rendez-vous ; `null` si le soin n'existe pas.
+     *
+     * @return array<string, DayAvailability>|null
+     */
+    public static function freeDays(PDO $pdo, string $serviceId, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): ?array
+    {
+        $service = self::service($pdo, $serviceId);
+        if ($service === null) {
+            return null;
+        }
+
+        return (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
+            null,
+            $serviceId,
+            new ServiceTimings($service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']),
             $fromDateKey,
             $toDateKey,
             $now,
         );
-
-        return self::rankRescheduleSlots($slots, $appointment->startsAt);
-    }
-
-    /**
-     * @param list<Slot> $slots
-     * @return list<Slot>
-     */
-    public static function rankRescheduleSlots(array $slots, DateTimeImmutable $current): array
-    {
-        $date = LocalTime::localDateKey($current);
-        $currentMs = LocalTime::toMilliseconds($current);
-        $slots = array_values(array_filter($slots, static fn (Slot $slot): bool => $slot->startsAt !== LocalTime::toIso($current)));
-        usort($slots, static function (Slot $a, Slot $b) use ($date, $currentMs): int {
-            $first = new DateTimeImmutable($a->startsAt);
-            $second = new DateTimeImmutable($b->startsAt);
-            $firstSameDay = LocalTime::localDateKey($first) === $date;
-            $secondSameDay = LocalTime::localDateKey($second) === $date;
-            if ($firstSameDay !== $secondSameDay) {
-                return $firstSameDay ? -1 : 1;
-            }
-            $distance = $firstSameDay
-                ? abs(LocalTime::toMilliseconds($first) - $currentMs) <=> abs(LocalTime::toMilliseconds($second) - $currentMs)
-                : 0;
-
-            return $distance !== 0 ? $distance : $first <=> $second;
-        });
-
-        return $slots;
     }
 
     /**
@@ -364,7 +365,7 @@ final class AdminAppointments
                     throw new AdminException(AdminException::UNAVAILABLE);
                 }
                 $dateKey = LocalTime::localDateKey($startsAt);
-                $slots = self::rescheduleSlots($pdo, $current, $dateKey, $dateKey, $now);
+                $slots = self::rescheduleDays($pdo, $current, $dateKey, $dateKey, $now)[$dateKey]->slots ?? [];
                 if (!AppointmentWriter::offers($slots, $startsAt)) {
                     throw new AdminException(AdminException::UNAVAILABLE);
                 }

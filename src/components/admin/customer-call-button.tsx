@@ -1,5 +1,6 @@
 import { Phone, PhoneOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { formatPhoneForDisplay } from '@/lib/reservation/identity'
 import { cn } from '@/lib/utils/cn'
 
 /**
@@ -14,18 +15,16 @@ export const CustomerCallButton = ({
   phone,
   customerName,
   className,
-  variant = 'outline',
 }: Readonly<{
   phone: string | null
   customerName: string
   className?: string
-  variant?: 'outline' | 'secondary'
 }>) => {
   if (!phone)
     return (
       <p
         className={cn(
-          'inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground',
+          'inline-flex min-h-12 items-center gap-2 text-muted-foreground',
           className,
         )}
       >
@@ -35,11 +34,11 @@ export const CustomerCallButton = ({
     )
 
   return (
-    <Button asChild variant={variant} className={className}>
+    <Button asChild variant="outline" size="lg" className={className}>
       <a href={`tel:${phone.replace(/\s/g, '')}`}>
         <Phone className="size-4 shrink-0" aria-hidden="true" />
         <span className="sr-only">{customerName} : </span>
-        Appeler · {phone}
+        Appeler le {formatPhoneForDisplay(phone)}
       </a>
     </Button>
   )

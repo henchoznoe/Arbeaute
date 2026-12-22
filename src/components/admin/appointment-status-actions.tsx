@@ -1,155 +1,150 @@
-import { LoaderCircle, RotateCcw, UserX } from 'lucide-react'
+import { RotateCcw, Trash2, UserX } from 'lucide-react'
 import { useState, useTransition } from 'react'
+import { actionRowClass, Notice } from '@/components/admin/admin-page'
 import { AppToast } from '@/components/ui/app-toast'
-import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import {
-  type AdminAppointmentStatusTarget,
-  changeAdminAppointmentStatus,
-} from '@/lib/actions/admin'
+import { changeAdminAppointmentStatus } from '@/lib/actions/admin'
+import { cancelAdminAppointment } from '@/lib/actions/admin-agenda'
 import type { AppointmentStatus } from '@/lib/admin/types'
 import { useRefresh } from '@/lib/api/refresh'
 
-const statusConfirmations: Record<AdminAppointmentStatusTarget, string> = {
-  NO_SHOW: 'Le rendez-vous est noté comme absence, le créneau est libéré.',
-  CONFIRMED: 'Le rendez-vous est rétabli.',
-}
-
-interface AppointmentStatusActionsProps {
-  appointmentId: string
-  status: AppointmentStatus
-  startsAt: Date
-  className?: string
-  compact?: boolean
-}
-
+/** Noter une absence, annuler, ou revenir en arrière : trois lignes de la fiche. */
 export const AppointmentStatusActions = ({
   appointmentId,
   status,
   startsAt,
-  className,
-  compact = false,
-}: Readonly<AppointmentStatusActionsProps>) => {
+}: Readonly<{
+  appointmentId: string
+  status: AppointmentStatus
+  startsAt: Date
+}>) => {
   const router = useRefresh()
   const [pending, startTransition] = useTransition()
-  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
-  const isFuture = new Date(startsAt).getTime() > Date.now()
+  const isFuture = startsAt.getTime() > Date.now()
 
-  const changeStatus = (targetStatus: AdminAppointmentStatusTarget) => {
+  const run = (
+    change: () => Promise<{ ok: boolean; message: string }>,
+    confirmed?: string,
+  ) => {
     startTransition(async () => {
-      setMessage(null)
-      const result = await changeAdminAppointmentStatus({
-        appointmentId,
-        targetStatus,
-      })
+      setError(null)
+      const result = await change()
       if (result.ok) {
-        // Sans ce retour, la page se rafraîchit sans rien annoncer : Arzu ne
-        // sait pas si son appui a été pris en compte ou si l'écran a bougé.
-        setConfirmation(statusConfirmations[targetStatus])
+        setConfirmation(confirmed ?? result.message)
         router.refresh()
-      } else setMessage(result.message)
+      } else setError(result.message)
     })
   }
 
-  /**
-   * Dans les listes, l'absence se fait discrète.
-   *
-   * Une absence survient une à deux fois par mois ; le bouton, lui, s'affichait
-   * sur *chaque* rendez-vous, rouge et sur toute la largeur. Six rendez-vous
-   * dans la journée, c'étaient six boutons d'alerte pour un geste rare — la
-   * place d'une action fréquente donnée à une action qui ne l'est pas.
-   *
-   * Le détail d'un rendez-vous garde la version pleine : c'est l'écran où l'on
-   * vient exprès pour noter ce qui s'est passé, et la place n'y manque pas.
-   */
-  const buttonClassName = compact
-    ? 'h-auto min-w-0 justify-start whitespace-normal px-2 py-1 text-xs'
-    : undefined
-
   return (
     <>
-      <div
-        className={`${compact ? 'flex flex-wrap gap-2' : 'grid gap-3 sm:flex sm:flex-wrap'} ${className ?? ''}`}
-      >
-        {status === 'CONFIRMED' ? (
+      {status === 'CONFIRMED' ? (
+        <>
+          <li>
+            <ConfirmDialog
+              title="La personne n’est pas venue ?"
+              description={
+                isFuture
+                  ? 'Ce rendez-vous n’a pas encore eu lieu. Si vous notez l’absence maintenant, l’heure redevient libre.'
+                  : 'Le rendez-vous reste dans la fiche du client comme absence, et ne compte pas dans vos montants.'
+              }
+              confirmLabel="Oui, noter l’absence"
+              cancelLabel="Non, ne rien changer"
+              onConfirm={() =>
+                run(
+                  () =>
+                    changeAdminAppointmentStatus({
+                      appointmentId,
+                      targetStatus: 'NO_SHOW',
+                    }),
+                  'L’absence est notée',
+                )
+              }
+              pending={pending}
+              trigger={
+                <button
+                  type="button"
+                  disabled={pending}
+                  className={actionRowClass}
+                >
+                  <UserX aria-hidden="true" />
+                  <span className="group-hover:underline">
+                    Noter une absence
+                  </span>
+                </button>
+              }
+            />
+          </li>
+          <li>
+            <ConfirmDialog
+              title="Annuler ce rendez-vous ?"
+              description="L’heure redevient libre tout de suite. La personne est prévenue par e-mail."
+              confirmLabel="Oui, annuler ce rendez-vous"
+              cancelLabel="Non, le garder"
+              onConfirm={() => run(() => cancelAdminAppointment(appointmentId))}
+              pending={pending}
+              trigger={
+                <button
+                  type="button"
+                  disabled={pending}
+                  className={`${actionRowClass} text-destructive [&_svg]:text-destructive`}
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span className="group-hover:underline">
+                    Annuler le rendez-vous
+                  </span>
+                </button>
+              }
+            />
+          </li>
+        </>
+      ) : (
+        <li>
           <ConfirmDialog
-            key={`no-show-${status}`}
-            title={
-              isFuture
-                ? 'Noter une absence sur ce rendez-vous à venir ?'
-                : 'Noter une absence sur ce rendez-vous ?'
-            }
-            description={
-              isFuture
-                ? 'La date du rendez-vous n’est pas encore passée. Le créneau sera libéré et le rendez-vous ne pourra plus être déplacé depuis le site.'
-                : 'Le rendez-vous sera conservé comme absence et ne comptera pas comme une visite réalisée.'
-            }
-            confirmLabel="Noter l’absence"
-            onConfirm={() => changeStatus('NO_SHOW')}
-            pending={pending}
-            trigger={
-              <Button
-                type="button"
-                variant={compact ? 'ghost' : 'destructive'}
-                disabled={pending}
-                className={
-                  compact
-                    ? `${buttonClassName} text-muted-foreground hover:text-destructive`
-                    : buttonClassName
-                }
-              >
-                {pending ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : (
-                  <UserX className="size-4" />
-                )}
-                Absence
-              </Button>
-            }
-          />
-        ) : (
-          <ConfirmDialog
-            key={`restore-${status}`}
             title="Rétablir ce rendez-vous ?"
-            description="L’heure sera contrôlée à nouveau, installation et rangement compris. Le rétablissement sera refusé si un autre rendez-vous confirmé s’y superpose."
-            confirmLabel="Rétablir le rendez-vous"
+            description="Il revient dans l’agenda à la même heure, si elle est encore libre."
+            confirmLabel="Oui, le rétablir"
+            cancelLabel="Non, ne rien changer"
             confirmVariant="default"
-            onConfirm={() => changeStatus('CONFIRMED')}
+            onConfirm={() =>
+              run(
+                () =>
+                  changeAdminAppointmentStatus({
+                    appointmentId,
+                    targetStatus: 'CONFIRMED',
+                  }),
+                'Le rendez-vous est rétabli',
+              )
+            }
             pending={pending}
             trigger={
-              <Button
+              <button
                 type="button"
-                variant="outline"
                 disabled={pending}
-                className={buttonClassName}
+                className={actionRowClass}
               >
-                {pending ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : (
-                  <RotateCcw className="size-4" />
-                )}
-                Rétablir
-              </Button>
+                <RotateCcw aria-hidden="true" />
+                <span className="group-hover:underline">
+                  Rétablir le rendez-vous
+                </span>
+              </button>
             }
           />
-        )}
-      </div>
-      {message ? (
-        <p
-          role="alert"
-          className="mt-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs leading-relaxed text-destructive"
-        >
-          {message}
-        </p>
+        </li>
+      )}
+      {error ? (
+        <li className="py-3">
+          <Notice tone="danger">{error}</Notice>
+        </li>
       ) : null}
       <AppToast
         open={confirmation !== null}
         onOpenChange={open => {
           if (!open) setConfirmation(null)
         }}
-        title="C’est enregistré"
-        description={confirmation ?? undefined}
+        title={confirmation ?? ''}
       />
     </>
   )

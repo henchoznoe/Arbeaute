@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import { useLoaderData, useNavigate, useSearchParams } from 'react-router'
-import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
+import {
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+  Notice,
+} from '@/components/admin/admin-page'
 import { FileUpload } from '@/components/admin/file-upload'
 import { PackageForm } from '@/components/admin/package-form'
 import { PublicationStatus } from '@/components/admin/publication-status'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { savePackage, setPackageArchived } from '@/lib/actions/catalog'
@@ -19,6 +25,7 @@ const PackageScreen = () => {
 
   const save = async (formData: FormData) => {
     const result = await savePackage(formData)
+    window.scrollTo({ top: 0 })
     if (!result.ok || !result.id) {
       setError(result.message ?? null)
       return
@@ -39,53 +46,52 @@ const PackageScreen = () => {
         backHref="/admin/packages"
         backLabel="Forfaits"
         title={item?.name ?? 'Nouveau forfait'}
-        aside={
-          item && searchParams.get('saved') ? (
-            <StatusBadge variant="success">Forfait enregistré</StatusBadge>
-          ) : null
-        }
+        aside={item?.isArchived ? <StatusBadge>Mis de côté</StatusBadge> : null}
       />
-      <PublicationStatus status={publication} />
       {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
+        <ErrorNote>{error}</ErrorNote>
+      ) : item && searchParams.get('saved') ? (
+        <Notice tone="success" className="mt-5">
+          Le forfait est enregistré. Le site le montrera dans quelques minutes.
+        </Notice>
+      ) : (
+        <PublicationStatus status={publication} />
+      )}
+      <PackageForm
+        key={JSON.stringify(item)}
+        action={save}
+        services={services}
+        item={item ?? undefined}
+      />
       {item ? (
-        <div className="mt-6 grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
-          <PackageForm
-            key={JSON.stringify(item)}
-            action={save}
-            services={services}
-            item={item}
-          />
-          <div className="space-y-4">
+        <>
+          <AdminSection title="Affiche">
             <FileUpload
               endpoint={`/api/admin/packages/${item.id}/image`}
               url={item.imageUrl}
               kind="image"
-              title="Affiche"
-              removeLabel="Retirer l’affiche"
+              name="l’affiche"
             />
-            <form
-              action={toggleArchive}
-              className="rounded-2xl border bg-card p-5"
-            >
-              <SubmitButton variant="outline">
-                {item.isArchived
-                  ? 'Remettre ce forfait'
-                  : 'Mettre ce forfait de côté'}
+          </AdminSection>
+          <AdminSection
+            title={item.isArchived ? 'Remettre en vente' : 'Mettre de côté'}
+            description={
+              item.isArchived
+                ? 'Le forfait revient sur le site et peut de nouveau être vendu.'
+                : 'Le forfait n’est plus vendu. Les personnes qui l’ont déjà gardent leurs séances.'
+            }
+          >
+            <form action={toggleArchive}>
+              <SubmitButton variant="outline" pendingLabel="Un instant…">
+                {item.isArchived ? 'Remettre en vente' : 'Mettre de côté'}
               </SubmitButton>
             </form>
-          </div>
-        </div>
+          </AdminSection>
+        </>
       ) : (
-        <div className="mt-6">
-          <PackageForm action={save} services={services} />
-        </div>
+        <p className="mt-5 text-muted-foreground">
+          Vous pourrez ajouter une affiche une fois le forfait créé
+        </p>
       )}
     </AdminPage>
   )

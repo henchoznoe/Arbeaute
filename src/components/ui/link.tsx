@@ -12,6 +12,8 @@ interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   prefetch?: boolean
   /** Fondu entre les deux pages, là où le navigateur le propose. */
   viewTransition?: boolean
+  /** Garde la position dans la page : changer de mois ne remonte pas en haut. */
+  preventScrollReset?: boolean
   ref?: Ref<HTMLAnchorElement>
 }
 
@@ -22,6 +24,7 @@ export const Link = ({
   href,
   prefetch,
   viewTransition,
+  preventScrollReset,
   ...props
 }: LinkProps) =>
   isExternal(href) ? (
@@ -31,6 +34,7 @@ export const Link = ({
       to={href}
       prefetch={prefetch ? 'intent' : 'none'}
       viewTransition={viewTransition}
+      preventScrollReset={preventScrollReset}
       {...props}
     />
   )

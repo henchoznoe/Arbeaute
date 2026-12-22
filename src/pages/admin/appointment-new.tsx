@@ -11,8 +11,10 @@ export const meta = () => adminMeta('Nouveau rendez-vous')
 /** Ce que renvoie `GET /api/admin/appointment-form`. */
 export interface NewAppointmentResponse {
   mode: 'empty' | 'duplicate' | 'customer' | 'package'
+  today: string
   date: string
-  time: string
+  /** L'heure touchée dans l'agenda ; `null` quand il reste à la choisir. */
+  time: string | null
   services: AdminServiceOption[]
   package: { id: string; name: string; remainingCredits: number } | null
   appointment: {
@@ -21,8 +23,6 @@ export interface NewAppointmentResponse {
     hasRealdeals: boolean
     packageName: string | null
     remainingPackageCredits: number | null
-    date: string
-    time: string
     firstName?: string | null
     lastName?: string | null
     email?: string | null

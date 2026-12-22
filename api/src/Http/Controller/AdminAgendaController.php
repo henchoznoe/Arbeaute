@@ -43,16 +43,15 @@ final readonly class AdminAgendaController
     private const string INVALID_SERIES = 'Les informations de la répétition sont incomplètes. Vérifiez le nombre de rendez-vous et le rythme choisi.';
     private const string REQUEST_UNKNOWN = 'Cette demande n’a pas pu être identifiée. Rechargez la page, puis recommencez.';
     private const string REQUEST_DECIDED = 'Cette demande a déjà reçu une réponse. Rechargez la page.';
-    private const int SEARCH_LIMIT = 8;
 
     public function __construct(private Services $services)
     {
     }
 
     /**
-     * Ce que pré-remplit « Nouveau rendez-vous » : date et heure demandées (le
-     * prochain quart d'heure sinon), soins, et la personne reprise d'un
-     * rendez-vous à dupliquer, d'une fiche cliente ou d'un forfait.
+     * Ce que pré-remplit « Nouveau rendez-vous » : la date, l'heure touchée dans
+     * l'agenda s'il y en a une, les soins, et la personne reprise d'un
+     * rendez-vous à dupliquer, d'une fiche ou d'un forfait.
      */
     public function newForm(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
@@ -63,10 +62,8 @@ final readonly class AdminAgendaController
         $today = LocalTime::localDateKey($now);
         $date = $param('date') !== null && LocalTime::isDateKey((string) $param('date')) ? (string) $param('date') : $today;
         $time = $param('time');
-        if ($time === null || !self::isQuarterTime($time)) {
-            $local = $now->setTimezone(LocalTime::zone());
-            $nextQuarter = (int) ceil(((int) $local->format('G') * 60 + (int) $local->format('i') + 1) / 15) * 15;
-            $time = $date === $today && $nextQuarter < 24 * 60 ? sprintf('%02d:%02d', intdiv($nextQuarter, 60), $nextQuarter % 60) : '09:00';
+        if ($time !== null && !self::isQuarterTime($time)) {
+            $time = null;
         }
 
         $prefill = null;
@@ -118,6 +115,7 @@ final readonly class AdminAgendaController
         return Json::write($response, [
             'ok' => true,
             'mode' => $mode,
+            'today' => $today,
             'date' => $date,
             'time' => $time,
             'services' => $services,
@@ -128,8 +126,6 @@ final readonly class AdminAgendaController
                 'hasRealdeals' => $hasRealdeals,
                 'packageName' => $package['name'] ?? null,
                 'remainingPackageCredits' => $package['remainingCredits'] ?? null,
-                'date' => $date,
-                'time' => $time,
                 ...($prefill ?? []),
             ],
         ]);
@@ -211,43 +207,22 @@ final readonly class AdminAgendaController
         return Json::write($response, ['ok' => true, 'message' => count($appointments) . ' rendez-vous ont été créés.' . self::notification($recipient, true)]);
     }
 
-    /**
-     * Le sélecteur du formulaire : le même filtre que la recherche de clients,
-     * deux recherches qui ne trouveraient pas les mêmes personnes seraient un
-     * piège. Nom, adresse ou numéro tel qu'il se lit (`079…`).
-     */
-    public function searchCustomers(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    /** Sept jours d'heures libres pour un soin, à partir de `?date=` et jamais avant aujourd'hui. */
+    public function freeHours(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $raw = $request->getQueryParams()['q'] ?? '';
-        $query = is_string($raw) ? trim($raw) : '';
-        if (mb_strlen($query) < 2 || mb_strlen($query) > 100) {
-            return Json::write($response, ['ok' => false, 'message' => 'Saisissez au moins deux lettres pour lancer la recherche.', 'customers' => []], 400);
+        $now = $this->services->clock->now();
+        $query = $request->getQueryParams();
+        $serviceId = $query['serviceId'] ?? null;
+        $date = $query['date'] ?? null;
+        if (!is_string($serviceId) || !is_string($date) || !LocalTime::isDateKey($date)) {
+            return Json::write($response, ['ok' => false], 400);
         }
-        $conditions = ['searchName LIKE ?', 'emailNormalized LIKE ?'];
-        $parameters = ['%' . self::like(Customers::searchName(null, $query)) . '%', '%' . self::like(mb_strtolower($query)) . '%'];
-        $digits = ltrim((string) preg_replace('/\D/', '', $query), '0');
-        if (strlen($digits) >= 2) {
-            $conditions[] = 'phoneNormalized LIKE ?';
-            $parameters[] = '%' . $digits . '%';
-        }
-        $rows = Sql::rows(
-            $this->services->pdo(),
-            'SELECT id, firstName, lastName, email, phone FROM customer WHERE anonymizedAt IS NULL AND (' . implode(' OR ', $conditions) . ') ORDER BY lastSeenAt DESC, id LIMIT ' . self::SEARCH_LIMIT,
-            $parameters,
-        );
-        $count = count($rows);
+        $from = max($date, LocalTime::localDateKey($now));
+        $days = AdminAppointments::freeDays($this->services->pdo(), $serviceId, $from, LocalTime::addLocalDays($from, 6), $now);
 
-        return Json::write($response, [
-            'ok' => true,
-            'message' => $count > 0 ? sprintf('%d client%s trouvé%s.', $count, $count > 1 ? 's' : '', $count > 1 ? 's' : '') : 'Aucun client trouvé.',
-            'customers' => array_map(static fn (array $row): array => [
-                'id' => Row::string($row, 'id'),
-                'firstName' => Row::nullableString($row, 'firstName'),
-                'lastName' => Row::string($row, 'lastName'),
-                'email' => Row::string($row, 'email'),
-                'phone' => Row::string($row, 'phone'),
-            ], $rows),
-        ]);
+        return $days === null
+            ? Json::write($response, ['ok' => false], 404)
+            : Json::write($response, ['ok' => true, 'from' => $from, 'days' => $days]);
     }
 
     /**
@@ -271,7 +246,7 @@ final readonly class AdminAgendaController
         $current = LocalTime::localDateKey($appointment->startsAt);
         $requested = $request->getQueryParams()['date'] ?? null;
         $from = is_string($requested) && LocalTime::isDateKey($requested) ? max($requested, $today) : max($current, $today);
-        $slots = AdminAppointments::rescheduleSlots($pdo, $appointment, $from, LocalTime::addLocalDays($from, 6), $now);
+        $days = AdminAppointments::rescheduleDays($pdo, $appointment, $from, LocalTime::addLocalDays($from, 6), $now);
 
         $row = Sql::rows($pdo, 'SELECT occupiedStartsAt, occupiedEndsAt FROM appointment WHERE id = ?', [$appointment->id])[0] ?? [];
         $neighbors = Sql::rows(
@@ -323,7 +298,7 @@ final readonly class AdminAgendaController
                 'hasRealdeals' => $appointment->hasRealdeals,
             ],
             'conflicts' => $conflicts,
-            'slots' => $slots,
+            'days' => $days,
         ]);
     }
 
@@ -352,8 +327,8 @@ final readonly class AdminAgendaController
         return Json::write($response, [
             'ok' => true,
             'message' => $recipient !== null
-                ? "Le rendez-vous est déplacé. L’envoi d’un e-mail à {$recipient} est prévu. Son résultat sera visible dans « Messages envoyés » du rendez-vous."
-                : 'Le rendez-vous est déplacé. Aucun e-mail ne sera envoyé : appelez la personne pour lui confirmer la nouvelle heure.',
+                ? "Le rendez-vous est déplacé. Un e-mail part à {$recipient}."
+                : 'Le rendez-vous est déplacé. Aucun e-mail ne part : appelez la personne pour lui donner la nouvelle heure.',
         ]);
     }
 
@@ -514,7 +489,7 @@ final readonly class AdminAgendaController
                         : 'Cette heure vient d’être prise par quelqu’un d’autre. Rafraîchissez la page pour voir l’agenda à jour.',
                     'needsOverlapConfirmation' => $exception->conflictTime !== null,
                 ],
-                AdminException::PACKAGE_UNAVAILABLE => ['ok' => false, 'message' => 'Ce forfait ne peut pas recevoir cette séance : vérifiez le soin, le solde et la date de validité.'],
+                AdminException::PACKAGE_UNAVAILABLE => ['ok' => false, 'message' => 'Ce forfait ne permet pas cette séance. Vérifiez le soin, les séances qui restent et la date de fin.'],
                 default => ['ok' => false, 'message' => 'Le rendez-vous n’a pas pu être enregistré. Réessayez ; si cela recommence, notez l’heure et prévenez Noé.'],
             }, 409);
         }
@@ -634,8 +609,8 @@ final readonly class AdminAgendaController
         }
 
         return $recipient !== null
-            ? " Envoi d’un e-mail à {$recipient} prévu."
-            : ' Aucun e-mail ne sera envoyé. Vérifiez l’adresse et le service d’envoi, ou appelez la personne.';
+            ? " Un e-mail part à {$recipient}."
+            : ' Aucun e-mail ne part : appelez la personne pour la prévenir.';
     }
 
     private function notifySafely(callable $notify): ?string
@@ -673,11 +648,6 @@ final readonly class AdminAgendaController
     private static function minute(string $time): int
     {
         return (int) substr($time, 0, 2) * 60 + (int) substr($time, 3, 2);
-    }
-
-    private static function like(string $value): string
-    {
-        return addcslashes($value, '%_\\');
     }
 
     /** @param array<string, mixed> $row */

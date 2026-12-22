@@ -1,5 +1,5 @@
-import { ShieldAlert } from 'lucide-react'
 import { type FormEvent, useState, useTransition } from 'react'
+import { Notice } from '@/components/admin/admin-page'
 import { Button } from '@/components/ui/button'
 import { FormField, formControlClass } from '@/components/ui/form-field'
 import {
@@ -47,30 +47,12 @@ export const CustomerAnonymization = () => {
   }
 
   return (
-    <section className="rounded-3xl border border-destructive/20 bg-card p-5 shadow-sm sm:p-6">
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-destructive/10 text-destructive">
-          <ShieldAlert className="size-5" />
-        </span>
-        <div>
-          <h2 className="text-xl font-semibold">
-            Effacer les coordonnées d’une personne
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            À utiliser quand quelqu’un demande la suppression de ses données.
-            Son nom, son e-mail et son téléphone disparaissent définitivement.
-            Les rendez-vous restent, sans nom, pour que vos chiffres restent
-            justes. <strong className="font-semibold">C’est définitif :</strong>{' '}
-            on ne peut pas revenir en arrière.
-          </p>
-        </div>
-      </div>
-
-      <form method="post" onSubmit={handlePreview} className="mt-5 grid gap-4">
+    <>
+      <form onSubmit={handlePreview} className="flex flex-wrap items-end gap-2">
         <FormField
           controlId="anonymization-email"
-          label="Adresse e-mail exacte"
-          help="C’est elle qui identifie le client. Recopiez-la depuis un de ses rendez-vous."
+          label="Son adresse e-mail"
+          className="min-w-60 flex-1"
         >
           <input
             id="anonymization-email"
@@ -81,49 +63,34 @@ export const CustomerAnonymization = () => {
             className={formControlClass}
           />
         </FormField>
-        <Button type="submit" variant="outline" disabled={isPending}>
-          {isPending ? 'Recherche…' : 'Afficher l’aperçu'}
+        <Button type="submit" variant="outline" size="lg" disabled={isPending}>
+          {isPending ? 'Un instant…' : 'Chercher'}
         </Button>
       </form>
 
       {message ? (
-        <p
-          className={`mt-4 rounded-xl p-3 text-sm font-medium ${
-            isError
-              ? 'bg-destructive/10 text-destructive'
-              : 'bg-success-subtle text-success-strong'
-          }`}
-          role={isError ? 'alert' : 'status'}
-        >
+        <Notice tone={isError ? 'danger' : 'success'} className="mt-4">
           {message}
-        </p>
+        </Notice>
       ) : null}
 
       {preview ? (
-        <div className="mt-5 rounded-2xl border border-destructive/20 bg-destructive/5 p-4">
-          <p className="font-semibold">{preview.displayName}</p>
-          <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-            <li>
-              {preview.appointmentCount} rendez-vous perdront le nom et les
-              coordonnées
-            </li>
-            <li>
-              {preview.activityCount} ligne
-              {preview.activityCount > 1 ? 's' : ''} d’activité perdront le nom
-            </li>
-            <li>
-              Toute session « Mes rendez-vous » encore ouverte sera fermée
-            </li>
-          </ul>
+        <div className="mt-5 rounded-xl border border-destructive/40 p-5">
+          <p className="text-lg font-medium">{preview.displayName}</p>
+          <p className="mt-1 leading-relaxed text-muted-foreground">
+            {preview.appointmentCount} rendez-vous et {preview.activityCount}{' '}
+            ligne{preview.activityCount > 1 ? 's' : ''} de l’historique perdront
+            son nom
+          </p>
           <FormField
             controlId="anonymization-confirmation"
-            label="Pour confirmer, recopiez exactement cette phrase"
+            label="Pour confirmer, recopiez cette phrase"
             help={
-              <code className="select-all font-semibold text-foreground">
+              <span className="text-base font-medium text-foreground select-all">
                 {preview.confirmation}
-              </code>
+              </span>
             }
-            className="mt-4"
+            className="mt-5"
           >
             <input
               id="anonymization-confirmation"
@@ -137,16 +104,15 @@ export const CustomerAnonymization = () => {
           <Button
             type="button"
             variant="destructive"
+            size="lg"
             disabled={isPending || confirmation !== preview.confirmation}
             onClick={handleConfirmation}
-            className="mt-4 w-full"
+            className="mt-4 w-full sm:w-auto"
           >
-            {isPending
-              ? 'Effacement en cours…'
-              : 'Effacer définitivement ces coordonnées'}
+            {isPending ? 'Un instant…' : 'Effacer pour toujours'}
           </Button>
         </div>
       ) : null}
-    </section>
+    </>
   )
 }

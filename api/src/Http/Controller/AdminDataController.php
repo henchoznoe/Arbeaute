@@ -105,7 +105,7 @@ final readonly class AdminDataController
     {
         try {
             $input = Input::from($request);
-            $result = AdminData::anonymize($this->services->pdo(), $input->string('customerId', 191), $input->secret('confirmation', 100));
+            AdminData::anonymize($this->services->pdo(), $input->string('customerId', 191), $input->secret('confirmation', 100));
         } catch (InvalidInput) {
             return Json::write($response, ['ok' => false, 'message' => 'La phrase recopiée ne correspond pas. Recopiez-la exactement, accents compris.'], 400);
         } catch (AdminException $exception) {
@@ -114,7 +114,7 @@ final readonly class AdminDataController
                 : 'Les coordonnées de ce client ne peuvent plus être effacées.'], 409);
         }
 
-        return Json::write($response, ['ok' => true, 'message' => "Coordonnées effacées. {$result['appointmentCount']} rendez-vous et {$result['activityCount']} activités ont été nettoyés."]);
+        return Json::write($response, ['ok' => true, 'message' => 'Les coordonnées sont effacées.']);
     }
 
     public function emails(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

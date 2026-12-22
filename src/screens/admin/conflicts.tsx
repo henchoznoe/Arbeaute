@@ -1,11 +1,11 @@
-import { AlertTriangle } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Link } from '@/components/ui/link'
-import { formatAppointmentDate, formatSlotTime } from '@/lib/reservation/time'
+import { formatSlotTime, formatUpcomingMoment } from '@/lib/reservation/time'
+import { capitalizeFirst } from '@/lib/utils/format'
 import type { ConflictsResponse } from '@/pages/admin/conflicts'
 
 const ConflictsScreen = () => {
@@ -13,118 +13,94 @@ const ConflictsScreen = () => {
   return (
     <AdminPage>
       <AdminPageHeader
-        backHref="/admin/a-traiter"
-        backLabel="À traiter"
-        title="Rendez-vous superposés"
-        icon={AlertTriangle}
-        description="Appelez les personnes concernées, puis déplacez un rendez-vous."
+        backHref="/admin"
+        backLabel="Agenda"
+        title="Rendez-vous en même temps"
+        description={
+          groups.length
+            ? 'Appelez une des personnes, puis déplacez son rendez-vous.'
+            : undefined
+        }
       />
-      {!groups.length ? (
-        <EmptyState
-          className="mt-5"
-          title="Aucune superposition à venir"
-          description="Tous les rendez-vous ont leur place dans l’agenda."
-        />
-      ) : (
-        <div className="mt-5 space-y-6">
-          {groups.map(group => (
+      {groups.length ? (
+        groups.map(group => {
+          const together = appointments.filter(appointment =>
+            group.includes(appointment.id),
+          )
+          // Les soins ne se touchent pas, seuls l'installation ou le rangement
+          // débordent : sans cette phrase, les heures affichées semblent justes.
+          const buffersOnly = conflicts
+            .filter(conflict => group.includes(conflict.firstId))
+            .every(conflict => conflict.buffersOnly)
+          return (
             <section
               key={group[0]}
-              className="rounded-2xl border border-destructive/40 p-4"
+              className="mt-7 rounded-xl border border-destructive/40 px-5 pt-5 pb-1"
             >
-              <h2 className="mb-4 flex items-center gap-2 font-semibold">
-                <AlertTriangle className="size-5 text-destructive" />
-                {group.length} rendez-vous concernés
-              </h2>
-              <ul className="space-y-4">
-                {appointments
-                  .filter(a => group.includes(a.id))
-                  .map(appointment => {
-                    const name =
-                      [
-                        appointment.customerFirstName,
-                        appointment.customerLastName,
-                      ]
-                        .filter(Boolean)
-                        .join(' ') || 'Sans nom'
-                    return (
-                      <li
-                        key={appointment.id}
-                        className="rounded-xl border bg-card p-3"
-                      >
-                        <h3 className="font-semibold">{name}</h3>
-                        <p className="text-sm">
-                          {formatAppointmentDate(
-                            new Date(appointment.startsAt),
-                          )}
-                          –{formatSlotTime(new Date(appointment.endsAt))}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {appointment.serviceNameSnapshot}
-                        </p>
-                        {conflicts
-                          .filter(
-                            c =>
-                              c.firstId === appointment.id ||
-                              c.secondId === appointment.id,
-                          )
-                          .map(c => {
-                            const other = appointments.find(
-                              a =>
-                                a.id ===
-                                (c.firstId === appointment.id
-                                  ? c.secondId
-                                  : c.firstId),
-                            )
-                            return other ? (
-                              <p
-                                key={other.id}
-                                className="mt-2 text-sm text-destructive"
-                              >
-                                {c.buffersOnly
-                                  ? 'Installation ou rangement : se superpose à '
-                                  : 'Se superpose à '}
-                                {[
-                                  other.customerFirstName,
-                                  other.customerLastName,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' ')}
-                                ,{' '}
-                                {formatAppointmentDate(
-                                  new Date(other.startsAt),
-                                )}
-                                –{formatSlotTime(new Date(other.endsAt))}.
-                              </p>
-                            ) : null
-                          })}
-                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                          <CustomerCallButton
-                            phone={appointment.customerPhone}
-                            customerName={name}
-                          />
-                          <Button asChild>
-                            <Link
-                              href={`/admin/appointments/${appointment.id}/deplacer`}
-                            >
-                              Déplacer
-                            </Link>
-                          </Button>
-                          <Button asChild variant="ghost">
-                            <Link
-                              href={`/admin/appointments/${appointment.id}`}
-                            >
-                              Voir le rendez-vous
-                            </Link>
-                          </Button>
-                        </div>
-                      </li>
+              <h2 className="font-heading text-2xl">
+                {together[0]
+                  ? capitalizeFirst(
+                      formatUpcomingMoment(new Date(together[0].startsAt)),
                     )
-                  })}
+                  : 'Plusieurs rendez-vous'}
+              </h2>
+              {buffersOnly ? (
+                <p className="mt-1 leading-relaxed text-muted-foreground">
+                  Il manque le temps d’installer ou de ranger entre les deux
+                </p>
+              ) : null}
+              <ul className="mt-2 divide-y">
+                {together.map(appointment => {
+                  const name =
+                    [
+                      appointment.customerFirstName,
+                      appointment.customerLastName,
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || 'Sans nom'
+                  return (
+                    <li key={appointment.id} className="py-4">
+                      <Link
+                        href={`/admin/appointments/${appointment.id}`}
+                        className="text-lg font-medium underline-offset-4 hover:underline"
+                      >
+                        {name}
+                      </Link>
+                      <p className="text-muted-foreground">
+                        {formatSlotTime(new Date(appointment.startsAt))}–
+                        {formatSlotTime(new Date(appointment.endsAt))},{' '}
+                        {appointment.serviceNameSnapshot}
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:flex">
+                        <Button asChild size="lg" variant="outline">
+                          <Link
+                            href={`/admin/appointments/${appointment.id}/deplacer`}
+                          >
+                            Déplacer
+                          </Link>
+                        </Button>
+                        <CustomerCallButton
+                          phone={appointment.customerPhone}
+                          customerName={name}
+                        />
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             </section>
-          ))}
-        </div>
+          )
+        })
+      ) : (
+        <EmptyState
+          className="mt-6"
+          title="Chaque rendez-vous a sa place"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/admin">Revenir à l’agenda</Link>
+            </Button>
+          }
+        />
       )}
     </AdminPage>
   )

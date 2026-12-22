@@ -35,8 +35,8 @@ export const emailKindLabels: Record<EmailKind, string> = {
   APPOINTMENT_REMINDER: 'Rappel de la veille',
   DAILY_DIGEST: 'Votre récapitulatif du soir',
   WEEKLY_DIGEST: 'Votre bilan de la semaine',
-  LATE_REQUEST_SUBMITTED: 'Demande de dernière minute reçue',
-  LATE_REQUEST_RECEIVED: 'Accusé de demande de dernière minute',
+  LATE_REQUEST_SUBMITTED: 'Demande de dernière minute, pour vous',
+  LATE_REQUEST_RECEIVED: 'Demande de dernière minute bien reçue',
   LATE_REQUEST_DECLINED: 'Demande de dernière minute refusée',
 }
 
@@ -63,7 +63,7 @@ export const isResendableKind = (kind: EmailKind): boolean =>
 
 /**
  * Traduit l'échec technique en une phrase qui dit quoi faire. Le message brut
- * reste consultable sous « Détail technique ».
+ * reste consultable sous « Message pour Noé ».
  */
 export const describeEmailError = (error: string | null): string | null => {
   if (!error) return null
@@ -79,5 +79,5 @@ export const describeEmailError = (error: string | null): string | null => {
     lower.includes('553')
   )
     return 'L’adresse du destinataire a été refusée. Vérifiez-la sur la fiche du client, puis renvoyez.'
-  return 'L’envoi a échoué. Réessayez ; si cela recommence, prévenez Noé avec le détail ci-dessous.'
+  return 'L’envoi a échoué. Réessayez ; si cela recommence, prévenez Noé avec le message ci-dessous.'
 }

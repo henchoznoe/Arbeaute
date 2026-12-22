@@ -1,4 +1,6 @@
-import { apiSend } from '@/lib/api/client'
+import { adminGet } from '@/lib/api/admin'
+import { apiSend, query } from '@/lib/api/client'
+import type { DayAvailability } from '@/lib/reservation/availability'
 
 /**
  * Port des actions serveur de `lib/actions/admin-agenda.ts` : mêmes noms,
@@ -8,7 +10,7 @@ import { apiSend } from '@/lib/api/client'
 const NETWORK_ERROR =
   'La connexion a été interrompue. Vérifiez le réseau, puis réessayez.'
 
-export interface AdminAppointmentFormInput {
+interface AdminAppointmentFormInput {
   appointmentId?: string
   customerPackageId?: string
   hasRealdeals?: boolean
@@ -59,20 +61,6 @@ interface AdminAppointmentSeriesResult extends AdminAppointmentResult {
   preview?: AdminAppointmentSeriesPreview
 }
 
-export interface AdminCustomerOption {
-  id: string
-  firstName: string | null
-  lastName: string
-  email: string
-  phone: string
-}
-
-interface AdminCustomerSearchResult {
-  ok: boolean
-  message: string
-  customers: AdminCustomerOption[]
-}
-
 const orNetworkError = <T extends { ok: boolean; message: string }>(
   result: T | null,
 ): T => result ?? ({ ok: false, message: NETWORK_ERROR } as T)
@@ -119,19 +107,12 @@ export const createAdminAppointmentSeries = async (
     ),
   )
 
-export const searchAdminCustomers = async (
-  query: string,
-): Promise<AdminCustomerSearchResult> => {
-  try {
-    const response = await fetch(
-      `/api/admin/customers/search?q=${encodeURIComponent(query)}`,
-      { headers: { Accept: 'application/json' }, credentials: 'same-origin' },
-    )
-    return (await response.json()) as AdminCustomerSearchResult
-  } catch {
-    return { ok: false, message: NETWORK_ERROR, customers: [] }
-  }
-}
+/** Sept jours d'heures libres à partir de `date`, sans délai ni horizon. */
+export const loadFreeHours = (input: {
+  serviceId: string
+  date: string
+}): Promise<{ from: string; days: Record<string, DayAvailability> }> =>
+  adminGet(`/api/admin/free-hours${query(input)}`)
 
 export const moveAdminAppointment = async (input: {
   appointmentId: string

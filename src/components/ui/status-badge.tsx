@@ -3,15 +3,15 @@ import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils/cn'
 
 const statusBadgeVariants = cva(
-  'inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold leading-none',
+  'inline-flex shrink-0 whitespace-nowrap min-h-6 items-center rounded-md px-2 py-1 text-sm leading-none font-medium',
   {
     variants: {
       variant: {
-        neutral: 'border-border bg-muted text-muted-foreground',
-        info: 'border-primary/25 bg-primary/10 text-primary',
-        success: 'border-success-line bg-success-subtle text-success-strong',
-        warning: 'border-warning-line bg-warning-subtle text-warning-strong',
-        danger: 'border-destructive/25 bg-destructive/10 text-destructive',
+        neutral: 'bg-muted text-muted-foreground',
+        info: 'bg-brand-soft text-primary',
+        success: 'bg-success-soft text-success-strong',
+        warning: 'bg-warning-soft text-warning-strong',
+        danger: 'bg-destructive/10 text-destructive',
       },
     },
     defaultVariants: { variant: 'neutral' },

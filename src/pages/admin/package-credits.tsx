@@ -4,7 +4,7 @@ import { adminGet } from '@/lib/api/admin'
 
 const screen = () => import('@/screens/admin/package-credits')
 
-export const meta = () => adminMeta('Séances de forfait à décider')
+export const meta = () => adminMeta('Séances à redonner ou non')
 
 /** Ce que renvoie `GET /api/admin/package-credits`. */
 export interface PackageCreditsResponse {

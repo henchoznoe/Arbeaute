@@ -58,15 +58,16 @@ donnée ; leurs réponses sont en `Cache-Control: no-store`. Elles renvoient
 les lignes brutes, dates en ISO UTC : la mise en forme (grille, superpositions,
 chiffres de la semaine) reste dans les modules purs de `src/lib/admin`.
 
-| Méthode et chemin                                             | Rôle                                                                                                                       |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/admin/session` `{ password }`                      | Connexion : `204` et cookie de 30 jours, sinon `401`. Mot de passe comparé tel quel, en temps constant                     |
-| `DELETE /api/admin/session`                                   | Déconnexion                                                                                                                |
-| `GET /api/admin/session`                                      | La session est valable ; date du jour et ce qui attend Arzu (demandes, superpositions, séances de forfait à trancher)      |
-| `GET /api/admin/agenda?date=`                                 | La semaine autour de `date` : rendez-vous (confirmés, terminés, absences), exceptions, horaires, jours affichés            |
-| `GET /api/admin/appointments/{id}`                            | Fiche d'un rendez-vous, forfait compris ; `404` s'il n'existe plus                                                         |
-| `POST /api/admin/appointments/{id}/status` `{ targetStatus }` | `NO_SHOW` ou `CONFIRMED` (rétablir) ; `409` si l'état a changé ou si l'heure se superpose désormais à un autre rendez-vous |
-| `POST /api/admin/appointments/{id}/realdeals` `{ realdeals }` | Noter ou retirer un bon Realdeals (sans effet sur une séance de forfait)                                                   |
+| Méthode et chemin                                             | Rôle                                                                                                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/admin/session` `{ password }`                      | Connexion : `204` et cookie de 30 jours, sinon `401`. Mot de passe comparé tel quel, en temps constant                                        |
+| `DELETE /api/admin/session`                                   | Déconnexion                                                                                                                                   |
+| `GET /api/admin/session`                                      | La session est valable ; date du jour et ce qui attend Arzu (demandes, superpositions, séances de forfait à trancher)                         |
+| `GET /api/admin/agenda?date=`                                 | La semaine autour de `date` : rendez-vous (confirmés, terminés, absences), exceptions, horaires, jours affichés                               |
+| `GET /api/admin/free-hours?serviceId=&date=`                  | Heures libres d'un soin sur sept jours à partir de `date`, sans le délai de réservation en ligne : `days: { "2026-12-23": { state, slots } }` |
+| `GET /api/admin/appointments/{id}`                            | Fiche d'un rendez-vous, forfait compris ; `404` s'il n'existe plus                                                                            |
+| `POST /api/admin/appointments/{id}/status` `{ targetStatus }` | `NO_SHOW` ou `CONFIRMED` (rétablir) ; `409` si l'état a changé ou si l'heure se superpose désormais à un autre rendez-vous                    |
+| `POST /api/admin/appointments/{id}/realdeals` `{ realdeals }` | Noter ou retirer un bon Realdeals (sans effet sur une séance de forfait)                                                                      |
 
 ### Horaires et réglages
 
@@ -88,8 +89,6 @@ créneaux proposés, eux, sont toujours calculés en direct.
 
 | Méthode et chemin                                                                                                           | Rôle                                                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/admin/search`                                                                                                     | Soins du filtre, première page des rendez-vous et des personnes                                                                                                                                         |
-| `GET /api/admin/search/appointments?query=&serviceId=&status=&source=&from=&to=&page=`                                      | Rendez-vous, vingt par page, du plus récent ; une adresse ou un numéro (huit chiffres et plus) se cherchent tels quels, le reste par nom                                                                |
 | `GET /api/admin/search/customers?query=&page=`                                                                              | Personnes non anonymisées, dernières vues d'abord                                                                                                                                                       |
 | `GET` et `POST /api/admin/customers/{id}`                                                                                   | Fiche (dix prochains et trente derniers rendez-vous, visites, soin habituel, forfaits) ; enregistrement : les rendez-vous à venir suivent les nouvelles coordonnées, une adresse déjà prise est refusée |
 | `POST /api/admin/customers/{id}/packages` `{ packageId, installmentCount }`                                                 | Ouvrir un forfait dont tous les soins sont réservables                                                                                                                                                  |
@@ -125,11 +124,11 @@ convertie en WebP et enregistrée en quatre largeurs dans
 `<img>` en tire son `srcset`. Un PDF (10 Mo) est reconnu à sa signature. Un
 fichier remplacé n'est effacé que si plus aucune fiche ne le nomme.
 
-### Activité et données
+### Historique et données
 
 | Méthode et chemin                                              | Rôle                                                                                                                                                                                                                               |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/admin/activity?topic=&page=`                         | Fil « Activité », vingt lignes par page : journal et activité des rendez-vous appariés (lien `activityId`, ou heures et rendez-vous pour les lignes importées), avec les noms utiles ; la mise en mots est faite par l'écran       |
+| `GET /api/admin/activity?topic=&page=`                         | Fil « Historique », vingt lignes par page : journal et activité des rendez-vous appariés (lien `activityId`, ou heures et rendez-vous pour les lignes importées), avec les noms utiles ; la mise en mots est faite par l'écran     |
 | `GET /api/admin/exports/{type}`                                | CSV (`appointments` avec `from`, `to`, `status` ou `year`, `customers`, `catalog`, `packages`, `package-sessions`) ; hors du groupe protégé : une session absente redirige vers la connexion, un refus vers `/admin/data?export=…` |
 | `POST /api/admin/anonymization/preview` `{ email }`            | Personne trouvée, nombre de rendez-vous et phrase de confirmation                                                                                                                                                                  |
 | `GET /api/admin/emails`                                        | Vingt-cinq derniers envois, échecs, envois du jour, messages en attente et plafonds                                                                                                                                                |
