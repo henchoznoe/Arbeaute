@@ -7,7 +7,7 @@ import { formatPrice } from '@/lib/utils/format'
 
 /**
  * Port de `lib/admin/activity.ts` et des libellés de `lib/admin/audit.ts` : la
- * mise en mots du fil « Activité ». L'API (`AdminActivity.php`) apparie le
+ * mise en mots du fil « Historique ». L'API (`AdminActivity.php`) apparie le
  * journal et l'activité des rendez-vous, et joint les noms ; tout ce qui
  * suit est repris tel quel de la version Next.js.
  */
@@ -70,14 +70,14 @@ const auditEntityLabels: Record<string, string> = {
   APPOINTMENT: 'Rendez-vous',
   CUSTOMER: 'Client',
   SERVICE: 'Prestation',
-  SERVICE_CATEGORY: 'Catégorie',
+  SERVICE_CATEGORY: 'Groupe de prestations',
   WEEKLY_AVAILABILITY: 'Horaire de la semaine',
   AVAILABILITY_EXCEPTION: 'Jour particulier',
   BOOKING_SETTINGS: 'Règles de réservation',
   AGENDA_SETTINGS: 'Jours affichés dans l’agenda',
   APPOINTMENT_REQUEST: 'Demande de dernière minute',
   PACKAGE: 'Forfait',
-  CUSTOMER_PACKAGE: 'Forfait ouvert',
+  CUSTOMER_PACKAGE: 'Forfait vendu',
 }
 
 const auditActionLabels: Record<string, string> = {
@@ -129,16 +129,16 @@ const changeFieldLabels: Record<string, string> = {
   startsAt: 'Horaire',
   endsAt: 'Fin du soin',
   serviceName: 'Soin',
-  allowsOverlap: 'Superposition acceptée',
+  allowsOverlap: 'En même temps qu’un autre',
   status: 'Statut',
   priceCents: 'Prix',
   durationMinutes: 'Durée',
   preparationMinutes: 'Préparation',
   cleanupMinutes: 'Rangement',
-  isBookable: 'Réservable',
-  isVisible: 'Visible',
-  isArchived: 'Archivée',
-  isActive: 'Active',
+  isBookable: 'Réservation en ligne',
+  isVisible: 'Montrée sur le site',
+  isArchived: 'Mise de côté',
+  isActive: 'Sur le site',
   sortOrder: 'Position',
   color: 'Couleur',
   startMinute: 'Début',
@@ -167,11 +167,11 @@ const changeFieldLabels: Record<string, string> = {
   // lignes d'historique le portent encore, les deux clés restent traduites.
   propagatedAppointments: 'Rendez-vous futurs actualisés',
   updatedAppointments: 'Rendez-vous à venir actualisés',
-  noteChanged: 'Note interne modifiée',
+  noteChanged: 'Note modifiée',
   preferencesChanged: 'Préférences modifiées',
   sourceCustomerId: 'Client source',
   sourceAppointmentCount: 'Rendez-vous fusionnés',
-  sessionDetached: 'Séance détachée',
+  sessionDetached: 'Séance sortie du forfait',
 }
 
 const asJsonObject = (value: JsonValue | undefined): JsonObject =>
@@ -345,7 +345,7 @@ export const describeActivity = (row: ActivityRow): ActivityItem => {
           (event ? auditEntityLabels[event.entityType] : 'Rendez-vous')),
     ]
       .filter(Boolean)
-      .join(' · '),
+      .join(', '),
     details: [...new Set(details)],
     href,
     linkLabel:

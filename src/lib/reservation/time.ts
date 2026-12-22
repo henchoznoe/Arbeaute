@@ -115,11 +115,11 @@ const longDateParts = {
 
 const timeParts = { hour: '2-digit', minute: '2-digit' } as const
 
-/** « lundi 17 août 2026 » — partout où la place ne manque pas. */
 /** « 17 août 2026 ». */
 export const formatDayDate = (date: Date): string =>
   new Intl.DateTimeFormat('fr-CH', longDateParts).format(date)
 
+/** « lundi 17 août 2026 » — partout où la place ne manque pas. */
 export const formatLongDate = (date: Date): string =>
   normalizeFrenchDate(
     new Intl.DateTimeFormat('fr-CH', {
@@ -161,3 +161,14 @@ export const formatShortMoment = (date: Date): string =>
 
 export const formatSlotTime = (date: Date): string =>
   formatInTimeZone(date, RESERVATION_TIME_ZONE, 'HH:mm')
+
+/** « lundi 28 décembre à 14:00 », sans l'année : pour ce qui arrive bientôt. */
+export const formatUpcomingMoment = (date: Date): string => {
+  const day = new Intl.DateTimeFormat('fr-CH', {
+    timeZone: RESERVATION_TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(date)
+  return `${normalizeFrenchDate(day)} à ${formatSlotTime(date)}`
+}

@@ -27,7 +27,6 @@ interface AdminTimelineAppointment extends TimelineInterval {
   /** `null` pour les rendez-vous anciens que rien ne rattache à un client. */
   customerId: string | null
   serviceLabel: string
-  serviceColor: string
   source: 'PUBLIC' | 'ADMIN'
   status: AppointmentStatus
   conflicts: { appointmentId: string; buffersOnly: boolean }[]
@@ -72,7 +71,6 @@ interface AppointmentInput {
   customerPhone: string | null
   customerId: string | null
   serviceLabel: string
-  serviceColor: string
   source: 'PUBLIC' | 'ADMIN'
   status: AppointmentStatus
 }
@@ -141,8 +139,8 @@ const getTimelineBounds = (
   const earliest = Math.min(...relevant.map(interval => interval.startMinute))
   const latest = Math.max(...relevant.map(interval => interval.endMinute))
   return {
-    startMinute: Math.max(0, Math.floor((earliest - 30) / 60) * 60),
-    endMinute: Math.min(MINUTES_PER_DAY, Math.ceil((latest + 30) / 60) * 60),
+    startMinute: Math.floor(earliest / 60) * 60,
+    endMinute: Math.ceil(latest / 60) * 60,
   }
 }
 
@@ -193,7 +191,6 @@ export const buildAdminTimelineDay = ({
       customerPhone: appointment.customerPhone,
       customerId: appointment.customerId,
       serviceLabel: appointment.serviceLabel,
-      serviceColor: appointment.serviceColor,
       source: appointment.source,
       status: appointment.status,
       hasVisualOverlap: false,
@@ -402,6 +399,21 @@ export const getFreeTimelineStarts = (day: AdminTimelineDay): number[] => {
 
   return starts
 }
+
+/** Les quarts d'heure libres qui se suivent, réunis : « libre de 10:45 à 14:00 ». */
+export const getFreeTimelineRuns = (
+  day: AdminTimelineDay,
+  /** Rien avant cette minute : le temps déjà passé n'est plus libre. */
+  fromMinute = 0,
+): TimelineInterval[] =>
+  mergeMinuteIntervals(
+    getFreeTimelineStarts(day)
+      .filter(minute => minute >= fromMinute)
+      .map(minute => ({
+        startMinute: minute,
+        endMinute: minute + QUICK_ADD_STEP_MINUTES,
+      })),
+  )
 
 export const formatTimelineMinute = (minute: number): string =>
   `${Math.floor(minute / 60)

@@ -48,12 +48,3 @@ export const formatDuration = (minutes: number): string => {
 const counts = new Intl.NumberFormat('fr-CH')
 
 export const formatCount = (value: number): string => counts.format(value)
-
-const contrastRatios = new Intl.NumberFormat('fr-CH', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-})
-
-/** « 4,6:1 » : le contraste d'une couleur de groupe, affiché sous le sélecteur. */
-export const formatContrastRatio = (ratio: number): string =>
-  `${contrastRatios.format(ratio)}:1`

@@ -4,7 +4,6 @@ import type {
 } from '@/lib/admin/types'
 import { getAppointmentRevenueCents } from '@/lib/packages/domain'
 import {
-  getLocalDateKey,
   getLocalDayBounds,
   getLocalDayOfWeek,
   localDateMinuteToUtc,
@@ -40,7 +39,7 @@ interface DashboardException {
 }
 
 export interface DashboardMetrics {
-  selectedDayCount: number
+  appointmentCount: number
   bookedMinutes: number
   plannedRevenueCents: number
   occupancyRate: number | null
@@ -99,13 +98,11 @@ const sumMinutes = (intervals: Interval[]): number =>
   )
 
 export const buildDashboardMetrics = ({
-  anchorDateKey,
   dateKeys,
   appointments,
   weekly,
   exceptions,
 }: {
-  anchorDateKey: string
   dateKeys: string[]
   appointments: DashboardAppointment[]
   weekly: DashboardWeeklyRange[]
@@ -115,7 +112,7 @@ export const buildDashboardMetrics = ({
   const lastDateKey = dateKeys.at(-1)
   if (!firstDateKey || !lastDateKey)
     return {
-      selectedDayCount: 0,
+      appointmentCount: 0,
       bookedMinutes: 0,
       plannedRevenueCents: 0,
       occupancyRate: null,
@@ -175,8 +172,8 @@ export const buildDashboardMetrics = ({
   const occupiedMinutes = sumMinutes(occupiedIntervals)
 
   return {
-    selectedDayCount: appointments.filter(
-      appointment => getLocalDateKey(appointment.startsAt) === anchorDateKey,
+    appointmentCount: appointments.filter(
+      appointment => appointment.status !== 'NO_SHOW',
     ).length,
     bookedMinutes: appointments.reduce(
       (total, appointment) => total + appointment.serviceDurationMinutes,

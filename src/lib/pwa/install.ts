@@ -27,13 +27,13 @@ export const SHOW_INSTALL_EVENT = 'pwa:show-install'
  * s'affichait sur `/admin/login`, c'est-à-dire avant que quiconque soit
  * identifié.
  *
- * Elle ne s'invite plus que sur la page d'accueil, et sur les écrans
- * d'administration déjà ouverts. Le bouton du pied de page, lui, la fait
+ * Elle ne s'invite plus que sur la page d'accueil et sur l'agenda, jamais
+ * pendant une saisie. Le bouton du pied de page, lui, la fait
  * apparaître partout et à la demande : c'est le geste de quelqu'un qui la
  * cherche, pas une interruption.
  */
 export const invitesInstall = (pathname: string): boolean =>
-  pathname.startsWith('/admin') ? pathname !== '/admin/login' : pathname === '/'
+  pathname === '/' || pathname === '/admin'
 
 const DAY_MS = 86_400_000
 

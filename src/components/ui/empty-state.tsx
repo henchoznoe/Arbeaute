@@ -2,13 +2,11 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils/cn'
 
 export const EmptyState = ({
-  icon,
   title,
   description,
   action,
   className,
 }: Readonly<{
-  icon?: ReactNode
   title: string
   description?: string
   action?: ReactNode
@@ -16,22 +14,14 @@ export const EmptyState = ({
 }>) => (
   <div
     data-slot="empty-state"
-    className={cn(
-      'rounded-2xl border bg-card px-5 py-8 text-center',
-      className,
-    )}
+    className={cn('rounded-xl bg-brand-subtle px-5 py-6 sm:px-6', className)}
   >
-    {icon ? (
-      <span className="mx-auto mb-4 grid size-11 place-items-center rounded-full bg-muted text-muted-foreground">
-        {icon}
-      </span>
-    ) : null}
-    <p className="font-semibold">{title}</p>
+    <p className="text-lg font-medium">{title}</p>
     {description ? (
-      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+      <p className="mt-1 leading-relaxed text-muted-foreground">
         {description}
       </p>
     ) : null}
-    {action ? <div className="mt-5">{action}</div> : null}
+    {action ? <div className="mt-4">{action}</div> : null}
   </div>
 )

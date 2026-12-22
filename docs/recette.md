@@ -63,11 +63,11 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 **Administration** (comparer avec la production Vercel sur quelques fiches)
 
 - [ ] Agenda semaine et jour : les rendez-vous importés sont là, aux bonnes heures.
-- [ ] Une fiche de rendez-vous importé, une fiche cliente (historique, visites), un forfait vendu (séances, échéance).
+- [ ] Une fiche de rendez-vous importé, une fiche client (historique, visites), un forfait vendu (séances, échéance).
 - [ ] Créer, modifier, déplacer, annuler un rendez-vous ; une répétition. Les e-mails arrivent chez toi, avec `[Recette → …]` dans l'objet.
 - [ ] Horaires : une fermeture ; elle retire bien les heures du tunnel.
-- [ ] Prestations : modifier un prix, envoyer une photo ; « Mise en ligne en cours… » puis « Site à jour » quelques minutes plus tard, et le site affiche le nouveau prix.
-- [ ] Activité, Données (un téléchargement de chaque type), E-mails envoyés.
+- [ ] Prestations : modifier un prix, envoyer une photo ; « Le site les montrera dans quelques minutes » s’affiche, puis le site affiche le nouveau prix.
+- [ ] Historique, Fichiers et sauvegardes (un téléchargement de chaque type), E-mails envoyés.
 
 **Tâches planifiées** (lancées à la main par SSH, puis vérifiées dans les journaux des crons)
 

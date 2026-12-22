@@ -22,12 +22,6 @@ import {
 import { formatPhoneForDisplay } from '@/lib/reservation/identity'
 import { cn } from '@/lib/utils/cn'
 
-/** 16 px partout : en dessous, iOS agrandit la page à la saisie. */
-export const publicFieldClass = cn(
-  formControlClass,
-  'min-h-12 rounded-lg border-input bg-card px-4 sm:text-base',
-)
-
 /** Le pot de miel : invisible, donc rempli seulement par un robot. */
 export const Honeypot = ({
   value,
@@ -170,7 +164,7 @@ export const CustomerDetailsStep = ({
               spellCheck={false}
               aria-invalid={Boolean(errors.email)}
               aria-describedby={errors.email ? 'email-error' : undefined}
-              className={publicFieldClass}
+              className={formControlClass}
             />
           </FormField>
           <Honeypot value={website} onChange={onWebsiteChange} />
@@ -212,7 +206,7 @@ export const CustomerDetailsStep = ({
                   aria-describedby={
                     errors[field.name] ? `${field.name}-error` : undefined
                   }
-                  className={publicFieldClass}
+                  className={formControlClass}
                 />
               </FormField>
             ))}
@@ -260,7 +254,7 @@ export const ReviewFields = ({
         }
         rows={2}
         maxLength={1000}
-        className={cn(publicFieldClass, 'py-3')}
+        className={cn(formControlClass, 'py-3')}
       />
     </FormField>
     {children}

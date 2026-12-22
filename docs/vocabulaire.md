@@ -26,7 +26,7 @@ explication l’emporte, même si elle est plus longue.
 | Prépa / rangement                                         | Installation et rangement                          |
 | Statut métier                                             | Appeler ou noter ce qui s’est passé                |
 | Journal d’audit                                           | Historique des modifications                       |
-| Journal admin                                             | Activité                                           |
+| Journal admin, Activité                                   | Historique                                         |
 | Acteur · Entité                                           | Qui · Quoi                                         |
 | Anonymiser une cliente                                    | Effacer les coordonnées d’une personne             |
 | Anonymisation                                             | Coordonnées effacées                               |
@@ -48,6 +48,14 @@ explication l’emporte, même si elle est plus longue.
 | Snapshot                                                  | Le nom et le prix d’alors                          |
 | Exception (bouton, phrase)                                | Jour particulier                                   |
 | Email                                                     | E-mail                                             |
+| À traiter                                                 | 3 choses à régler                                  |
+| Vu récemment                                              | Les dernières réservations                         |
+| Superpositions, Conflits                                  | Rendez-vous en même temps                          |
+| Crédit compté, crédit rendu                               | Séance comptée comme utilisée, séance redonnée     |
+| Ouvrir un forfait (à quelqu’un)                           | Vendre un forfait                                  |
+| Rattacher, Détacher (une séance)                          | Ajouter au forfait, Sortir du forfait              |
+| Désactiver le groupe                                      | Cacher le groupe du site                           |
+| Données et confidentialité                                | Fichiers et sauvegardes                            |
 
 Restent tels quels parce qu’ils appartiennent au français courant et que
 l’interface les enseigne d’elle-même : rendez-vous, prestation, créneau, soin,

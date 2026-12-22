@@ -1,19 +1,12 @@
-import {
-  ArrowDownUp,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  EyeOff,
-  Plus,
-  Search,
-} from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useState } from 'react'
+import { LinkRow } from '@/components/admin/admin-page'
+import { OrderButtons } from '@/components/admin/order-buttons'
+import { SearchInput } from '@/components/admin/search-input'
 import { ServiceCategoryPanel } from '@/components/admin/service-category-panel'
-import { ServiceRowActions } from '@/components/admin/service-row-actions'
 import { Button } from '@/components/ui/button'
-import { formControlClass } from '@/components/ui/form-field'
-import { Link } from '@/components/ui/link'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { SubmitButton } from '@/components/ui/submit-button'
 import {
   moveCategory,
@@ -21,14 +14,13 @@ import {
   toggleCategory,
 } from '@/lib/actions/catalog'
 import { useRefresh } from '@/lib/api/refresh'
-import { formatPrice } from '@/lib/utils/format'
+import { formatDuration, formatPrice } from '@/lib/utils/format'
 
 interface CatalogService {
   id: string
   name: string
   durationMinutes: number
   priceCents: number
-  color: string
   isVisible: boolean
   isBookable: boolean
   isArchived: boolean
@@ -49,261 +41,147 @@ const normalizeSearch = (value: string): string =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+/** Ce qui sort de l'ordinaire : un soin visible et réservable ne porte rien. */
+const serviceNotice = (service: CatalogService): string | null =>
+  service.isArchived
+    ? 'Mis de côté'
+    : !service.isVisible
+      ? 'Caché du site'
+      : service.isBookable
+        ? null
+        : 'Sans réservation en ligne'
+
 export const ServiceCatalogManager = ({
   categories,
 }: Readonly<{ categories: CatalogCategory[] }>) => {
   const router = useRefresh()
   // Chaque geste relit le catalogue : l'ordre affiché est celui de la base.
-  const run = (action: () => Promise<unknown>) => async () => {
-    await action()
+  const run = async (action: Promise<unknown>) => {
+    await action
     router.refresh()
   }
   const [query, setQuery] = useState('')
   const [ordering, setOrdering] = useState(false)
-  const normalizedQuery = normalizeSearch(query.trim())
-  const visibleCategories = useMemo(
-    () =>
-      categories.flatMap(category => {
-        if (!normalizedQuery) return [category]
-        const categoryMatches = normalizeSearch(
-          `${category.name} ${category.description ?? ''}`,
-        ).includes(normalizedQuery)
-        const services = categoryMatches
-          ? category.services
-          : category.services.filter(service =>
-              normalizeSearch(service.name).includes(normalizedQuery),
-            )
-        return services.length ? [{ ...category, services }] : []
-      }),
-    [categories, normalizedQuery],
-  )
-  const resultCount = visibleCategories.reduce(
-    (total, category) => total + category.services.length,
-    0,
-  )
+  const wanted = normalizeSearch(query.trim())
+  const shown = categories.flatMap(category => {
+    if (!wanted || normalizeSearch(category.name).includes(wanted))
+      return [category]
+    const services = category.services.filter(service =>
+      normalizeSearch(service.name).includes(wanted),
+    )
+    return services.length ? [{ ...category, services }] : []
+  })
 
   return (
     <>
-      <div className="mt-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-3.5 left-3 size-4 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            placeholder="Rechercher un soin ou un groupe…"
-            aria-label="Rechercher une prestation ou un groupe"
-            className={`${formControlClass} pl-10`}
-          />
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground" role="status">
-          {normalizedQuery
-            ? `${resultCount} prestation${resultCount > 1 ? 's' : ''} trouvée${resultCount > 1 ? 's' : ''}`
-            : `${resultCount} prestations dans ${categories.length} groupes`}
-        </p>
+      <div className="mt-6">
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          label="Chercher une prestation"
+          placeholder="Nom de la prestation"
+        />
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button asChild>
-          <Link href="/admin/services/new">
-            <Plus className="size-4" /> Nouvelle prestation
-          </Link>
-        </Button>
-        <ServiceCategoryPanel />
-        <Button
-          type="button"
-          variant={ordering ? 'secondary' : 'outline'}
-          aria-pressed={ordering}
-          onClick={() => setOrdering(value => !value)}
-        >
-          {ordering ? (
-            <Check className="size-4" />
-          ) : (
-            <ArrowDownUp className="size-4" />
-          )}
-          {ordering ? 'Terminer' : 'Changer l’ordre'}
-        </Button>
-      </div>
-
-      {visibleCategories.length ? (
-        <div className="mt-4 space-y-3">
-          {visibleCategories.map(category => {
-            const categoryIndex = categories.findIndex(
+      {shown.length ? (
+        <div className="mt-5 divide-y border-y">
+          {shown.map(category => {
+            const position = categories.findIndex(
               item => item.id === category.id,
             )
+            const original = categories[position].services
             return (
               <details
-                key={category.id}
-                open={normalizedQuery ? true : undefined}
-                className="group overflow-hidden rounded-2xl border bg-card shadow-sm"
+                key={`${category.id}-${Boolean(wanted)}`}
+                open={Boolean(wanted) || undefined}
+                className="group"
               >
-                <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                  <span
-                    className="size-4 shrink-0 rounded-full"
-                    style={{ backgroundColor: category.color }}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">
-                      {category.name}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {category.services.length} prestation
-                      {category.services.length > 1 ? 's' : ''}
-                    </span>
+                <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1 font-heading text-2xl">
+                    {category.name}
                   </span>
-                  <ChevronDown className="size-5 shrink-0 text-muted-foreground transition group-open:rotate-180 md:hidden" />
+                  {category.isActive ? null : (
+                    <StatusBadge>Caché du site</StatusBadge>
+                  )}
+                  <ChevronDown
+                    className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
 
-                <div className="hidden border-t group-open:block md:block">
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/30 px-3 py-2">
-                    <ServiceCategoryPanel
-                      category={{
-                        id: category.id,
-                        name: category.name,
-                        description: category.description,
-                        color: category.color,
-                      }}
-                    />
-                    {ordering ? (
-                      <div className="flex gap-1">
-                        <form
-                          action={run(() => moveCategory(category.id, 'up'))}
-                        >
-                          <SubmitButton
-                            disabled={categoryIndex === 0}
-                            aria-label={`Monter le groupe ${category.name}`}
-                            variant="secondary"
-                            size="icon"
-                          >
-                            <ChevronUp className="size-4" />
-                          </SubmitButton>
-                        </form>
-                        <form
-                          action={run(() => moveCategory(category.id, 'down'))}
-                        >
-                          <SubmitButton
-                            disabled={categoryIndex === categories.length - 1}
-                            aria-label={`Descendre le groupe ${category.name}`}
-                            variant="secondary"
-                            size="icon"
-                          >
-                            <ChevronDown className="size-4" />
-                          </SubmitButton>
-                        </form>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="divide-y">
-                    {category.services.map(service => {
-                      const originalCategory = categories.find(
-                        item => item.id === category.id,
-                      )
-                      const serviceIndex = originalCategory?.services.findIndex(
-                        item => item.id === service.id,
-                      )
-                      return (
-                        <div
-                          key={service.id}
-                          className={`flex items-center gap-2 px-3 py-2 ${service.isArchived ? 'opacity-50' : ''}`}
-                        >
-                          <Link
+                <ul className="divide-y border-t">
+                  {category.services.map(service => {
+                    const notice = serviceNotice(service)
+                    const index = original.findIndex(
+                      item => item.id === service.id,
+                    )
+                    return (
+                      <li key={service.id} className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <LinkRow
                             href={`/admin/services/${service.id}`}
-                            className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1.5 transition hover:bg-muted"
-                          >
-                            <span
-                              className="size-3 shrink-0 rounded-full"
-                              style={{ backgroundColor: service.color }}
-                            />
-                            <span className="min-w-0">
-                              <span className="block truncate font-medium">
-                                {service.name}
-                              </span>
-                              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                {service.isVisible ? (
-                                  <Eye className="size-3.5 shrink-0" />
-                                ) : (
-                                  <EyeOff className="size-3.5 shrink-0" />
-                                )}
-                                <span className="truncate">
-                                  {service.durationMinutes} min ·{' '}
-                                  {formatPrice(service.priceCents)}
-                                  {service.isBookable
-                                    ? ''
-                                    : ' · non réservable'}
-                                </span>
-                              </span>
-                            </span>
-                          </Link>
-                          {ordering ? (
-                            <div className="flex gap-1">
-                              <form
-                                action={run(() =>
-                                  moveService(service.id, 'up'),
-                                )}
-                              >
-                                <SubmitButton
-                                  disabled={serviceIndex === 0}
-                                  aria-label={`Monter ${service.name}`}
-                                  variant="ghost"
-                                  size="icon"
-                                >
-                                  <ChevronUp className="size-4" />
-                                </SubmitButton>
-                              </form>
-                              <form
-                                action={run(() =>
-                                  moveService(service.id, 'down'),
-                                )}
-                              >
-                                <SubmitButton
-                                  disabled={
-                                    serviceIndex ===
-                                    (originalCategory?.services.length ?? 0) - 1
-                                  }
-                                  aria-label={`Descendre ${service.name}`}
-                                  variant="ghost"
-                                  size="icon"
-                                >
-                                  <ChevronDown className="size-4" />
-                                </SubmitButton>
-                              </form>
-                            </div>
-                          ) : null}
-                          <ServiceRowActions
-                            id={service.id}
-                            name={service.name}
-                            isArchived={service.isArchived}
+                            title={service.name}
+                            detail={`${formatPrice(service.priceCents)}, ${formatDuration(service.durationMinutes)}`}
+                            aside={
+                              notice ? (
+                                <StatusBadge>{notice}</StatusBadge>
+                              ) : null
+                            }
                           />
                         </div>
-                      )
-                    })}
-                  </div>
-
-                  <form
-                    action={run(() => toggleCategory(category.id))}
-                    className="border-t p-3 text-right"
-                  >
-                    <SubmitButton
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground"
-                    >
+                        {ordering ? (
+                          <OrderButtons
+                            name={service.name}
+                            first={index === 0}
+                            last={index === original.length - 1}
+                            onMove={direction =>
+                              run(moveService(service.id, direction))
+                            }
+                          />
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="flex flex-wrap items-center gap-2 border-t py-4">
+                  <ServiceCategoryPanel category={category} />
+                  <form action={() => run(toggleCategory(category.id))}>
+                    <SubmitButton variant="outline" pendingLabel="Un instant…">
                       {category.isActive
-                        ? 'Désactiver le groupe'
-                        : 'Réactiver le groupe'}
+                        ? 'Cacher le groupe du site'
+                        : 'Remettre le groupe sur le site'}
                     </SubmitButton>
                   </form>
+                  {ordering ? (
+                    <OrderButtons
+                      name={`le groupe ${category.name}`}
+                      first={position === 0}
+                      last={position === categories.length - 1}
+                      onMove={direction =>
+                        run(moveCategory(category.id, direction))
+                      }
+                    />
+                  ) : null}
                 </div>
               </details>
             )
           })}
         </div>
       ) : (
-        <p className="mt-4 rounded-2xl border bg-card p-5 text-sm text-muted-foreground">
-          Aucune prestation ne correspond à cette recherche.
-        </p>
+        <EmptyState title="Aucune prestation à ce nom" className="mt-5" />
       )}
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        <ServiceCategoryPanel />
+        <Button
+          type="button"
+          variant={ordering ? 'default' : 'outline'}
+          aria-pressed={ordering}
+          onClick={() => setOrdering(value => !value)}
+        >
+          {ordering ? 'L’ordre est bon' : 'Changer l’ordre'}
+        </Button>
+      </div>
     </>
   )
 }

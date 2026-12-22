@@ -3,7 +3,6 @@ import { BookingDone } from '@/components/reservation/booking-done'
 import { CancellationPolicy } from '@/components/reservation/cancellation-policy'
 import {
   Honeypot,
-  publicFieldClass,
   ReviewFields,
 } from '@/components/reservation/customer-fields'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
@@ -19,7 +18,7 @@ import {
   StepThread,
 } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
-import { FormField } from '@/components/ui/form-field'
+import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import {
   createPublicCustomerPackageSession,
@@ -141,7 +140,7 @@ export const CustomerPackageReservationWizard = ({
               required
               maxLength={254}
               autoComplete="email"
-              className={publicFieldClass}
+              className={formControlClass}
             />
           </FormField>
           <Honeypot />

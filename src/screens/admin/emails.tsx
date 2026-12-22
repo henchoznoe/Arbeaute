@@ -1,11 +1,12 @@
-import { Mail } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import {
   AdminPage,
-  AdminPageAside,
-  AdminPageColumns,
   AdminPageHeader,
+  AdminSection,
+  Notice,
+  rowListClass,
 } from '@/components/admin/admin-page'
+import { DisclosureRow } from '@/components/admin/disclosure-row'
 import { EmailResendButton } from '@/components/admin/email-resend-button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -19,170 +20,108 @@ import {
 import { formatShortMoment } from '@/lib/reservation/time'
 import type { EmailsResponse } from '@/pages/admin/emails'
 
+const sentByTheSite = [
+  'La confirmation, dès qu’un rendez-vous est pris',
+  'Le changement d’heure ou l’annulation',
+  'Le rappel, la veille au matin',
+  'La réponse à une demande de dernière minute',
+  'Pour vous : chaque demande de dernière minute, et le bilan du dimanche soir',
+]
+
 const EmailsScreen = () => {
   const { deliveries, failedCount, usage, emailsEnabled } =
     useLoaderData<EmailsResponse>()
-  const level =
-    usage.sentToday >= usage.dailyLimit
-      ? 'reached'
-      : usage.sentToday >= usage.dailyLimit * 0.8
-        ? 'warning'
-        : 'ok'
+  // Ce qui n'est pas parti d'abord : c'est la seule ligne qui attend un geste.
+  const ordered = [
+    ...deliveries.filter(delivery => delivery.status === 'FAILED'),
+    ...deliveries.filter(delivery => delivery.status !== 'FAILED'),
+  ]
 
   return (
     <AdminPage>
       <AdminPageHeader
         backHref="/admin/settings"
         backLabel="Réglages"
-        eyebrow="Arbeauté"
         title="E-mails envoyés"
-        icon={Mail}
-        description="Vérifiez les messages partis et ceux qu’il faut renvoyer."
+        description={`${usage.sentToday} aujourd’hui${usage.waiting > 0 ? `, ${usage.waiting} en attente` : ''}`}
       />
 
-      {/* Les compteurs restent à gauche pendant qu'on descend la liste : ce
-          sont eux qui expliquent pourquoi un message n'est pas parti. */}
-      <AdminPageColumns>
-        <AdminPageAside>
-          <section
-            aria-labelledby="email-quota-title"
-            className={`rounded-2xl border p-4 ${
-              level === 'reached'
-                ? 'border-destructive/30 bg-destructive/5'
-                : level === 'warning'
-                  ? 'border-warning-accent bg-warning-subtle'
-                  : 'border-border bg-card'
-            }`}
-          >
-            <h2
-              id="email-quota-title"
-              className="flex items-center gap-2 font-semibold"
-            >
-              <Mail className="size-4 shrink-0" />
-              {usage.sentToday} e-mail{usage.sentToday > 1 ? 's' : ''}{' '}
-              aujourd’hui
-              {usage.waiting > 0 ? `, ${usage.waiting} en attente` : ''}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {level === 'reached'
-                ? 'La limite du jour est atteinte : les prochains e-mails partiront demain, dans l’ordre. Les rendez-vous, eux, continuent de fonctionner normalement.'
-                : level === 'warning'
-                  ? 'Vous approchez de la limite du jour. Au-delà, les e-mails attendent le lendemain — sans jamais empêcher une réservation.'
-                  : 'Envois dans les limites de l’hébergement.'}
-            </p>
-            <p className="mt-2 text-2xs text-muted-foreground">
-              L’hébergement accepte {usage.dailyLimit} e-mails par jour et{' '}
-              {usage.perMinute} par minute ; au-delà, ils attendent leur tour.
-            </p>
-          </section>
+      {emailsEnabled ? null : (
+        <Notice tone="warning" className="mt-5">
+          L’envoi d’e-mails n’est pas activé. Les rendez-vous fonctionnent, mais
+          personne ne reçoit de message.
+        </Notice>
+      )}
+      {usage.sentToday >= usage.dailyLimit ? (
+        <Notice tone="warning" className="mt-5">
+          La limite de {usage.dailyLimit} e-mails par jour est atteinte. Les
+          suivants partiront demain, les réservations continuent normalement.
+        </Notice>
+      ) : null}
+      {failedCount > 0 ? (
+        <Notice tone="danger" className="mt-5">
+          {failedCount > 1
+            ? `${failedCount} e-mails ne sont pas partis. Voici quoi faire pour chacun.`
+            : 'Un e-mail n’est pas parti. Voici quoi faire.'}
+        </Notice>
+      ) : null}
 
-          {emailsEnabled ? null : (
-            <p
-              role="status"
-              className="rounded-2xl border border-warning-accent bg-warning-subtle p-4 text-sm leading-relaxed text-warning-strong"
-            >
-              L’envoi d’e-mails n’est pas encore activé sur ce site. Les
-              rendez-vous fonctionnent normalement, mais personne ne reçoit de
-              message.
-            </p>
-          )}
-
-          {failedCount > 0 ? (
-            <p
-              role="alert"
-              className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm leading-relaxed text-destructive"
-            >
-              {failedCount} e-mail{failedCount > 1 ? 's' : ''} ne{' '}
-              {failedCount > 1 ? 'sont' : 's’est'} pas parti
-              {failedCount > 1 ? 's' : ''}, même après trois essais. Le détail
-              ci-dessous indique quoi faire ; les confirmations peuvent être
-              renvoyées.
-            </p>
-          ) : null}
-
-          <div className="rounded-2xl border bg-card p-4 text-sm leading-relaxed text-muted-foreground">
-            <p className="font-semibold text-foreground">
-              Ce que le site envoie
-            </p>
-            <ul className="mt-2 space-y-1">
-              <li>· la confirmation, dès qu’un rendez-vous est pris ;</li>
-              <li>· le déplacement, quand la date change ;</li>
-              <li>· l’annulation, quand le rendez-vous est retiré ;</li>
-              <li>· le rappel, le matin de la veille ;</li>
-              <li>
-                · l’accusé de réception d’une demande de dernière minute, et
-                votre alerte pour y répondre ;
-              </li>
-              <li>· le refus d’une demande, quand vous ne la retenez pas ;</li>
-              <li>· votre bilan de la semaine, le dimanche soir.</li>
-            </ul>
-          </div>
-        </AdminPageAside>
-
-        <section aria-label="Derniers e-mails" className="min-w-0">
-          {deliveries.length ? (
-            <ul className="grid gap-3 xl:grid-cols-2">
-              {deliveries.map(delivery => (
-                <li
-                  key={delivery.id}
-                  className="min-w-0 rounded-2xl border bg-card p-4 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold">
-                        {emailKindLabels[delivery.kind]}
-                      </p>
-                      <p className="mt-0.5 break-all text-sm text-muted-foreground">
-                        {delivery.recipient}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      variant={emailStatusVariants[delivery.status]}
-                      className="shrink-0"
-                    >
-                      {emailStatusLabels[delivery.status]}
-                    </StatusBadge>
-                  </div>
-
-                  <p className="mt-2 text-2xs text-muted-foreground">
-                    {formatShortMoment(new Date(delivery.createdAt))}
-                    {delivery.attempts > 1
-                      ? ` · ${delivery.attempts} tentatives`
-                      : ''}
+      {deliveries.length ? (
+        <ul className={`mt-6 ${rowListClass}`}>
+          {ordered.map(delivery => (
+            <li key={delivery.id} className="py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-lg leading-snug font-medium">
+                    {emailKindLabels[delivery.kind]}
                   </p>
+                  <p className="wrap-anywhere text-muted-foreground">
+                    {delivery.recipient},{' '}
+                    {formatShortMoment(new Date(delivery.createdAt))}
+                  </p>
+                </div>
+                {delivery.status === 'SENT' ? null : (
+                  <StatusBadge variant={emailStatusVariants[delivery.status]}>
+                    {emailStatusLabels[delivery.status]}
+                  </StatusBadge>
+                )}
+              </div>
+              {delivery.error ? (
+                <>
+                  <p className="mt-2 leading-relaxed text-destructive">
+                    {describeEmailError(delivery.error)}
+                  </p>
+                  <details className="text-sm text-muted-foreground">
+                    <summary className="min-h-11 cursor-pointer content-center">
+                      Message pour Noé
+                    </summary>
+                    <p className="font-mono wrap-anywhere">{delivery.error}</p>
+                  </details>
+                </>
+              ) : null}
+              {delivery.status === 'FAILED' &&
+              isResendableKind(delivery.kind) &&
+              delivery.appointmentId ? (
+                <EmailResendButton deliveryId={delivery.id} />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title="Aucun e-mail pour le moment" className="mt-6" />
+      )}
 
-                  {delivery.error ? (
-                    <div className="mt-2 rounded-xl bg-destructive/10 p-3 text-xs leading-relaxed text-destructive">
-                      <p>{describeEmailError(delivery.error)}</p>
-                      <details className="mt-2">
-                        <summary className="min-h-11 cursor-pointer content-center font-medium">
-                          Détail technique
-                        </summary>
-                        <p className="mt-1 break-all font-mono text-2xs opacity-80">
-                          {delivery.error}
-                        </p>
-                      </details>
-                    </div>
-                  ) : null}
-
-                  {delivery.status === 'FAILED' &&
-                  isResendableKind(delivery.kind) &&
-                  delivery.appointmentId ? (
-                    <div className="mt-3">
-                      <EmailResendButton deliveryId={delivery.id} />
-                    </div>
-                  ) : null}
-                </li>
+      <AdminSection title="En savoir plus">
+        <div className={rowListClass}>
+          <DisclosureRow label="Ce que le site envoie tout seul">
+            <ul className="list-disc space-y-1.5 pb-5 pl-5">
+              {sentByTheSite.map(message => (
+                <li key={message}>{message}</li>
               ))}
             </ul>
-          ) : (
-            <EmptyState
-              title="Aucun e-mail pour le moment"
-              description="Les messages envoyés apparaîtront ici, avec leur résultat."
-            />
-          )}
-        </section>
-      </AdminPageColumns>
+          </DisclosureRow>
+        </div>
+      </AdminSection>
     </AdminPage>
   )
 }

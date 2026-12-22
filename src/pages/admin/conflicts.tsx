@@ -4,7 +4,7 @@ import { adminGet } from '@/lib/api/admin'
 
 const screen = () => import('@/screens/admin/conflicts')
 
-export const meta = () => adminMeta('Rendez-vous superposés')
+export const meta = () => adminMeta('Rendez-vous en même temps')
 
 /** Ce que renvoie `GET /api/admin/conflicts`. */
 export interface ConflictsResponse {

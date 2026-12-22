@@ -1,4 +1,3 @@
-import { LoaderCircle, Send } from 'lucide-react'
 import { useState, useTransition } from 'react'
 import { AppToast } from '@/components/ui/app-toast'
 import { Button } from '@/components/ui/button'
@@ -28,23 +27,18 @@ export const EmailResendButton = ({
       <Button
         type="button"
         variant="outline"
-        size="sm"
         disabled={pending}
         onClick={resend}
+        className="mt-2"
       >
-        {pending ? (
-          <LoaderCircle className="size-4 animate-spin" />
-        ) : (
-          <Send className="size-4" />
-        )}
-        Renvoyer
+        {pending ? 'Un instant…' : 'Renvoyer'}
       </Button>
       <AppToast
         open={feedback !== null}
         onOpenChange={open => {
           if (!open) setFeedback(null)
         }}
-        title={feedback?.ok ? 'C’est reparti' : 'Envoi impossible'}
+        title={feedback?.ok ? 'E-mail renvoyé' : 'L’e-mail n’est pas parti'}
         description={feedback?.message}
         variant={feedback?.ok ? 'success' : 'danger'}
       />

@@ -1,45 +1,45 @@
-import {
-  AlertTriangle,
-  CalendarClock,
-  ChevronLeft,
-  ChevronRight,
-  CircleHelp,
-  Plus,
-  SlidersHorizontal,
-} from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { AdminDayTimeline } from '@/components/admin/admin-day-timeline'
+import { AdminDayList } from '@/components/admin/admin-day-list'
 import { AdminWeekGrid } from '@/components/admin/admin-week-grid'
 import { AdminWeekLink } from '@/components/admin/admin-week-link'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { AdminTimelineDay } from '@/lib/admin/agenda-timeline'
 import { ADMIN_AGENDA_DATE_EVENT } from '@/lib/admin/navigation'
+import { formatCalendarPeriod } from '@/lib/reservation/calendar-view'
+import { addLocalDays } from '@/lib/reservation/time'
+import { cn } from '@/lib/utils/cn'
 import { capitalizeFirst } from '@/lib/utils/format'
 
-interface AdminAgendaViewProps {
-  anchor: string
-  today: string
-  days: AdminTimelineDay[]
-  /** Jours de la semaine affichés par la grille, réglés dans « Réglages ». */
-  visibleDays: number[]
-  previousWeek: string
-  nextWeek: string
-  nextAppointmentId?: string
-}
+type MobileView = 'week' | 'day'
+
+/** Le dernier choix d'Arzu sur ce téléphone : semaine en colonnes ou journée. */
+const VIEW_KEY = 'arbeaute-agenda-vue'
 
 export const AdminAgendaView = ({
   anchor,
   today,
   days,
   visibleDays,
-  previousWeek,
-  nextWeek,
-  nextAppointmentId,
-}: Readonly<AdminAgendaViewProps>) => {
+}: Readonly<{
+  anchor: string
+  today: string
+  days: AdminTimelineDay[]
+  /** Jours de la semaine montrés en colonnes, réglés dans « Réglages ». */
+  visibleDays: number[]
+}>) => {
   const [selectedDate, setSelectedDate] = useState(anchor)
+  const [view, setView] = useState<MobileView>(() =>
+    localStorage.getItem(VIEW_KEY) === 'day' ? 'day' : 'week',
+  )
 
   useEffect(() => setSelectedDate(anchor), [anchor])
+
+  const chooseView = (next: MobileView) => {
+    setView(next)
+    localStorage.setItem(VIEW_KEY, next)
+  }
 
   const selectDate = (dateKey: string) => {
     setSelectedDate(dateKey)
@@ -51,190 +51,164 @@ export const AdminAgendaView = ({
     )
   }
 
-  // Un réglage vide ou incohérent ne doit jamais rendre une grille sans
-  // colonne : on retombe sur la semaine entière.
-  const shownIndexes = days.flatMap((day, index) =>
-    visibleDays.includes(day.dayOfWeek) ? [index] : [],
+  // Un réglage vide ne doit jamais laisser un agenda sans colonne.
+  const chosenDays = days.filter(day => visibleDays.includes(day.dayOfWeek))
+  const shownDays = chosenDays.length ? chosenDays : days
+  const hiddenWithAppointments = days.filter(
+    day => !shownDays.includes(day) && day.appointments.length,
   )
-  const visibleIndexes = shownIndexes.length
-    ? shownIndexes
-    : days.map((_, index) => index)
-  const firstVisibleDay = days[visibleIndexes[0]]
-  const lastVisibleDay = days[visibleIndexes.at(-1) as number]
   const selectedDay = days.find(day => day.dateKey === selectedDate) ?? days[0]
+  const firstDate = days[0].dateKey
+  const thisWeek = days.some(day => day.isToday)
 
   return (
     <>
-      <section className="mt-4 md:hidden">
-        <div className="rounded-2xl border bg-card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <AdminWeekLink
-              href={`/admin?date=${previousWeek}`}
-              label="Semaine précédente"
-            >
-              <ChevronLeft className="size-5" />
-            </AdminWeekLink>
-            <div className="text-center">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Semaine
-              </p>
-              <p className="text-xs font-semibold sm:text-sm">
-                {days[0].label.replace(/^\S+\s/, '')} –{' '}
-                {days.at(-1)?.label.replace(/^\S+\s/, '')}
-              </p>
-            </div>
-            <AdminWeekLink
-              href={`/admin?date=${nextWeek}`}
-              label="Semaine suivante"
-            >
-              <ChevronRight className="size-5" />
-            </AdminWeekLink>
-          </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-4">
+        <h1 className="mr-auto font-heading text-[1.625rem] leading-tight sm:text-title">
+          {capitalizeFirst(
+            formatCalendarPeriod(firstDate, days.at(-1)?.dateKey ?? firstDate),
+          )}
+        </h1>
+        <div className="flex items-center gap-2 max-md:w-full">
+          <AdminWeekLink
+            href={`/admin?date=${addLocalDays(firstDate, -7)}`}
+            label="Semaine précédente"
+          >
+            <ChevronLeft className="size-5" />
+          </AdminWeekLink>
+          <AdminWeekLink
+            href={`/admin?date=${addLocalDays(firstDate, 7)}`}
+            label="Semaine suivante"
+          >
+            <ChevronRight className="size-5" />
+          </AdminWeekLink>
+          {thisWeek ? null : (
+            <Button asChild variant="outline">
+              <Link href="/admin">Cette semaine</Link>
+            </Button>
+          )}
+          <fieldset className="ml-auto flex rounded-lg bg-muted p-1 md:hidden">
+            <legend className="sr-only">Affichage</legend>
+            {(
+              [
+                ['week', 'Semaine'],
+                ['day', 'Jour'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                onClick={() => chooseView(key)}
+                className={cn(
+                  'min-h-9 rounded-md px-3.5',
+                  view === key
+                    ? 'bg-card font-medium text-primary shadow-xs'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+      </div>
 
-          {/* Des boutons, pas des onglets. Le motif ARIA `tablist` promet une
-              navigation aux flèches et une gestion du `tabindex` que ce bandeau
-              n'implémente pas : mieux vaut n'annoncer que ce qu'il fait. */}
-          <fieldset className="mt-3 grid grid-cols-7 gap-1">
+      <section
+        aria-label="La semaine en colonnes"
+        className={cn(view === 'day' && 'max-md:hidden')}
+      >
+        <AdminWeekGrid
+          days={shownDays}
+          anchor={selectedDate}
+          today={today}
+          visible={view === 'week'}
+          onOpenDay={dateKey => {
+            selectDate(dateKey)
+            chooseView('day')
+          }}
+        />
+        {hiddenWithAppointments.length ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            {hiddenWithAppointments
+              .map(
+                day =>
+                  `${capitalizeFirst(day.label)} : ${day.appointments.length} rendez-vous`,
+              )
+              .join(', ')}
+            , sans colonne ici.{' '}
+            <Link
+              href="/admin/settings/agenda"
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              Afficher ces jours
+            </Link>
+          </p>
+        ) : null}
+        <p className="mt-3 text-sm text-muted-foreground">
+          Touchez une heure libre pour ajouter un rendez-vous, ou un rendez-vous
+          pour l’ouvrir
+        </p>
+      </section>
+
+      {view === 'day' ? (
+        <section className="md:hidden">
+          {/* Des boutons, pas des onglets : le motif ARIA promettrait une
+              navigation aux flèches que cette rangée n'a pas. */}
+          <fieldset className="-mx-1 grid grid-cols-7 gap-1">
             <legend className="sr-only">Choisir un jour de la semaine</legend>
             {days.map(day => {
               const isSelected = day.dateKey === selectedDay.dateKey
+              const overlap = day.appointments.some(a => a.hasVisualOverlap)
               return (
                 <button
                   key={day.dateKey}
                   type="button"
                   aria-pressed={isSelected}
-                  aria-label={`${day.label}${day.appointments.length ? `, ${day.appointments.length} rendez-vous` : ''}${day.appointments.some(a => a.hasVisualOverlap) ? ', rendez-vous superposés' : ''}`}
+                  aria-label={`${day.label}, ${day.appointments.length} rendez-vous${overlap ? ', dont deux en même temps' : ''}`}
                   onClick={() => selectDate(day.dateKey)}
-                  className={`relative flex min-h-14 flex-col items-center justify-center rounded-xl text-xs font-semibold transition ${
+                  className={cn(
+                    'relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg',
                     isSelected
-                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      ? 'bg-primary text-primary-foreground'
                       : day.isToday
-                        ? 'bg-primary/10 text-primary'
-                        : 'text-muted-foreground hover:bg-muted'
-                  }`}
+                        ? 'bg-brand-soft text-primary'
+                        : !day.openings.length && 'text-muted-foreground',
+                  )}
                 >
-                  <span className="text-2xs uppercase">{day.shortLabel}</span>
-                  <span className="mt-0.5 text-sm">{day.dayNumber}</span>
-                  {day.appointments.some(a => a.hasVisualOverlap) ? (
+                  <span className="text-sm leading-none">{day.shortLabel}</span>
+                  <span className="text-xl leading-none font-medium tabular-nums">
+                    {day.dayNumber}
+                  </span>
+                  {overlap ? (
                     <AlertTriangle
                       aria-hidden="true"
-                      className={`absolute right-0 top-0 size-3.5 ${isSelected ? 'text-primary-foreground' : 'text-destructive'}`}
+                      className={cn(
+                        'size-3.5',
+                        !isSelected && 'text-destructive',
+                      )}
                     />
-                  ) : null}
-                  {day.appointments.length > 0 ? (
+                  ) : (
                     <span
                       aria-hidden="true"
-                      className={`absolute bottom-1 size-1 rounded-full ${isSelected ? 'bg-primary-foreground' : 'bg-brand'}`}
+                      className={cn(
+                        'my-1 size-1.5 rounded-full bg-current',
+                        !day.appointments.length && 'invisible',
+                      )}
                     />
-                  ) : null}
+                  )}
                 </button>
               )
             })}
           </fieldset>
-
-          {selectedDay.dateKey !== today ? (
-            <Button asChild variant="secondary" className="mt-2 w-full">
-              <Link href="/admin">
-                <CalendarClock className="size-4" /> Revenir à aujourd’hui
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-
-        <div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-brand">
-                {selectedDay.isToday ? 'Aujourd’hui' : 'Journée sélectionnée'}
-              </p>
-              <h2 className="font-heading text-2xl font-bold">
-                {capitalizeFirst(selectedDay.label)}
-              </h2>
-            </div>
-            <Button asChild size="sm" className="rounded-full">
-              <Link
-                href={`/admin/appointments/new?date=${selectedDay.dateKey}`}
-                aria-label={`Ajouter un rendez-vous le ${selectedDay.label}`}
-              >
-                <Plus className="size-4" /> Ajouter
-              </Link>
-            </Button>
-          </div>
-          <AdminDayTimeline
-            day={selectedDay}
-            nextAppointmentId={nextAppointmentId}
-          />
-        </div>
-      </section>
-
-      <section className="mt-7 hidden md:block">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-heading text-2xl font-bold">Semaine</h2>
-            <p className="text-sm text-muted-foreground">
-              {capitalizeFirst(firstVisibleDay.label)} –{' '}
-              {capitalizeFirst(lastVisibleDay.label)}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <AdminWeekLink
-              href={`/admin?date=${previousWeek}`}
-              label="Semaine précédente"
-              variant="outline"
-            >
-              <ChevronLeft className="size-4" />
-            </AdminWeekLink>
-            <Button asChild variant="outline">
-              <Link href="/admin">
-                <CalendarClock className="size-4" /> Aujourd’hui
-              </Link>
-            </Button>
-            <AdminWeekLink
-              href={`/admin?date=${nextWeek}`}
-              label="Semaine suivante"
-              variant="outline"
-            >
-              <ChevronRight className="size-4" />
-            </AdminWeekLink>
-          </div>
-        </div>
-
-        <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
-          <CircleHelp className="mt-0.5 size-4 shrink-0 text-primary" />
-          <span>
-            Cliquez sur un rendez-vous pour le modifier, ou sur une heure libre
-            pour en ajouter un.{' '}
-            <Link
-              href="/admin/aide"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Voir l’aide rapide
-            </Link>
-            .
-          </span>
-        </p>
-
-        <AdminWeekGrid days={days} visibleIndexes={visibleIndexes} />
-
-        {visibleIndexes.length < days.length ? (
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {days.length - visibleIndexes.length} jour
-            {days.length - visibleIndexes.length > 1 ? 's' : ''} masqué
-            {days.length - visibleIndexes.length > 1 ? 's' : ''} dans cette vue.
-            <Button
-              asChild
-              variant="ghost"
-              size="sm"
-              className="-my-1 text-primary"
-            >
-              <Link href="/admin/settings/agenda">
-                <SlidersHorizontal className="size-4" /> Changer les jours
-                affichés
-              </Link>
-            </Button>
-          </p>
-        ) : null}
-      </section>
+          <h2 className="mt-6 mb-3 font-heading text-2xl">
+            {selectedDay.isToday
+              ? 'Aujourd’hui'
+              : capitalizeFirst(selectedDay.label)}
+          </h2>
+          <AdminDayList day={selectedDay} today={today} />
+        </section>
+      ) : null}
     </>
   )
 }

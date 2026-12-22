@@ -27,7 +27,7 @@ export const AppToast = ({
         onOpenChange={onOpenChange}
         duration={duration}
         className={cn(
-          'grid grid-cols-[auto_1fr_auto] items-start gap-3 rounded-2xl border bg-popover p-4 text-popover-foreground shadow-xl data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right motion-reduce:animate-none',
+          'grid grid-cols-[auto_1fr_auto] items-start gap-3 rounded-xl border bg-popover p-4 text-popover-foreground shadow-xl data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right motion-reduce:animate-none',
           variant === 'danger'
             ? 'border-destructive/30'
             : 'border-success-line',
@@ -40,16 +40,16 @@ export const AppToast = ({
           )}
         />
         <div>
-          <Toast.Title className="text-sm font-semibold">{title}</Toast.Title>
+          <Toast.Title className="font-medium">{title}</Toast.Title>
           {description ? (
-            <Toast.Description className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            <Toast.Description className="mt-1 text-sm leading-relaxed text-muted-foreground">
               {description}
             </Toast.Description>
           ) : null}
         </div>
         <Toast.Close
           aria-label="Fermer la notification"
-          className="grid size-11 -m-2 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="grid size-11 -m-2 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="size-4" />
         </Toast.Close>

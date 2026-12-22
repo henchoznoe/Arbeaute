@@ -108,12 +108,12 @@ final readonly class AdminSettingsController
     public function removeExceptionGroup(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         try {
-            $count = AdminAvailability::removeExceptionGroup($this->services->pdo(), $args['groupId'] ?? '');
+            AdminAvailability::removeExceptionGroup($this->services->pdo(), $args['groupId'] ?? '');
         } catch (AdminException) {
             return Json::write($response, ['ok' => false, 'message' => 'Cette période a déjà été supprimée. Rafraîchissez la page pour voir l’état actuel.'], 409);
         }
 
-        return Json::write($response, ['ok' => true, 'message' => $count . ' exception' . ($count > 1 ? 's supprimées' : ' supprimée') . '.']);
+        return Json::write($response, ['ok' => true, 'message' => 'C’est supprimé.']);
     }
 
     public function agendaSettings(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

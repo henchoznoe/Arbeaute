@@ -1,151 +1,155 @@
 import { useRef, useState, useTransition } from 'react'
+import { useNavigate } from 'react-router'
+import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import { moveAdminAppointment } from '@/lib/actions/admin-agenda'
 import { useRefresh } from '@/lib/api/refresh'
-import { formatAppointmentDate } from '@/lib/reservation/time'
+import type { DayAvailability } from '@/lib/reservation/availability'
+import { addLocalDays, formatAppointmentDate } from '@/lib/reservation/time'
+import { capitalizeFirst } from '@/lib/utils/format'
 
 export const RescheduleForm = ({
   appointmentId,
   expectedStartsAt,
-  slots,
+  today,
+  from,
+  days,
+  loading,
   emailExpected,
-}: {
+}: Readonly<{
   appointmentId: string
   expectedStartsAt: string
-  slots: { startsAt: string }[]
+  today: string
+  from: string
+  days: Record<string, DayAvailability>
+  loading: boolean
   emailExpected: boolean
-}) => {
+}>) => {
+  const navigate = useNavigate()
   const router = useRefresh()
-  const [selected, setSelected] = useState<string | null>(null)
-  const [visibleCount, setVisibleCount] = useState(3)
-  const confirmation = useRef<HTMLDivElement>(null)
-  const [message, setMessage] = useState<string | null>(null)
-  const [done, setDone] = useState(false)
+  const [chosenDate, setChosenDate] = useState<string | null>(null)
+  const [selected, setSelected] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-  const confirm = () => {
-    if (!selected) return
+  const confirmationRef = useRef<HTMLDivElement>(null)
+  const date =
+    chosenDate && days[chosenDate]
+      ? chosenDate
+      : (Object.keys(days).find(dateKey => days[dateKey].slots.length) ?? '')
+
+  const move = () => {
     startTransition(async () => {
-      try {
-        const result = await moveAdminAppointment({
-          appointmentId,
-          expectedStartsAt,
-          startsAt: selected,
-        })
-        setMessage(result.message)
-        setSelected(null)
-        setDone(result.ok)
-        router.refresh()
-      } catch {
-        setMessage(
-          'La connexion a été interrompue. Consultez le rendez-vous pour vérifier son heure avant de réessayer.',
-        )
-        router.refresh()
+      setError(null)
+      const result = await moveAdminAppointment({
+        appointmentId,
+        expectedStartsAt,
+        startsAt: selected,
+      })
+      if (result.ok) {
+        setDone(result.message)
+        window.scrollTo({ top: 0 })
+        return
       }
+      setError(result.message)
+      setSelected('')
+      router.refresh()
     })
   }
-  return (
-    <section className="mt-5 rounded-2xl border bg-card p-4">
-      <h2 className="font-semibold">Choisir une nouvelle heure</h2>
-      {message ? (
-        <p role="status" className="my-4 rounded-xl bg-muted p-3 text-sm">
-          {message}
+
+  if (done)
+    return (
+      <div className="mt-8 rounded-xl bg-brand-soft p-6 sm:p-8">
+        <h2 className="font-heading text-title text-balance">
+          Le rendez-vous est déplacé
+        </h2>
+        <p className="mt-3 text-lg font-medium">
+          {capitalizeFirst(formatAppointmentDate(new Date(selected)))}
         </p>
-      ) : null}
-      {done ? (
-        <div className="mt-4 grid gap-2">
-          <Button asChild>
-            <Link href="/admin/conflits">Voir les conflits restants</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href={`/admin/appointments/${appointmentId}`}>
-              Voir le rendez-vous et les messages
-            </Link>
+        <p className="mt-1 text-lg leading-relaxed" role="status">
+          {done.replace(/^Le rendez-vous est déplacé\.\s*/, '')}
+        </p>
+        <Button asChild size="lg" className="mt-7 w-full sm:w-auto">
+          <Link href={`/admin?date=${date}`}>Voir dans l’agenda</Link>
+        </Button>
+      </div>
+    )
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-5 font-heading text-2xl">À quelle date ?</h2>
+      <WeekAvailabilityPicker
+        announcement=""
+        availability={days}
+        date={date}
+        loading={loading}
+        maxDate={addLocalDays(today, 730)}
+        minDate={today}
+        onChangeWeek={amount => {
+          const next = addLocalDays(from, amount)
+          setSelected('')
+          setChosenDate(null)
+          navigate(`?date=${next < today ? today : next}`, {
+            replace: true,
+            preventScrollReset: true,
+          })
+        }}
+        onSelectDate={dateKey => {
+          setChosenDate(dateKey)
+          setSelected('')
+        }}
+        onSelectSlot={startsAt => {
+          setChosenDate(date)
+          setSelected(startsAt)
+          setError(null)
+          requestAnimationFrame(() =>
+            confirmationRef.current?.scrollIntoView({ block: 'nearest' }),
+          )
+        }}
+        ready
+        startsAt={selected}
+        viewStart={from}
+      />
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {selected ? (
+        <div
+          ref={confirmationRef}
+          className="mt-8 scroll-mb-28 rounded-xl bg-brand-soft p-5"
+        >
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-sm">Avant</dt>
+              <dd className="mt-0.5 line-through decoration-foreground/40">
+                {capitalizeFirst(
+                  formatAppointmentDate(new Date(expectedStartsAt)),
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm">Après</dt>
+              <dd className="mt-0.5 font-medium">
+                {capitalizeFirst(formatAppointmentDate(new Date(selected)))}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-4 leading-relaxed">
+            {emailExpected
+              ? 'La personne recevra la nouvelle date par e-mail.'
+              : 'Aucun e-mail ne partira : prévenez la personne par téléphone.'}
+          </p>
+          <Button
+            type="button"
+            size="lg"
+            className="mt-4 w-full sm:w-auto"
+            disabled={pending}
+            onClick={move}
+          >
+            {pending ? 'Un instant…' : 'Confirmer la nouvelle date'}
           </Button>
         </div>
-      ) : (
-        <>
-          {!slots.length ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Aucune heure libre pour ce soin sur ces sept jours. Choisissez une
-              autre date ci-dessus.
-            </p>
-          ) : (
-            <>
-              <fieldset className="mt-3 grid gap-2 sm:grid-cols-2">
-                <legend className="sr-only">Heures libres</legend>
-                {slots.slice(0, visibleCount).map(slot => (
-                  <label
-                    key={slot.startsAt}
-                    className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${selected === slot.startsAt ? 'border-primary bg-primary/5' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="reschedule-slot"
-                      value={slot.startsAt}
-                      checked={selected === slot.startsAt}
-                      disabled={pending}
-                      onChange={() => {
-                        setSelected(slot.startsAt)
-                        setMessage(null)
-                        requestAnimationFrame(() =>
-                          confirmation.current?.scrollIntoView({
-                            block: 'nearest',
-                          }),
-                        )
-                      }}
-                    />
-                    {formatAppointmentDate(new Date(slot.startsAt))}
-                  </label>
-                ))}
-              </fieldset>
-              {slots.length > visibleCount ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="mt-2"
-                  onClick={() => setVisibleCount(count => count + 12)}
-                >
-                  Voir davantage d’heures
-                </Button>
-              ) : null}
-            </>
-          )}
-          {selected && slots.some(slot => slot.startsAt === selected) ? (
-            <div
-              ref={confirmation}
-              className="mt-4 scroll-mb-24 space-y-3 border-t pt-4"
-            >
-              <p className="font-medium">
-                Déplacer du {formatAppointmentDate(new Date(expectedStartsAt))}{' '}
-                au {formatAppointmentDate(new Date(selected))} ?
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {emailExpected
-                  ? 'Un e-mail avec la nouvelle heure sera préparé après confirmation.'
-                  : 'Aucun e-mail ne pourra être envoyé. Appelez la personne pour convenir de cette heure.'}
-              </p>
-              <Button
-                type="button"
-                className="w-full"
-                disabled={pending}
-                onClick={confirm}
-              >
-                {pending ? 'Déplacement en cours…' : 'Confirmer le déplacement'}
-              </Button>
-              <Button
-                type="button"
-                className="w-full"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setSelected(null)}
-              >
-                Garder l’heure actuelle
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
+      ) : null}
     </section>
   )
 }

@@ -1,6 +1,4 @@
 import '@fontsource-variable/figtree'
-import '@fontsource-variable/fraunces/full.css'
-import '@fontsource-variable/geist'
 import '@fontsource/marcellus'
 import './styles.css'
 import {
@@ -11,7 +9,6 @@ import {
   Scripts,
   ScrollRestoration,
   useLoaderData,
-  useLocation,
   useRouteError,
 } from 'react-router'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
@@ -56,32 +53,15 @@ export const loader = async () => {
 const captureInstallPrompt =
   "window.__pwaInstallPrompt=null;addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaInstallPrompt=e;dispatchEvent(new Event('pwa:installable'))});"
 
-/**
- * L'administration est servie par la coquille commune, prérendue côté public,
- * et React ne corrige pas un attribut à l'hydratation : le thème se pose ici,
- * avant le premier affichage.
- */
-const applyEspace =
-  "document.documentElement.dataset.espace=location.pathname.startsWith('/admin')?'admin':'public'"
-
 export function Layout({ children }: { children: React.ReactNode }) {
   const data = useLoaderData<typeof loader>()
-  const espace = useLocation().pathname.startsWith('/admin')
-    ? 'admin'
-    : 'public'
   return (
     <html
-      data-espace={espace}
-      suppressHydrationWarning
       lang={siteConfig.language}
       data-scroll-behavior="smooth"
       className="overflow-x-clip antialiased"
     >
       <head>
-        <script
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: constante littérale, sans donnée externe.
-          dangerouslySetInnerHTML={{ __html: applyEspace }}
-        />
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content={siteConfig.themeColor} />

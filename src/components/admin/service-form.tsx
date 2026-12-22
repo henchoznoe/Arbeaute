@@ -1,65 +1,55 @@
-import {
-  ColorField,
-  DEFAULT_CATEGORY_COLOR,
-} from '@/components/admin/color-field'
+import { CheckRow } from '@/components/admin/admin-page'
+import { DisclosureRow } from '@/components/admin/disclosure-row'
+import { FormSection, SaveBar } from '@/components/admin/form-section'
+import { DEFAULT_CATALOG_COLOR } from '@/components/admin/service-category-panel'
 import { FormField, formControlClass } from '@/components/ui/form-field'
 import { SubmitButton } from '@/components/ui/submit-button'
-
-interface CategoryOption {
-  id: string
-  name: string
-}
-
-interface ServiceValues {
-  id?: string
-  categoryId?: string | null
-  name?: string
-  description?: string | null
-  preparationAdvice?: string | null
-  contraindications?: string | null
-  expectedResults?: string | null
-  aftercareAdvice?: string | null
-  faqQuestion1?: string | null
-  faqAnswer1?: string | null
-  faqQuestion2?: string | null
-  faqAnswer2?: string | null
-  faqQuestion3?: string | null
-  faqAnswer3?: string | null
-  durationMinutes?: number
-  preparationMinutes?: number
-  cleanupMinutes?: number
-  priceCents?: number
-  priceNote?: string | null
-  realdealsValidUntil?: string | null
-  color?: string
-  isBookable?: boolean
-  isVisible?: boolean
-  imageDisplayMode?: 'COVER' | 'CONTAIN'
-}
-
-interface ServiceFormProps {
-  action: (formData: FormData) => Promise<void>
-  categories: CategoryOption[]
-  service?: ServiceValues
-  submitLabel: string
-}
-
-const fieldClass = formControlClass
+import type { AdminService } from '@/pages/admin/service'
 
 const textareaClass = `${formControlClass} py-3`
 
+const adviceFields = [
+  {
+    name: 'preparationAdvice',
+    label: 'Avant le rendez-vous',
+    help: 'Par exemple : venir sans maquillage',
+  },
+  {
+    name: 'contraindications',
+    label: 'Contre-indications',
+    help: 'Quand ce soin est déconseillé',
+  },
+  {
+    name: 'expectedResults',
+    label: 'Résultats',
+    help: 'Ce qui se voit, et après combien de séances',
+  },
+  {
+    name: 'aftercareAdvice',
+    label: 'Après le soin',
+    help: 'Par exemple : pas de soleil pendant deux jours',
+  },
+] as const
+
+/** Seuls le nom, le groupe, le prix et la durée sont demandés ; le reste attend. */
 export const ServiceForm = ({
   action,
   categories,
   service,
-  submitLabel,
-}: Readonly<ServiceFormProps>) => (
-  <form
-    action={action}
-    className="space-y-5 rounded-3xl border bg-card p-5 shadow-sm sm:p-6"
-  >
-    {service?.id ? <input type="hidden" name="id" value={service.id} /> : null}
-    <div className="grid gap-5 sm:grid-cols-2">
+}: Readonly<{
+  action: (formData: FormData) => Promise<void>
+  categories: { id: string; name: string }[]
+  service?: AdminService
+}>) => (
+  <form action={action}>
+    {service ? <input type="hidden" name="id" value={service.id} /> : null}
+    <input
+      type="hidden"
+      name="color"
+      value={service?.color ?? DEFAULT_CATALOG_COLOR}
+    />
+
+    <div className="mt-7 space-y-5">
       <FormField controlId="service-name" label="Nom">
         <input
           id="service-name"
@@ -67,7 +57,7 @@ export const ServiceForm = ({
           required
           maxLength={150}
           defaultValue={service?.name}
-          className={fieldClass}
+          className={formControlClass}
         />
       </FormField>
       <FormField controlId="service-category" label="Groupe">
@@ -76,10 +66,10 @@ export const ServiceForm = ({
           name="categoryId"
           required
           defaultValue={service?.categoryId ?? ''}
-          className={fieldClass}
+          className={formControlClass}
         >
           <option value="" disabled>
-            Choisir un groupe
+            Choisir
           </option>
           {categories.map(category => (
             <option key={category.id} value={category.id}>
@@ -88,266 +78,205 @@ export const ServiceForm = ({
           ))}
         </select>
       </FormField>
-    </div>
-
-    <FormField controlId="service-description" label="Description" optional>
-      <textarea
-        id="service-description"
-        name="description"
-        rows={5}
-        defaultValue={service?.description ?? ''}
-        className={textareaClass}
-      />
-    </FormField>
-
-    <fieldset className="rounded-xl border bg-muted/20 p-4">
-      <legend className="px-2 font-heading text-lg font-bold">
-        Conseils avant et après le soin
-      </legend>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Ces rubriques sont facultatives. Seules celles qui sont remplies seront
-        visibles sur le site.
-      </p>
-      <div className="grid gap-5 md:grid-cols-2">
-        <FormField
-          controlId="service-preparation-advice"
-          label="Préparation"
-          optional
-        >
-          <textarea
-            id="service-preparation-advice"
-            name="preparationAdvice"
-            rows={4}
-            maxLength={2000}
-            defaultValue={service?.preparationAdvice ?? ''}
-            placeholder="Comment se préparer avant le rendez-vous…"
-            className={textareaClass}
+      <div className="grid grid-cols-2 gap-4">
+        <FormField controlId="service-price" label="Prix (CHF)">
+          <input
+            id="service-price"
+            name="priceChf"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="0.01"
+            required
+            defaultValue={service ? service.priceCents / 100 : undefined}
+            className={formControlClass}
           />
         </FormField>
-        <FormField
-          controlId="service-contraindications"
-          label="Contre-indications"
-          optional
-        >
-          <textarea
-            id="service-contraindications"
-            name="contraindications"
-            rows={4}
-            maxLength={2000}
-            defaultValue={service?.contraindications ?? ''}
-            placeholder="Situations où le soin est déconseillé…"
-            className={textareaClass}
-          />
-        </FormField>
-        <FormField
-          controlId="service-expected-results"
-          label="Résultats attendus"
-          optional
-        >
-          <textarea
-            id="service-expected-results"
-            name="expectedResults"
-            rows={4}
-            maxLength={2000}
-            defaultValue={service?.expectedResults ?? ''}
-            placeholder="Effets et délai habituellement constatés…"
-            className={textareaClass}
-          />
-        </FormField>
-        <FormField controlId="service-aftercare" label="Après-soin" optional>
-          <textarea
-            id="service-aftercare"
-            name="aftercareAdvice"
-            rows={4}
-            maxLength={2000}
-            defaultValue={service?.aftercareAdvice ?? ''}
-            placeholder="Entretien et précautions après le soin…"
-            className={textareaClass}
+        <FormField controlId="service-duration" label="Durée (minutes)">
+          <input
+            id="service-duration"
+            name="durationMinutes"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={720}
+            required
+            defaultValue={service?.durationMinutes ?? 30}
+            className={formControlClass}
           />
         </FormField>
       </div>
-    </fieldset>
-
-    <fieldset className="rounded-xl border bg-muted/20 p-4">
-      <legend className="px-2 font-heading text-lg font-bold">
-        Questions fréquentes
-      </legend>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Ajoutez jusqu’à trois réponses courtes. Une question et sa réponse
-        doivent toujours être remplies ensemble.
-      </p>
-      <div className="space-y-5">
-        {([1, 2, 3] as const).map(index => (
-          <div key={index} className="grid gap-3 md:grid-cols-2">
-            <FormField
-              controlId={`service-faq-question-${index}`}
-              label={`Question ${index}`}
-              optional
-            >
-              <input
-                id={`service-faq-question-${index}`}
-                name={`faqQuestion${index}`}
-                maxLength={200}
-                defaultValue={service?.[`faqQuestion${index}`] ?? ''}
-                className={fieldClass}
-              />
-            </FormField>
-            <FormField
-              controlId={`service-faq-answer-${index}`}
-              label={`Réponse ${index}`}
-              optional
-            >
-              <textarea
-                id={`service-faq-answer-${index}`}
-                name={`faqAnswer${index}`}
-                rows={3}
-                maxLength={1000}
-                defaultValue={service?.[`faqAnswer${index}`] ?? ''}
-                className={textareaClass}
-              />
-            </FormField>
-          </div>
-        ))}
-      </div>
-    </fieldset>
-
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <FormField controlId="service-duration" label="Durée (min)">
-        <input
-          id="service-duration"
-          name="durationMinutes"
-          type="number"
-          min={1}
-          max={720}
-          required
-          defaultValue={service?.durationMinutes ?? 30}
-          className={fieldClass}
-        />
-      </FormField>
       <FormField
-        controlId="service-preparation-minutes"
-        label="Préparation (min)"
+        controlId="service-price-note"
+        label="Précision sur le prix"
+        optional
+        help="Affichée à côté du prix, par exemple « par zone »"
       >
-        <input
-          id="service-preparation-minutes"
-          name="preparationMinutes"
-          type="number"
-          min={0}
-          max={240}
-          required
-          defaultValue={service?.preparationMinutes ?? 0}
-          className={fieldClass}
-        />
-      </FormField>
-      <FormField controlId="service-cleanup-minutes" label="Rangement (min)">
-        <input
-          id="service-cleanup-minutes"
-          name="cleanupMinutes"
-          type="number"
-          min={0}
-          max={240}
-          required
-          defaultValue={service?.cleanupMinutes ?? 0}
-          className={fieldClass}
-        />
-      </FormField>
-      <FormField controlId="service-price" label="Prix (CHF)">
-        <input
-          id="service-price"
-          name="priceChf"
-          type="number"
-          min={0}
-          step="0.01"
-          required
-          defaultValue={(service?.priceCents ?? 0) / 100}
-          className={fieldClass}
-        />
-      </FormField>
-    </div>
-
-    <div className="grid gap-5 sm:grid-cols-2">
-      <FormField controlId="service-price-note" label="Note de prix">
         <input
           id="service-price-note"
           name="priceNote"
           defaultValue={service?.priceNote ?? ''}
-          className={fieldClass}
+          className={formControlClass}
         />
       </FormField>
-      <ColorField
-        controlId="service-color"
-        name="color"
-        defaultValue={service?.color ?? DEFAULT_CATEGORY_COLOR}
-      />
+      <FormField controlId="service-description" label="Description" optional>
+        <textarea
+          id="service-description"
+          name="description"
+          rows={5}
+          defaultValue={service?.description ?? ''}
+          className={textareaClass}
+        />
+      </FormField>
     </div>
 
-    <div className="grid gap-4 sm:grid-cols-3">
-      <label className="flex min-h-11 items-start gap-3 rounded-xl border bg-background p-3 text-sm font-medium focus-within:ring-3 focus-within:ring-ring/40">
-        <input
+    <FormSection title="Sur le site">
+      <div className="divide-y border-y">
+        <CheckRow
           name="isVisible"
-          type="checkbox"
-          className="mt-0.5 size-5 accent-primary"
           defaultChecked={service?.isVisible ?? true}
+          label="Montrer cette prestation"
+          help="Avec sa description et son prix"
         />
-        <span>
-          Visible sur le site
-          <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Apparaît dans le catalogue de la page d’accueil, avec sa description
-            et son prix.
-          </span>
-        </span>
-      </label>
-      <label className="flex min-h-11 items-start gap-3 rounded-xl border bg-background p-3 text-sm font-medium focus-within:ring-3 focus-within:ring-ring/40">
-        <input
+        <CheckRow
           name="isBookable"
-          type="checkbox"
-          className="mt-0.5 size-5 accent-primary"
           defaultChecked={service?.isBookable ?? true}
+          label="Réservation en ligne possible"
+          help="À décocher si le prix dépend du temps passé : vous ajoutez alors le rendez-vous à la main"
         />
-        <span>
-          Réservable
-          <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Elle peut être choisie dans l’assistant de réservation en ligne. À
-            décocher pour un tarif variable (ex. « au temps passé ») que vous
-            réservez vous-même.
-          </span>
-        </span>
-      </label>
-      <label className="flex min-h-11 items-start gap-3 rounded-xl border bg-background p-3 text-sm font-medium focus-within:ring-3 focus-within:ring-ring/40">
-        <input
+        <CheckRow
           name="showFullImage"
-          type="checkbox"
-          className="mt-0.5 size-5 accent-primary"
           defaultChecked={service?.imageDisplayMode === 'CONTAIN'}
+          label="Montrer la photo en entier"
+          help="Utile pour une affiche avec du texte, qui serait coupée"
         />
-        <span>
-          Afficher l’image entière
-          <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Évite de rogner une affiche contenant du texte.
-          </span>
-        </span>
-      </label>
-    </div>
+      </div>
+    </FormSection>
 
-    <FormField
-      controlId="service-realdeals"
-      label="Accepter les bons Realdeals jusqu’au"
+    <FormSection
+      title="Temps autour du soin"
+      description="Ces minutes sont bloquées dans votre agenda, sans être annoncées sur le site. Par exemple, 10 minutes de rangement évitent deux rendez-vous collés."
     >
-      <input
-        id="service-realdeals"
-        name="realdealsValidUntil"
-        type="date"
-        defaultValue={service?.realdealsValidUntil ?? ''}
-        className={fieldClass}
-        aria-describedby="service-realdeals-help"
-      />
-      <p id="service-realdeals-help" className="text-sm text-muted-foreground">
-        Laissez la date vide pour désactiver les bons. Si la prestation est
-        réservable mais masquée du catalogue, elle est proposée en ligne
-        uniquement avec un bon jusqu’à cette date.
-      </p>
-    </FormField>
+      <div className="grid grid-cols-2 gap-4">
+        <FormField
+          controlId="service-preparation-minutes"
+          label="Avant (minutes)"
+        >
+          <input
+            id="service-preparation-minutes"
+            name="preparationMinutes"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={240}
+            required
+            defaultValue={service?.preparationMinutes ?? 0}
+            className={formControlClass}
+          />
+        </FormField>
+        <FormField controlId="service-cleanup-minutes" label="Après (minutes)">
+          <input
+            id="service-cleanup-minutes"
+            name="cleanupMinutes"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={240}
+            required
+            defaultValue={service?.cleanupMinutes ?? 0}
+            className={formControlClass}
+          />
+        </FormField>
+      </div>
+    </FormSection>
 
-    <SubmitButton pendingLabel="Enregistrement…">{submitLabel}</SubmitButton>
+    <FormSection title="Textes en plus">
+      <div className="divide-y border-y">
+        <DisclosureRow label="Conseils avant et après">
+          <div className="space-y-5 pt-1 pb-6">
+            {adviceFields.map(field => (
+              <FormField
+                key={field.name}
+                controlId={`service-${field.name}`}
+                label={field.label}
+                optional
+                help={field.help}
+              >
+                <textarea
+                  id={`service-${field.name}`}
+                  name={field.name}
+                  rows={4}
+                  maxLength={2000}
+                  defaultValue={service?.[field.name] ?? ''}
+                  className={textareaClass}
+                />
+              </FormField>
+            ))}
+          </div>
+        </DisclosureRow>
+        <DisclosureRow label="Questions fréquentes">
+          <div className="space-y-8 pt-1 pb-6">
+            {([1, 2, 3] as const).map(index => (
+              <div key={index} className="space-y-4">
+                <FormField
+                  controlId={`service-faq-question-${index}`}
+                  label={`Question ${index}`}
+                  optional
+                >
+                  <input
+                    id={`service-faq-question-${index}`}
+                    name={`faqQuestion${index}`}
+                    maxLength={200}
+                    defaultValue={service?.[`faqQuestion${index}`] ?? ''}
+                    className={formControlClass}
+                  />
+                </FormField>
+                <FormField
+                  controlId={`service-faq-answer-${index}`}
+                  label="Sa réponse"
+                >
+                  <textarea
+                    id={`service-faq-answer-${index}`}
+                    name={`faqAnswer${index}`}
+                    rows={3}
+                    maxLength={1000}
+                    defaultValue={service?.[`faqAnswer${index}`] ?? ''}
+                    className={textareaClass}
+                  />
+                </FormField>
+              </div>
+            ))}
+          </div>
+        </DisclosureRow>
+        <DisclosureRow label="Bons Realdeals">
+          <div className="pt-1 pb-6">
+            <FormField
+              controlId="service-realdeals"
+              label="Accepter les bons jusqu’au"
+              optional
+              help="Sans date, les bons sont refusés. Pour une prestation cachée du site mais réservable en ligne, la réservation demande un bon."
+            >
+              <input
+                id="service-realdeals"
+                name="realdealsValidUntil"
+                type="date"
+                defaultValue={service?.realdealsValidUntil ?? ''}
+                className={formControlClass}
+              />
+            </FormField>
+          </div>
+        </DisclosureRow>
+      </div>
+    </FormSection>
+
+    <SaveBar>
+      <SubmitButton
+        size="lg"
+        pendingLabel="Un instant…"
+        className="w-full sm:w-auto"
+      >
+        {service ? 'Enregistrer' : 'Créer la prestation'}
+      </SubmitButton>
+    </SaveBar>
   </form>
 )

@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   assignTimelineLanes,
   buildAdminTimelineDay,
   formatTimelineMinute,
+  getFreeTimelineRuns,
   getFreeTimelineStarts,
   getQuickAddTouchPadding,
   getWeekTimelineBounds,
@@ -70,7 +70,6 @@ describe('admin daily timeline', () => {
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin visage',
-          serviceColor: '#d99086',
           source: 'ADMIN',
           status: 'CONFIRMED',
         },
@@ -108,7 +107,6 @@ describe('admin daily timeline', () => {
       customerPhone: null,
       customerId: null,
       serviceLabel: 'Soin',
-      serviceColor: '#d99086',
       source: 'PUBLIC' as const,
       status: 'CONFIRMED' as const,
     }
@@ -156,7 +154,6 @@ describe('admin daily timeline', () => {
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin',
-          serviceColor: '#d99086',
           source: 'PUBLIC',
           status: 'CONFIRMED',
         },
@@ -190,7 +187,6 @@ describe('admin daily timeline', () => {
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin',
-          serviceColor: '#d99086',
           source: 'PUBLIC',
           status: 'COMPLETED',
         },
@@ -355,13 +351,31 @@ describe('cible tactile des bandes de pré-remplissage', () => {
   })
 })
 
-describe('raccourci « + » de la grille de semaine', () => {
-  it('mesure 44 px comme tous les autres contrôles', () => {
-    const grid = readFileSync(
-      'src/components/admin/admin-week-grid.tsx',
-      'utf8',
-    )
-    expect(grid).toContain('grid size-11 shrink-0 place-items-center')
-    expect(grid).not.toContain('grid size-7 shrink-0 place-items-center')
+describe('plages libres de la journée', () => {
+  const day = buildAdminTimelineDay({
+    dateKey: '2026-08-13',
+    today: '2026-08-13',
+    label: 'jeudi 13 août',
+    shortLabel: 'Je',
+    weekly: [
+      { dayOfWeek: 4, startMinute: 8 * 60, endMinute: 10 * 60 },
+      { dayOfWeek: 4, startMinute: 13 * 60, endMinute: 14 * 60 },
+    ],
+    exceptions: [],
+    appointments: [],
+  })
+
+  it('réunit les quarts d’heure qui se suivent', () => {
+    expect(getFreeTimelineRuns(day)).toEqual([
+      { startMinute: 8 * 60, endMinute: 10 * 60 },
+      { startMinute: 13 * 60, endMinute: 14 * 60 },
+    ])
+  })
+
+  it('retire le temps déjà passé', () => {
+    expect(getFreeTimelineRuns(day, 9 * 60 + 5)).toEqual([
+      { startMinute: 9 * 60 + 15, endMinute: 10 * 60 },
+      { startMinute: 13 * 60, endMinute: 14 * 60 },
+    ])
   })
 })

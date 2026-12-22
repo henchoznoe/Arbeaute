@@ -4,7 +4,7 @@ import { adminGet } from '@/lib/api/admin'
 
 const screen = () => import('@/screens/admin/settings-agenda')
 
-export const meta = () => adminMeta('Agenda')
+export const meta = () => adminMeta('Jours de l’agenda')
 
 /** Ce que renvoie `GET /api/admin/settings/agenda`. */
 export interface AgendaSettingsResponse {

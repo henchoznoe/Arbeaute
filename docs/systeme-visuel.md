@@ -4,15 +4,10 @@ Ce document décrit les primitives communes à la vitrine, à la réservation et
 l’administration. Elles servent de référence avant d’ajouter de nouvelles
 classes locales.
 
-## Deux apparences
+## Une seule apparence
 
-Le site public a été redessiné en décembre 2026, l’administration garde pour
-l’instant l’apparence d’avant. `<html data-espace="public">` ou `"admin"` choisit
-le jeu de jetons dans `src/styles.css` ; un script dans la tête du document pose
-l’attribut avant le premier affichage. Les primitives communes ne connaissent que
-les jetons : aucune n’a deux versions.
-
-Ce qui fait le site public :
+Le site public et l’administration partagent les mêmes jetons, dans
+`src/styles.css`, et les mêmes primitives. Ce qui les fait :
 
 - **Le fil.** Une seule ligne fine, en souvenir de l’épilation au fil. Elle passe
   derrière Arzu, dessine chaque famille de soins, relie les étapes de la
@@ -27,6 +22,21 @@ Ce qui fait le site public :
 - Un seul dessin par famille, dans `public/illustrations/`, relié par
   l’identifiant du groupe (`src/lib/catalog/illustration.ts`). Un nouveau groupe
   reçoit le dessin par défaut.
+
+### Dans l’administration
+
+- **L’agenda est l’accueil.** Ce qui attend une réponse (demande, deux
+  rendez-vous en même temps, séance de forfait) s’affiche au-dessus de la
+  semaine, dans le seul bloc prune plein de l’espace, et disparaît une fois
+  réglé. Il n’y a pas d’onglet à part.
+- **Quatre entrées** : Agenda, Clients, Ajouter, Réglages. La recherche ne
+  cherche que des clients.
+- **Ajouter un rendez-vous suit le chemin de la réservation** : client, soin,
+  heure, vérification. Une heure touchée dans l’agenda saute l’étape de l’heure.
+- **Des lignes, pas des cartes** : `AdminSection` pour un titre et son contenu,
+  `LinkRow`, `CheckRow` et `DisclosureRow` pour les listes, `Notice` pour un
+  message dans la page (`src/components/admin/admin-page.tsx`).
+- Un long formulaire garde son bouton sous le pouce avec `SaveBar`.
 
 ## Principes
 
@@ -47,10 +57,10 @@ Ce qui fait le site public :
 
 Les polices sont servies par le site, depuis `@fontsource` :
 
-| Rôle                      | Site public                         | Administration |
-| ------------------------- | ----------------------------------- | -------------- |
-| Corps de texte, interface | Figtree, 400 et 500                 | Geist          |
-| Titres (`font-heading`)   | Marcellus, une graisse, jamais gras | Fraunces       |
+| Rôle                      | Police                              |
+| ------------------------- | ----------------------------------- |
+| Corps de texte, interface | Figtree, 400 et 500                 |
+| Titres (`font-heading`)   | Marcellus, une graisse, jamais gras |
 
 Les grandes tailles sont **fluides** et déclarées dans `src/styles.css`. Il ne
 faut plus écrire de suite `text-3xl sm:text-4xl` pour un titre de page :
@@ -79,38 +89,27 @@ Aucune couleur littérale (`#rrggbb`) ni teinte brute de la palette Tailwind
 `src/`. Les intentions passent par des jetons déclarés dans
 `src/styles.css` :
 
-| Rampe           | Jetons                                                                                          | Usage                                                                               |
-| --------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Marque          | `brand-subtle`, `brand-soft`, `brand-line`, `brand`, `brand-strong`                             | Sur-titres, accents éditoriaux, pastilles de la vitrine                             |
-| Réussite        | `success-subtle`, `success-soft`, `success-line`, `success-accent`, `success`, `success-strong` | Créneau libre, confirmation, statut « terminé »                                     |
-| Mise en garde   | `warning-subtle`, `warning-soft`, `warning-line`, `warning-accent`, `warning`, `warning-strong` | Fermeture, hors horaires, consentement obligatoire                                  |
-| Danger          | `destructive` et ses opacités                                                                   | Annulation, suppression, absence                                                    |
-| Information     | `primary` et ses opacités                                                                       | État neutre mis en avant, rendez-vous en cours                                      |
-| Prix            | `price`                                                                                         | La seule couleur des montants, partout                                              |
-| Encre sur média | `ink-light`, `ink-dark`                                                                         | Texte et voile posés sur une photo, ou sur une couleur saisie dans l'administration |
+| Rampe           | Jetons                                                                                          | Usage                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Marque          | `brand-subtle`, `brand-soft`, `brand-line`, `brand`, `brand-strong`                             | Sur-titres, accents éditoriaux, pastilles de la vitrine |
+| Réussite        | `success-subtle`, `success-soft`, `success-line`, `success-accent`, `success`, `success-strong` | Créneau libre, confirmation, statut « terminé »         |
+| Mise en garde   | `warning-subtle`, `warning-soft`, `warning-line`, `warning-accent`, `warning`, `warning-strong` | Fermeture, hors horaires, consentement obligatoire      |
+| Danger          | `destructive` et ses opacités                                                                   | Annulation, suppression, absence                        |
+| Information     | `primary` et ses opacités                                                                       | État neutre mis en avant, rendez-vous en cours          |
+| Prix            | `price`                                                                                         | La seule couleur des montants, partout                  |
+| Encre sur média | `ink-light`, `ink-dark`                                                                         | Texte et voile posés sur une photo ou un aplat prune    |
 
 Chaque rampe va du fond le plus clair (`-subtle`) au texte le plus foncé
 (`-strong`). Le jeton sans suffixe est la couleur pleine : icône, point, surface
 saturée.
-
-### L'encre posée sur ce qu'on ne choisit pas
-
-`ink-light` et `ink-dark` sont les deux seules encres qui ne dépendent pas du
-thème mais de ce qui passe dessous : une photo, ou la couleur d'un groupe de
-prestations. Elles ne se choisissent pas à l'œil — `lib/utils/contrast.ts`
-déduit laquelle des deux poser, et cette déduction garantit au moins 4,58:1
-quelle que soit la teinte. Les encres teintées du thème ne suffisaient pas :
-leur meilleur des deux tombe à 4,05:1 sur les teintes moyennes, dont celle des
-catégories. Le sélecteur de couleur de l'administration affiche le contraste
-obtenu, pour que la garantie se voie.
 
 Il n’y a pas de mode sombre, et la surface qui laissait croire le contraire a
 été retirée : ni variante `dark`, ni classe `dark:` héritée de shadcn. Une
 variante déclarée sans jeu de jetons donnait le change — on croyait pouvoir s’en
 servir, et le jour où `.dark` serait posé, ces utilitaires se seraient
 déclenchés contre des jetons clairs. La règle n’a donc plus d’exception :
-**aucune classe `dark:` dans `src/`**, et
-`tests/ui/system.test.ts` la vérifie.
+**aucune classe `dark:` dans `src/`**. `tests/ui/colors.test.ts` vérifie qu’aucune
+teinte brute de Tailwind n’y revient.
 
 ### La seule exception : les e-mails
 
@@ -131,13 +130,11 @@ remplace Marcellus, que les messageries n’ont pas.
 Les rayons proviennent tous des jetons `--radius-*`. Aucune valeur arbitraire
 (`rounded-[2rem]`) n’est admise. La convention par famille de conteneur :
 
-| Rayon          | Usage                                                         |
-| -------------- | ------------------------------------------------------------- |
-| `rounded-full` | Pastilles, badges, boutons ronds, boutons d’icône circulaires |
-| `rounded-lg`   | Boutons (valeur par défaut de `Button`)                       |
-| `rounded-xl`   | Champs de saisie, petits blocs internes, lignes de liste      |
-| `rounded-2xl`  | Cartes et panneaux courants                                   |
-| `rounded-3xl`  | Grandes cartes de page, formulaires, dialogues                |
+| Rayon          | Usage                                          |
+| -------------- | ---------------------------------------------- |
+| `rounded-full` | Compteurs et points                            |
+| `rounded-lg`   | Boutons, champs, messages, cases du calendrier |
+| `rounded-xl`   | Grands blocs d’aplat, panneaux et dialogues    |
 
 ## Primitives
 
@@ -151,8 +148,8 @@ Les rayons proviennent tous des jetons `--radius-*`. Aucune valeur arbitraire
 | `navigationItemBaseClass` | Base des navigations publiques et admin           | ligne, barre basse ou onglet actif                    |
 | `ConfirmDialog`           | Mutation destructive ou difficile à annuler       | titre, conséquence, annuler, confirmer                |
 | `AppToast`                | Retour bref après une action asynchrone           | success, danger                                       |
-| `EmptyState`              | Collection ou journée sans contenu                | icône, explication, action facultative                |
-| `CustomerCallButton`      | Appeler, ou dire qu'aucun numéro n'est enregistré | outline, secondary                                    |
+| `EmptyState`              | Collection ou journée sans contenu                | titre, explication et action facultatives             |
+| `CustomerCallButton`      | Appeler, ou dire qu'aucun numéro n'est enregistré | une seule                                             |
 
 Un lien qui se comporte comme un bouton passe par `<Button asChild>` autour du
 `<Link>` ou du `<a>`. Il ne faut pas réécrire à la main

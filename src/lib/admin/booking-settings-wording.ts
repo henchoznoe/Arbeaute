@@ -16,12 +16,12 @@ const plural = (
 
 export const describeBookingNotice = (hours: number): string => {
   if (hours === 0)
-    return 'Aucun délai : un créneau qui commence dans quelques minutes peut encore être réservé.'
+    return 'Aucun délai : une heure qui commence dans quelques minutes peut encore être réservée.'
   if (hours < 24)
-    return `Avec ${plural(hours, 'heure')}, quelqu’un qui regarde le site à 8 h du matin ne peut rien prendre avant ${8 + hours} h le jour même.`
+    return `Avec ${plural(hours, 'heure')}, quelqu’un qui regarde le site à 8 h du matin ne peut rien prendre avant ${(8 + hours) % 24} h le ${8 + hours < 24 ? 'jour même' : 'lendemain'}.`
 
   const days = Math.round(hours / 24)
-  return `Avec ${plural(hours, 'heure')}, soit environ ${plural(days, 'jour')}, les créneaux des ${plural(days, 'prochain jour', 'prochains jours')} ne sont plus réservables en ligne.`
+  return `Avec ${plural(hours, 'heure')}, soit environ ${plural(days, 'jour')}, les heures des ${plural(days, 'prochain jour', 'prochains jours')} ne se réservent plus en ligne.`
 }
 
 export const describeBookingHorizon = (months: number): string =>
@@ -47,17 +47,22 @@ export const describeLateRequests = (
   floorHours: number,
 ): string => {
   if (!enabled)
-    return 'Désactivé : une journée dont toutes les heures sont trop proches s’affiche comme complète, sans distinction avec une journée réellement pleine.'
+    return 'Sans cette option, une journée dont les heures libres sont trop proches s’affiche comme complète.'
   // Un plancher qui rattrape le délai de réservation ne laisse aucune heure
   // entre les deux : le dire vaut mieux qu'un réglage sans effet visible.
   if (floorHours >= noticeHours)
-    return `Aucune heure ne sera proposée sur demande : le délai minimum d’une demande (${plural(floorHours, 'heure')}) rattrape déjà celui de la réservation en ligne (${plural(noticeHours, 'heure')}). Réduisez le premier pour ouvrir une marge.`
+    return `Aucune heure ne sera proposée sur demande : il faut un délai plus court que ${plural(noticeHours, 'heure')}, celui de la réservation en ligne.`
 
-  return `Les heures encore libres entre ${plural(floorHours, 'heure')} et ${plural(noticeHours, 'heure')} avant le soin restent affichées, marquées « sur demande ». Elles ne se réservent pas en ligne : vous recevez la demande et vous décidez.`
+  const window = floorHours
+    ? `entre ${plural(floorHours, 'heure')} et ${plural(noticeHours, 'heure')}`
+    : `moins de ${plural(noticeHours, 'heure')}`
+  return `Une heure encore libre ${window} avant le soin s’affiche « sur demande ». Vous recevez la demande et vous décidez.`
 }
 
 export const describeLateRequestFloor = (hours: number): string => {
   if (hours === 0)
-    return 'Aucun plancher : une demande peut vous arriver pour une heure qui commence dans quelques minutes.'
-  return `Rien n’est proposé, même sur demande, dans les ${plural(hours, 'dernière heure', 'dernières heures')} qui précèdent une heure libre. De quoi vous laisser le temps de voir passer le message.`
+    return 'Aucun délai : une demande peut vous arriver pour une heure qui commence dans quelques minutes.'
+  return hours === 1
+    ? 'Dans la dernière heure avant le soin, plus personne ne peut demander.'
+    : `Dans les ${hours} dernières heures avant le soin, plus personne ne peut demander.`
 }

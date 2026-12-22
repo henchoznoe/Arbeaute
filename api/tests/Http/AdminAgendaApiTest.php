@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
-use Arbeaute\Admin\AdminAppointments;
 use Arbeaute\Database\Sql;
-use Arbeaute\Reservation\Availability\Slot;
 use DateTimeImmutable;
 
 /**
@@ -48,7 +46,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         $body = self::json($response);
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
-        self::assertSame('Le rendez-vous a été créé. Envoi d’un e-mail à lea@example.ch prévu.', self::at($body, 'message'));
+        self::assertSame('Le rendez-vous a été créé. Un e-mail part à lea@example.ch.', self::at($body, 'message'));
         self::assertSame(['confirmed:simple'], $this->notifier->sent);
         $row = Sql::rows($this->pdo, 'SELECT source, startsAt, allowsOverlap, customerId FROM appointment')[0] ?? [];
         self::assertSame(['ADMIN', '2026-08-10 07:00:00.000', '0'], [self::str($row, 'source'), self::str($row, 'startsAt'), self::str($row, 'allowsOverlap')]);
@@ -121,22 +119,9 @@ final class AdminAgendaApiTest extends ApiTestCase
 
         $this->pdo->exec("DELETE FROM appointment WHERE id = 'pris'");
         $created = self::json($this->call('POST', '/api/admin/appointment-series', $series));
-        self::assertSame('3 rendez-vous ont été créés. Envoi d’un e-mail à lea@example.ch prévu.', self::at($created, 'message'));
+        self::assertSame('3 rendez-vous ont été créés. Un e-mail part à lea@example.ch.', self::at($created, 'message'));
         self::assertSame(['series:3'], $this->notifier->sent);
         self::assertSame(400, $this->call('POST', '/api/admin/appointment-series/preview', self::form(['occurrenceCount' => 30, 'intervalWeeks' => 1]))->getStatusCode());
-    }
-
-    public function testFindsCustomersByNameAddressOrPhoneAsItIsRead(): void
-    {
-        $this->call('POST', '/api/admin/appointments', self::form());
-
-        foreach (['mull', 'LEA@', '079 123'] as $query) {
-            $found = self::json($this->call('GET', '/api/admin/customers/search?q=' . rawurlencode($query)));
-            self::assertSame('1 client trouvé.', self::at($found, 'message'), $query);
-            self::assertSame('+41791234567', self::at($found, 'customers.0.phone'));
-        }
-        self::assertSame(400, $this->call('GET', '/api/admin/customers/search?q=a')->getStatusCode());
-        self::assertSame('Aucun client trouvé.', self::at(self::json($this->call('GET', '/api/admin/customers/search?q=%25%25')), 'message'));
     }
 
     public function testPrefillsTheNewAppointmentForm(): void
@@ -145,12 +130,12 @@ final class AdminAgendaApiTest extends ApiTestCase
 
         $empty = self::json($this->call('GET', '/api/admin/appointment-form'));
         self::assertSame('2026-08-09', self::at($empty, 'date'));
-        self::assertSame('02:15', self::at($empty, 'time'));
+        self::assertNull(self::at($empty, 'time'));
         self::assertSame('svc', self::at($empty, 'appointment.serviceId'));
 
         $duplicate = self::json($this->call('GET', "/api/admin/appointment-form?duplicate={$id}&date=2026-08-17&time=14:00"));
         self::assertSame('duplicate', self::at($duplicate, 'mode'));
-        self::assertSame(['Léa', 'lea@example.ch', '14:00'], [self::at($duplicate, 'appointment.firstName'), self::at($duplicate, 'appointment.email'), self::at($duplicate, 'appointment.time')]);
+        self::assertSame(['Léa', 'lea@example.ch', '14:00'], [self::at($duplicate, 'appointment.firstName'), self::at($duplicate, 'appointment.email'), self::at($duplicate, 'time')]);
         self::assertSame(404, $this->call('GET', '/api/admin/appointment-form?customerPackageId=inconnu')->getStatusCode());
     }
 
@@ -162,8 +147,9 @@ final class AdminAgendaApiTest extends ApiTestCase
         $options = self::json($this->call('GET', "/api/admin/appointments/{$id}/reschedule"));
         self::assertTrue(self::at($options, 'confirmed'));
         self::assertSame('2026-08-10', self::at($options, 'from'));
-        // Le même jour d'abord, l'heure la plus proche en tête.
-        self::assertSame(['2026-08-10T06:45:00.000Z', '2026-08-10T07:15:00.000Z'], array_slice(array_column(self::arrayAt($options, 'slots'), 'startsAt'), 0, 2));
+        // L'heure actuelle n'est pas proposée, ses voisines le sont.
+        self::assertSame(['08:45', '09:15'], array_slice(array_column(self::arrayAt($options, 'days.2026-08-10.slots'), 'label'), 3, 2));
+        self::assertSame('CLOSED', self::at($options, 'days.2026-08-16.state'));
 
         $stale = $this->call('POST', "/api/admin/appointments/{$id}/move", ['expectedStartsAt' => '2026-08-10T06:00:00.000Z', 'startsAt' => '2026-08-10T12:00:00.000Z']);
         self::assertSame(409, $stale->getStatusCode());
@@ -173,7 +159,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertStringContainsString('n’est plus disponible', self::str(self::json($closed), 'message'));
 
         $moved = self::json($this->call('POST', "/api/admin/appointments/{$id}/move", ['expectedStartsAt' => '2026-08-10T07:00:00.000Z', 'startsAt' => '2026-08-10T12:00:00.000Z']));
-        self::assertStringStartsWith('Le rendez-vous est déplacé. L’envoi d’un e-mail à lea@example.ch', self::str($moved, 'message'));
+        self::assertStringStartsWith('Le rendez-vous est déplacé. Un e-mail part à lea@example.ch', self::str($moved, 'message'));
         self::assertSame(['rescheduled'], $this->notifier->sent);
         self::assertSame(1, $this->rowCount('audit_event', "action = 'RESCHEDULED'"));
     }
@@ -217,14 +203,19 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame('Complet ce jour-là', Sql::scalar($this->pdo, "SELECT declineReason FROM appointment_request WHERE status = 'DECLINED'"));
     }
 
-    public function testRanksRescheduleSlotsSameDayClosestFirst(): void
+    public function testListsFreeHoursForANewAppointment(): void
     {
-        $slot = static fn (string $iso): Slot => new Slot($iso, '', false);
-        $ranked = AdminAppointments::rankRescheduleSlots(
-            [$slot('2026-08-11T07:00:00.000Z'), $slot('2026-08-10T12:00:00.000Z'), $slot('2026-08-10T07:00:00.000Z'), $slot('2026-08-10T08:00:00.000Z')],
-            new DateTimeImmutable('2026-08-10T07:00:00.000Z'),
-        );
+        $this->appointment('autre', '2026-08-10 06:00:00', '2026-08-10 07:00:00');
 
-        self::assertSame(['2026-08-10T08:00:00.000Z', '2026-08-10T12:00:00.000Z', '2026-08-11T07:00:00.000Z'], array_map(static fn (Slot $s): string => $s->startsAt, $ranked));
+        $body = self::json($this->call('GET', '/api/admin/free-hours?serviceId=svc&date=2026-01-01'));
+        // Une date passée revient à aujourd'hui, un dimanche fermé.
+        self::assertSame('2026-08-09', self::at($body, 'from'));
+        self::assertSame('CLOSED', self::at($body, 'days.2026-08-09.state'));
+        self::assertSame('09:00', self::at($body, 'days.2026-08-10.slots.0.label'));
+
+        self::assertSame(404, $this->call('GET', '/api/admin/free-hours?serviceId=inconnu&date=2026-08-10')->getStatusCode());
+        self::assertSame(400, $this->call('GET', '/api/admin/free-hours?serviceId=svc&date=demain')->getStatusCode());
+        $this->cookies = [];
+        self::assertSame(401, $this->call('GET', '/api/admin/free-hours?serviceId=svc&date=2026-08-10')->getStatusCode());
     }
 }

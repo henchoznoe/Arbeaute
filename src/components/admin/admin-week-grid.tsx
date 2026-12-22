@@ -1,5 +1,6 @@
 import { AlertTriangle, Plus } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { useEffect, useRef } from 'react'
+import { useCurrentMinute } from '@/components/admin/use-current-minute'
 import { Link } from '@/components/ui/link'
 import {
   type AdminTimelineDay,
@@ -10,73 +11,144 @@ import {
   getWeekTimelineBounds,
   QUICK_ADD_STEP_MINUTES,
 } from '@/lib/admin/agenda-timeline'
+import { formatCalendarWeekday } from '@/lib/reservation/calendar-view'
+import { cn } from '@/lib/utils/cn'
 import { capitalizeFirst } from '@/lib/utils/format'
 
 /**
- * La semaine sur ordinateur, à l'échelle des heures.
- *
- * La version précédente empilait des cartes dans sept colonnes : un rendez-vous
- * d'un quart d'heure occupait autant de place qu'un soin de deux heures, la
- * journée ne se lisait pas d'un coup d'œil, et chaque carte portait un bouton
- * « Absence » — une action qui survient une fois par mois à la place d'une
- * information consultée tous les jours. Ici, un rendez-vous occupe sa durée
- * réelle, les trous se voient, et noter une absence se fait depuis le détail du
- * rendez-vous ou depuis la liste du jour sur téléphone.
+ * La semaine en colonnes, à l'échelle des heures : un rendez-vous occupe sa
+ * durée réelle et les trous se voient. C'est la vue préférée d'Arzu, sur
+ * ordinateur comme sur téléphone, où les colonnes glissent de côté.
  */
+const PIXELS_PER_MINUTE = 1.4
 
-const PIXELS_PER_MINUTE = 1.1
-const HOUR_GUTTER = 'w-12'
+type Appointment = AdminTimelineDay['appointments'][number]
 
-const statusLabels = {
-  CONFIRMED: 'Confirmé',
-  COMPLETED: 'Terminé',
-  CANCELLED: 'Annulé',
-  NO_SHOW: 'Absence',
-} as const
+/** Ni ouverture ni rendez-vous : la colonne se resserre et laisse sa place. */
+const isClosedDay = (day: AdminTimelineDay): boolean =>
+  !day.appointments.length && !getFreeTimelineStarts(day).length
 
-const appointmentTone = (
-  status: keyof typeof statusLabels,
-  hasVisualOverlap: boolean,
-): string => {
-  if (hasVisualOverlap) return 'border-destructive ring-2 ring-destructive/50'
-  if (status === 'NO_SHOW') return 'border-destructive/50 opacity-70'
-  if (status === 'COMPLETED') return 'border-primary/40 opacity-75'
-  if (status === 'CANCELLED') return 'border-muted-foreground/30 opacity-60'
-  return 'border-border'
+const appointmentTone = (appointment: Appointment, past: boolean): string => {
+  if (appointment.hasVisualOverlap)
+    return 'bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] outline-2 -outline-offset-2 outline-destructive'
+  if (appointment.status === 'NO_SHOW')
+    return 'bg-card text-muted-foreground outline-1 -outline-offset-1 outline-dashed outline-input'
+  return past
+    ? 'bg-brand-subtle outline-1 -outline-offset-1 outline-brand-line/70'
+    : 'bg-brand-soft hover:bg-brand-line'
+}
+
+const AppointmentBlock = ({
+  appointment,
+  past,
+  top,
+  left,
+  width,
+}: Readonly<{
+  appointment: Appointment
+  past: boolean
+  top: number
+  left: number
+  width: number
+}>) => {
+  const height = Math.max(
+    20,
+    (appointment.endMinute - appointment.startMinute) * PIXELS_PER_MINUTE - 1,
+  )
+  const time = formatTimelineMinute(appointment.startMinute)
+  const absent = appointment.status === 'NO_SHOW'
+  return (
+    <Link
+      href={`/admin/appointments/${appointment.id}`}
+      aria-label={`${time}, ${appointment.customerName}, ${appointment.serviceLabel}${absent ? ', absence' : ''}${appointment.hasVisualOverlap ? ', en même temps qu’un autre rendez-vous' : ''}`}
+      className={cn(
+        // Un soin court ne montre que sa première ligne ; au survol et au
+        // clavier, le bloc reprend sa hauteur et passe devant les suivants.
+        'absolute z-20 h-(--block-height) overflow-hidden rounded-md px-2 text-sm leading-tight transition-colors hover:z-30 hover:h-auto hover:min-h-(--block-height) focus-visible:z-30 focus-visible:h-auto focus-visible:min-h-(--block-height)',
+        height < 34 ? 'py-px' : height < 50 ? 'py-1' : 'py-1.5',
+        appointmentTone(appointment, past),
+      )}
+      style={{
+        top,
+        left: `calc(${left}% + 2px)`,
+        width: `calc(${width}% - 4px)`,
+        ['--block-height' as string]: `${height}px`,
+      }}
+    >
+      <span
+        className={cn('block truncate font-medium', absent && 'line-through')}
+      >
+        {appointment.customerName}
+      </span>
+      <span className="block truncate text-xs leading-snug">
+        <span className="tabular-nums">
+          {time}–{formatTimelineMinute(appointment.endMinute)}
+        </span>
+        {absent ? ' · Absence' : ''}
+      </span>
+      <span className="block text-xs leading-snug text-muted-foreground">
+        {appointment.serviceLabel}
+      </span>
+    </Link>
+  )
 }
 
 export const AdminWeekGrid = ({
   days,
-  visibleIndexes,
-}: Readonly<{ days: AdminTimelineDay[]; visibleIndexes: number[] }>) => {
-  const visibleDays = visibleIndexes.flatMap(index => {
-    const day = days[index]
-    return day ? [day] : []
-  })
-  const bounds = getWeekTimelineBounds(visibleDays)
-  const height = (bounds.endMinute - bounds.startMinute) * PIXELS_PER_MINUTE
-  const hourMarkers: number[] = []
-  for (
-    let minute = Math.ceil(bounds.startMinute / 60) * 60;
-    minute <= bounds.endMinute;
-    minute += 60
-  )
-    hourMarkers.push(minute)
-
+  anchor,
+  today,
+  visible,
+  onOpenDay,
+}: Readonly<{
+  days: AdminTimelineDay[]
+  anchor: string
+  today: string
+  /** Masquée, la grille n'a pas de largeur : elle se place en réapparaissant. */
+  visible: boolean
+  /** Sur téléphone, toucher un jour ouvre sa liste. */
+  onOpenDay: (dateKey: string) => void
+}>) => {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const currentMinute = useCurrentMinute()
+  const openDays = days.filter(day => !isClosedDay(day))
+  const bounds = getWeekTimelineBounds(openDays.length ? openDays : days)
+  const height = (bounds.endMinute - bounds.startMinute) * PIXELS_PER_MINUTE + 1
   const offset = (minute: number) =>
     (minute - bounds.startMinute) * PIXELS_PER_MINUTE
+  const hours = Array.from(
+    { length: Math.floor((bounds.endMinute - bounds.startMinute) / 60) + 1 },
+    (_, index) => bounds.startMinute + index * 60,
+  )
+
+  // Les colonnes débordent sur téléphone : on ouvre sur le jour choisi.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    const column = scroller?.querySelector<HTMLElement>(
+      `[data-day="${anchor}"]`,
+    )
+    if (visible && scroller && column)
+      scroller.scrollLeft = column.offsetLeft - scroller.offsetLeft - 48
+  }, [anchor, visible])
 
   return (
-    <div className="mt-4 overflow-hidden rounded-2xl border bg-card">
-      <div className="flex">
-        <div className={`${HOUR_GUTTER} shrink-0 border-r`}>
-          {/* Colonne vide en tête, à la hauteur des en-têtes de jour. */}
-          <div className="h-11 border-b" />
+    <div
+      ref={scrollerRef}
+      className="isolate -mx-4 overflow-auto overscroll-x-contain border-y max-md:max-h-[calc(100dvh-13.5rem)] sm:-mx-8 md:mx-0 md:overflow-visible md:border-t-0"
+    >
+      <div className="flex min-w-max md:min-w-0">
+        <div className="sticky left-0 z-50 w-12 shrink-0 bg-background">
+          <div className="sticky top-0 z-10 h-16 border-b bg-background md:top-16" />
           <div className="relative" style={{ height }}>
-            {hourMarkers.map(minute => (
+            {hours.map(minute => (
               <span
                 key={minute}
-                className="absolute right-1 -translate-y-1/2 text-2xs font-medium tabular-nums text-muted-foreground"
+                className={cn(
+                  'absolute right-2 text-xs text-muted-foreground tabular-nums',
+                  minute === bounds.startMinute
+                    ? 'translate-y-0.5'
+                    : '-translate-y-1/2',
+                  minute === bounds.endMinute && 'hidden',
+                )}
                 style={{ top: offset(minute) }}
               >
                 {formatTimelineMinute(minute)}
@@ -86,12 +158,18 @@ export const AdminWeekGrid = ({
         </div>
 
         <div
-          className="grid min-w-0 flex-1"
+          className="flex min-w-0 flex-1 md:grid md:[grid-template-columns:var(--columns)]"
           style={{
-            gridTemplateColumns: `repeat(${visibleDays.length}, minmax(0, 1fr))`,
+            ['--columns' as string]: days
+              .map(day =>
+                isClosedDay(day) ? 'minmax(0, 0.45fr)' : 'minmax(0, 1fr)',
+              )
+              .join(' '),
           }}
         >
-          {visibleDays.map(day => {
+          {days.map(day => {
+            const closed = isClosedDay(day)
+            const past = day.dateKey < today
             const freeStarts = getFreeTimelineStarts(day)
             const lanes = assignTimelineLanes(
               day.appointments.map(appointment => ({
@@ -99,46 +177,80 @@ export const AdminWeekGrid = ({
                 endMinute: appointment.occupiedEndMinute,
               })),
             )
+            const closures = day.exceptions.filter(
+              exception => exception.type === 'UNAVAILABLE',
+            )
             return (
               <section
                 key={day.dateKey}
-                className={`min-w-0 border-r last:border-r-0 ${day.isToday ? 'bg-primary/5' : ''}`}
-                aria-label={day.label}
+                data-day={day.dateKey}
+                aria-label={capitalizeFirst(day.label)}
+                className={cn(
+                  'relative min-w-0 border-l',
+                  closed ? 'w-16 md:w-auto' : 'w-31 md:w-auto',
+                )}
               >
-                <div className="flex h-11 items-center justify-between gap-1 border-b px-2">
-                  <h3 className="truncate text-sm font-semibold">
-                    {capitalizeFirst(day.label.replace(/\s\d{4}$/, ''))}
-                    {day.appointments.some(a => a.hasVisualOverlap) ? (
-                      <span className="flex items-center gap-1 text-xs text-destructive">
-                        <AlertTriangle className="size-3 shrink-0" />{' '}
-                        Superposition
-                      </span>
-                    ) : null}
-                  </h3>
-                  {/* 44 px comme partout ailleurs : c'était le seul raccourci
-                      de l'agenda qu'on ne pouvait pas viser au doigt. */}
-                  <Link
-                    href={`/admin/appointments/new?date=${day.dateKey}`}
-                    aria-label={`Ajouter un rendez-vous le ${day.label}`}
-                    className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                <div className="sticky top-0 z-40 flex h-16 items-center justify-between gap-1 border-b bg-background pl-2 md:top-16">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDay(day.dateKey)}
+                    className="flex h-full min-w-0 flex-1 flex-col justify-center text-left md:pointer-events-none"
                   >
-                    <Plus className="size-4" />
-                  </Link>
+                    <span
+                      className={cn(
+                        'text-sm leading-none',
+                        day.isToday
+                          ? 'font-medium text-primary'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {day.isToday && !closed
+                        ? 'Aujourd’hui'
+                        : capitalizeFirst(formatCalendarWeekday(day.dateKey))}
+                    </span>
+                    <span
+                      className={cn(
+                        'mt-1 font-heading text-2xl leading-none',
+                        day.isToday && 'text-primary',
+                        closed && 'text-muted-foreground',
+                      )}
+                    >
+                      {day.dayNumber}
+                    </span>
+                  </button>
+                  {day.appointments.some(a => a.hasVisualOverlap) ? (
+                    <AlertTriangle
+                      className="mr-2 size-5 shrink-0 text-destructive"
+                      aria-label="Deux rendez-vous en même temps"
+                    />
+                  ) : null}
+                  {closed ? null : (
+                    <Link
+                      href={`/admin/appointments/new?date=${day.dateKey}`}
+                      aria-label={`Ajouter un rendez-vous le ${day.label}`}
+                      className="hidden size-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-brand-soft hover:text-primary lg:grid"
+                    >
+                      <Plus className="size-5" />
+                    </Link>
+                  )}
                 </div>
 
-                <div className="relative" style={{ height }}>
-                  {hourMarkers.map(minute => (
-                    <div
-                      key={minute}
-                      className="pointer-events-none absolute inset-x-0 border-t border-border/60"
-                      style={{ top: offset(minute) }}
-                    />
-                  ))}
+                <div className="relative bg-muted" style={{ height }}>
+                  {closed ? (
+                    <p className="px-2 pt-3 text-sm leading-snug text-muted-foreground">
+                      Fermé
+                      {closures[0]?.label ? (
+                        <span className="block wrap-anywhere">
+                          {closures[0].label}
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
 
                   {day.openings.map(opening => (
                     <div
-                      key={`${opening.startMinute}-${opening.endMinute}`}
-                      className="pointer-events-none absolute inset-x-0 bg-success-subtle/50"
+                      key={opening.startMinute}
+                      className="absolute inset-x-0 bg-card"
                       style={{
                         top: offset(opening.startMinute),
                         height:
@@ -148,24 +260,58 @@ export const AdminWeekGrid = ({
                     />
                   ))}
 
-                  {/* Un clic sur un blanc préremplit la bonne heure : c'est le
-                      geste le plus fréquent, il ne doit pas passer par un
-                      formulaire vide. */}
+                  {closed
+                    ? null
+                    : closures.map(closure => {
+                        const start = Math.max(
+                          closure.startMinute,
+                          bounds.startMinute,
+                        )
+                        const end = Math.min(
+                          closure.endMinute,
+                          bounds.endMinute,
+                        )
+                        return start < end ? (
+                          <div
+                            key={closure.id}
+                            className="absolute inset-x-0 z-10 overflow-hidden bg-muted px-2 py-1.5 text-sm leading-snug text-muted-foreground"
+                            style={{
+                              top: offset(start),
+                              height: (end - start) * PIXELS_PER_MINUTE,
+                            }}
+                          >
+                            Fermé
+                            {closure.label ? ` · ${closure.label}` : ''}
+                          </div>
+                        ) : null
+                      })}
+
+                  {hours.map(minute => (
+                    <div
+                      key={minute}
+                      className="pointer-events-none absolute inset-x-0 border-t"
+                      style={{ top: offset(minute) }}
+                    />
+                  ))}
+
+                  {/* Toucher un blanc pré-remplit l'heure. Hors du parcours au
+                      clavier : « + » en tête de colonne y mène sans cent
+                      cinquante arrêts. */}
                   {freeStarts.map(minute => {
-                    // La bande dessinée garde sa hauteur ; c'est la zone
-                    // cliquable qui déborde, et seulement dans le vide.
                     const touch = getQuickAddTouchPadding(
                       minute,
                       freeStarts,
                       bounds,
                       PIXELS_PER_MINUTE,
                     )
+                    const time = formatTimelineMinute(minute)
                     return (
                       <Link
                         key={minute}
-                        href={`/admin/appointments/new?date=${day.dateKey}&time=${formatTimelineMinute(minute)}`}
-                        aria-label={`Ajouter un rendez-vous le ${day.label} à ${formatTimelineMinute(minute)}`}
-                        className="group absolute inset-x-0.5 z-10 block focus:outline-none"
+                        href={`/admin/appointments/new?date=${day.dateKey}&time=${time}`}
+                        tabIndex={-1}
+                        aria-label={`Ajouter un rendez-vous le ${day.label} à ${time}`}
+                        className="group absolute inset-x-0.5 z-10 block"
                         style={{
                           top: offset(minute) - touch.top,
                           paddingTop: touch.top,
@@ -173,97 +319,69 @@ export const AdminWeekGrid = ({
                         }}
                       >
                         <span
-                          className="flex items-center justify-center overflow-hidden rounded-md border border-dashed border-transparent text-2xs font-medium leading-none text-success-strong transition group-hover:border-success-accent group-hover:bg-success-soft/80 group-focus:border-success group-focus:bg-success-soft"
+                          className="flex items-center gap-1 rounded-md px-2 text-xs leading-none font-medium text-primary tabular-nums opacity-0 group-hover:bg-brand-soft group-hover:opacity-100"
                           style={{
                             height: QUICK_ADD_STEP_MINUTES * PIXELS_PER_MINUTE,
                           }}
                         >
-                          <span className="inline-flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100 group-focus:opacity-100">
-                            <Plus className="size-3" />
-                            {formatTimelineMinute(minute)}
-                          </span>
+                          <Plus className="size-3.5" /> {time}
                         </span>
                       </Link>
-                    )
-                  })}
-
-                  {day.exceptions.map(exception => {
-                    const top = Math.max(
-                      exception.startMinute,
-                      bounds.startMinute,
-                    )
-                    const bottom = Math.min(
-                      exception.endMinute,
-                      bounds.endMinute,
-                    )
-                    if (top >= bottom) return null
-                    return (
-                      <div
-                        key={exception.id}
-                        className={`pointer-events-none absolute inset-x-0 z-20 overflow-hidden px-1.5 py-0.5 text-2xs font-semibold ${
-                          exception.type === 'UNAVAILABLE'
-                            ? 'bg-warning-soft/85 text-warning-strong'
-                            : 'bg-success-subtle/60 text-success-strong'
-                        }`}
-                        style={{
-                          top: offset(top),
-                          height: (bottom - top) * PIXELS_PER_MINUTE,
-                        }}
-                      >
-                        {exception.type === 'UNAVAILABLE' ? 'Fermé' : 'Ouvert'}
-                        {exception.label ? ` · ${exception.label}` : ''}
-                      </div>
                     )
                   })}
 
                   {day.appointments.map((appointment, index) => {
                     const lane = lanes[index] ?? { lane: 0, laneCount: 1 }
                     const width = 100 / lane.laneCount
+                    const left = lane.lane * width
+                    const hasMargins =
+                      appointment.occupiedStartMinute <
+                        appointment.startMinute ||
+                      appointment.occupiedEndMinute > appointment.endMinute
                     return (
-                      <Link
-                        key={appointment.id}
-                        href={`/admin/appointments/${appointment.id}?date=${day.dateKey}`}
-                        aria-label={`${formatTimelineMinute(appointment.startMinute)}, ${appointment.customerName}, ${appointment.serviceLabel}, ${statusLabels[appointment.status]}`}
-                        // Un soin d'un quart d'heure ne fait que 26 px : le
-                        // nom du soin y était coupé, et il fallait ouvrir le
-                        // rendez-vous pour savoir lequel c'était. Au survol et
-                        // au focus, le bloc reprend sa hauteur naturelle et
-                        // passe au-dessus des suivants — il ne cache rien tant
-                        // qu'on ne le vise pas.
-                        className={`group absolute z-30 h-[var(--block-height)] overflow-hidden rounded-lg border bg-background px-1.5 py-1 shadow-sm transition-shadow hover:z-40 hover:h-auto hover:min-h-[var(--block-height)] hover:shadow-md focus-visible:z-40 focus-visible:h-auto focus-visible:min-h-[var(--block-height)] ${appointmentTone(appointment.status, appointment.hasVisualOverlap)}`}
-                        style={
-                          {
-                            top: offset(appointment.occupiedStartMinute),
-                            '--block-height': `${Math.max(
-                              26,
-                              (appointment.occupiedEndMinute -
-                                appointment.occupiedStartMinute) *
+                      <div key={appointment.id}>
+                        {/* Installation et rangement : occupé, mais pas le soin. */}
+                        {hasMargins && appointment.status !== 'NO_SHOW' ? (
+                          <div
+                            className="pointer-events-none absolute z-10 rounded-md bg-brand-soft/45"
+                            style={{
+                              top: offset(appointment.occupiedStartMinute),
+                              height:
+                                (appointment.occupiedEndMinute -
+                                  appointment.occupiedStartMinute) *
                                 PIXELS_PER_MINUTE,
-                            )}px`,
-                            left: `calc(${lane.lane * width}% + 2px)`,
-                            width: `calc(${width}% - 4px)`,
-                            borderLeftColor: appointment.serviceColor,
-                            borderLeftWidth: 3,
-                          } as CSSProperties
-                        }
-                      >
-                        <span className="block text-2xs font-bold tabular-nums">
-                          {formatTimelineMinute(appointment.startMinute)}
-                        </span>
-                        <span className="block truncate text-2xs font-semibold group-hover:overflow-visible group-hover:whitespace-normal group-focus-visible:overflow-visible group-focus-visible:whitespace-normal">
-                          {appointment.customerName}
-                        </span>
-                        <span className="block truncate text-2xs text-muted-foreground group-hover:overflow-visible group-hover:whitespace-normal group-focus-visible:overflow-visible group-focus-visible:whitespace-normal">
-                          {appointment.serviceLabel}
-                        </span>
-                        {appointment.status === 'CONFIRMED' ? null : (
-                          <span className="block truncate text-2xs font-semibold text-muted-foreground">
-                            {statusLabels[appointment.status]}
-                          </span>
-                        )}
-                      </Link>
+                              left: `calc(${left}% + 2px)`,
+                              width: `calc(${width}% - 4px)`,
+                            }}
+                          />
+                        ) : null}
+                        <AppointmentBlock
+                          appointment={appointment}
+                          past={
+                            past ||
+                            (day.isToday &&
+                              appointment.endMinute <= currentMinute)
+                          }
+                          top={offset(appointment.startMinute)}
+                          left={left}
+                          width={width}
+                        />
+                      </div>
                     )
                   })}
+
+                  {/* Le fil de l'heure, la signature de la maison. */}
+                  {day.isToday &&
+                  currentMinute > bounds.startMinute &&
+                  currentMinute < bounds.endMinute ? (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-primary"
+                      style={{ top: offset(currentMinute) - 1 }}
+                    >
+                      <span className="absolute -top-1 -left-1.5 size-2.5 rounded-full bg-primary" />
+                    </div>
+                  ) : null}
                 </div>
               </section>
             )

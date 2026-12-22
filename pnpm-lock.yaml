@@ -188,12 +188,6 @@ importers:
       '@fontsource-variable/figtree':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/fraunces':
-        specifier: 5.3.2
-        version: 5.3.2
-      '@fontsource-variable/geist':
-        specifier: 5.3.1
-        version: 5.3.1
       '@fontsource/marcellus':
         specifier: 5.3.1
         version: 5.3.1
@@ -554,12 +548,6 @@ packages:
 
   '@fontsource-variable/figtree@5.3.1':
     resolution: {integrity: sha512-TIXA8zIYPrUg5Vk3dNvKxRcQdUxx8rXs4UWPg6/YCb1C5WhxQjsVc9KUMRAtyjiD1+Q7MZi13/34AbGTJWkiLw==}
-
-  '@fontsource-variable/fraunces@5.3.2':
-    resolution: {integrity: sha512-OGyiJOTaae2Wf6PO26LGuXTAgZTV11gb0vqs+F6xpmk5OkUvnCArlIT//2yV78XgYGvrgDPUJzC4Gq9jdso7DQ==}
-
-  '@fontsource-variable/geist@5.3.1':
-    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
 
   '@fontsource/marcellus@5.3.1':
     resolution: {integrity: sha512-Fb/9aP5tbrWsHyv7NtNsxFsISNGzYqDREtQgB3OXTT//gtr6tZoNl9+PD0keraTcuQfClmKYypz56MDn3PZMTg==}
@@ -4346,10 +4334,6 @@ snapshots:
   '@floating-ui/utils@0.2.12': {}
 
   '@fontsource-variable/figtree@5.3.1': {}
-
-  '@fontsource-variable/fraunces@5.3.2': {}
-
-  '@fontsource-variable/geist@5.3.1': {}
 
   '@fontsource/marcellus@5.3.1': {}
 

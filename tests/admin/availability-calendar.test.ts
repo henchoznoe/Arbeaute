@@ -86,10 +86,8 @@ describe('admin availability calendar', () => {
 })
 
 /**
- * Dans une pastille de 27 px, « 1 ouv. » et « 1 ferm. » s'affichaient tous deux
- * « 1 … » : il ne restait que la couleur pour dire si le jour ajoutait des
- * heures ou en retirait. Une ouverture exceptionnelle et des vacances sont
- * pourtant l'inverse l'une de l'autre.
+ * Une ouverture en plus et des vacances sont l'inverse l'une de l'autre : la
+ * case du calendrier le dit par un mot, jamais par la seule couleur.
  */
 describe('jours particuliers', () => {
   const CALENDAR = readFileSync(
@@ -114,13 +112,10 @@ describe('jours particuliers', () => {
     )
   })
 
-  it('distingue les deux natures par une icône, sans couper de mot', () => {
+  it('écrit le mot de chaque jour, sans l’abréger ni le couper', () => {
     expect(CALENDAR).toContain('describeExceptionDay(')
-    expect(CALENDAR).not.toContain('ouv.')
-    expect(CALENDAR).not.toContain('ferm.')
-    // `truncate` sur la pastille était la cause de « 1 … » : le nom se cache
-    // désormais tant que la place manque, au lieu de se couper.
-    expect(CALENDAR).not.toContain('truncate rounded bg-success-soft')
-    expect(CALENDAR).toContain('hidden lg:inline')
+    for (const word of ['Fermé', 'En partie', 'Ouvert'])
+      expect(CALENDAR).toContain(`'${word}'`)
+    expect(CALENDAR).not.toContain('truncate')
   })
 })

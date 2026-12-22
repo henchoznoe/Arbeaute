@@ -1,132 +1,117 @@
-import type { LucideIcon } from 'lucide-react'
+import { ExternalLink, LogOut } from 'lucide-react'
 import {
-  CalendarDays,
-  ChevronRight,
-  Clock3,
-  Database,
-  Gift,
-  Mail,
-  Settings2,
-  SlidersHorizontal,
-} from 'lucide-react'
-import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
-import { Link } from '@/components/ui/link'
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+  actionRowClass,
+  LinkRow,
+  rowListClass,
+} from '@/components/admin/admin-page'
+import { logoutAdmin } from '@/lib/actions/admin'
 
-interface SettingEntry {
-  href: string
-  icon: LucideIcon
-  title: string
-  description: string
-}
-
-const groups: Array<{ id: string; title: string; entries: SettingEntry[] }> = [
+const groups = [
   {
-    id: 'institut',
-    title: 'Institut',
+    title: 'L’institut',
     entries: [
       {
         href: '/admin/availability',
-        icon: Clock3,
         title: 'Horaires',
-        description: 'Semaine habituelle, fermetures et vacances.',
+        detail: 'Heures d’ouverture, vacances, jours particuliers',
       },
       {
         href: '/admin/services',
-        icon: Settings2,
         title: 'Prestations',
-        description: 'Soins, prix, durées et ordre sur le site.',
+        detail: 'Noms, prix, durées, photos',
       },
       {
         href: '/admin/packages',
-        icon: Gift,
         title: 'Forfaits',
-        description: 'Plusieurs séances, prix et soins autorisés.',
+        detail: 'Plusieurs séances à un seul prix',
       },
     ],
   },
   {
-    id: 'reservations',
-    title: 'Réservations et messages',
+    title: 'Réservations',
     entries: [
       {
         href: '/admin/settings/booking',
-        icon: SlidersHorizontal,
         title: 'Règles de réservation',
-        description: 'Délais, créneaux et demandes de dernière minute.',
+        detail: 'Combien de temps à l’avance on peut réserver',
+      },
+      {
+        href: '/admin/settings/agenda',
+        title: 'Jours de l’agenda',
+        detail: 'Cacher les jours où vous ne travaillez jamais',
       },
       {
         href: '/admin/emails',
-        icon: Mail,
-        title: 'E-mails',
-        description: 'Messages envoyés, échecs et limite gratuite.',
+        title: 'E-mails envoyés',
+        detail: 'Confirmations, rappels, messages non partis',
       },
     ],
   },
   {
-    id: 'administration',
-    title: 'Administration',
+    title: 'Le site',
     entries: [
       {
-        href: '/admin/settings/agenda',
-        icon: CalendarDays,
-        title: 'Affichage de l’agenda',
-        description: 'Jours visibles dans la semaine sur ordinateur.',
+        href: '/admin/activity',
+        title: 'Historique',
+        detail: 'Tout ce qui a été réservé ou changé',
       },
       {
         href: '/admin/data',
-        icon: Database,
-        title: 'Données',
-        description: 'Téléchargements, sauvegardes et anonymisation.',
+        title: 'Fichiers et sauvegardes',
+        detail: 'Relevé de l’année, listes, effacement de coordonnées',
       },
     ],
   },
-]
+] as const
 
-const SettingsScreen = () => {
-  return (
-    <AdminPage>
-      <AdminPageHeader
-        title="Réglages"
-        description="Choisissez ce que vous voulez changer."
-      />
-
-      <div className="mt-4 space-y-5">
-        {groups.map(group => (
-          <section key={group.id} aria-labelledby={`settings-${group.id}`}>
-            <h2
-              id={`settings-${group.id}`}
-              className="mb-2 text-sm font-semibold text-muted-foreground"
-            >
-              {group.title}
-            </h2>
-            <div className="overflow-hidden rounded-2xl border bg-card">
-              {group.entries.map((entry, index) => {
-                const Icon = entry.icon
-                return (
-                  <Link
-                    key={entry.href}
-                    href={entry.href}
-                    className={`flex min-h-16 items-center gap-3 px-4 py-3 transition hover:bg-muted focus-visible:bg-muted focus-visible:outline-none ${index ? 'border-t' : ''}`}
-                  >
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                      <Icon className="size-5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">{entry.title}</span>
-                      <span className="block text-xs leading-snug text-muted-foreground">
-                        {entry.description}
-                      </span>
-                    </span>
-                    <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-                  </Link>
-                )
-              })}
-            </div>
-          </section>
-        ))}
-      </div>
-    </AdminPage>
-  )
-}
+const SettingsScreen = () => (
+  <AdminPage>
+    <AdminPageHeader title="Réglages" />
+    {groups.map((group, index) => (
+      <AdminSection
+        key={group.title}
+        title={group.title}
+        className={index ? undefined : 'mt-7'}
+      >
+        <ul className={rowListClass}>
+          {group.entries.map(entry => (
+            <li key={entry.href}>
+              <LinkRow {...entry} />
+            </li>
+          ))}
+        </ul>
+      </AdminSection>
+    ))}
+    <ul className={`mt-12 ${rowListClass}`}>
+      <li>
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={actionRowClass}
+        >
+          <ExternalLink aria-hidden="true" />
+          <span className="group-hover:underline">Voir le site</span>
+        </a>
+      </li>
+      <li>
+        <button
+          type="button"
+          onClick={async () => {
+            await logoutAdmin()
+            window.location.assign('/admin/login')
+          }}
+          className={actionRowClass}
+        >
+          <LogOut aria-hidden="true" />
+          <span className="group-hover:underline">Se déconnecter</span>
+        </button>
+      </li>
+    </ul>
+  </AdminPage>
+)
 
 export default SettingsScreen

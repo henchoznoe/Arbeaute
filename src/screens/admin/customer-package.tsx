@@ -1,35 +1,38 @@
 import { useState } from 'react'
 import { useLoaderData } from 'react-router'
-import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
+import {
+  AdminPage,
+  AdminPageHeader,
+  AdminSection,
+  CheckRow,
+  rowListClass,
+} from '@/components/admin/admin-page'
+import { PackageCreditChoice } from '@/components/admin/package-credit-choice'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
+import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { SubmitButton } from '@/components/ui/submit-button'
 import {
   attachAppointmentsToPackage,
   cancelCustomerPackage,
-  decidePackageCredit,
   detachAppointmentFromPackage,
   extendCustomerPackage,
   updateCustomerPackageInstallments,
 } from '@/lib/actions/admin-customers'
-import type { AppointmentStatus } from '@/lib/admin/types'
+import { unusualStatus } from '@/lib/admin/appointment-status'
 import { useRefresh } from '@/lib/api/refresh'
-import {
-  formatInstallmentChoice,
-  getPackageCreditSummary,
-} from '@/lib/packages/domain'
+import { getPackageCreditSummary } from '@/lib/packages/domain'
 import {
   addLocalDays,
   formatAppointmentDate,
+  formatDayDate,
   getLocalDateKey,
 } from '@/lib/reservation/time'
-import { formatPrice } from '@/lib/utils/format'
+import { capitalizeFirst, formatPrice } from '@/lib/utils/format'
 import type { CustomerPackageResponse } from '@/pages/admin/customer-package'
-
-const appointmentStatusLabels: Record<AppointmentStatus, string> = {
-  CONFIRMED: 'Confirmé',
-  COMPLETED: 'Terminé',
-  CANCELLED: 'Annulé',
-  NO_SHOW: 'Absence',
-}
 
 const CustomerPackageScreen = () => {
   const { item, now: serverNow } = useLoaderData<CustomerPackageResponse>()
@@ -41,7 +44,8 @@ const CustomerPackageScreen = () => {
     item.sessions,
   )
   const expiry = item.expiresAt ? new Date(item.expiresAt) : null
-  const candidates = item.candidates
+  const active = item.status === 'ACTIVE'
+  const canBook = active && credits.remaining > 0
   const hasFutureAppointment = item.sessions.some(
     session =>
       session.appointment.status === 'CONFIRMED' &&
@@ -52,235 +56,245 @@ const CustomerPackageScreen = () => {
   )
 
   /** Un refus s'affiche en tête de page ; une réussite relit le forfait. */
-  const run = async (
-    change: () => Promise<{ ok: boolean; message: string }>,
-  ) => {
-    const result = await change()
+  const settle = (result: { ok: boolean; message: string }) => {
     setError(result.ok ? null : result.message)
     if (result.ok) router.refresh()
+    else window.scrollTo({ top: 0 })
   }
 
   return (
     <AdminPage>
       <AdminPageHeader
         backHref={`/admin/customers/${item.customerId}`}
-        backLabel="Client"
+        backLabel="Fiche du client"
         title={item.packageNameSnapshot}
-        description={`${credits.remaining} séance${credits.remaining > 1 ? 's' : ''} restante${credits.remaining > 1 ? 's' : ''} · prix total ${formatPrice(item.packagePriceCents)} · ${formatInstallmentChoice(item.installmentCount).toLowerCase()} sur place`}
+        aside={
+          active ? null : <StatusBadge variant="neutral">Annulé</StatusBadge>
+        }
+        description={`${formatPrice(item.packagePriceCents)}, ${expiry ? `valable jusqu’au ${formatDayDate(expiry)}` : 'la durée de validité commence au premier rendez-vous'}`}
       />
-      {error ? (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
-        >
-          {error}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+      <div className="mt-6 rounded-xl bg-brand-soft p-5">
+        <p className="text-xl font-medium">
+          {credits.remaining > 0
+            ? `Encore ${credits.remaining} séance${credits.remaining > 1 ? 's' : ''} sur ${item.sessionCountSnapshot}`
+            : `Les ${item.sessionCountSnapshot} séances sont prises`}
         </p>
-      ) : null}
-      {item.status === 'ACTIVE' &&
-      credits.remaining > 0 &&
-      (!expiry || expiry > now) ? (
-        <div className="mt-5">
-          <Link
-            href={`/admin/appointments/new?customerPackageId=${item.id}`}
-            className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground"
-          >
-            Planifier une séance
-          </Link>
-        </div>
-      ) : null}
-      <section className="mt-5 rounded-2xl border bg-card p-5">
-        <h2 className="font-semibold">Paiement sur place</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Modalité globale convenue avec la personne. Elle n’attribue pas un
-          montant à chaque rendez-vous.
-        </p>
-        <form
-          key={item.installmentCount}
-          action={formData =>
-            run(() =>
-              updateCustomerPackageInstallments(
-                item.id,
-                Number(formData.get('installmentCount')),
-              ),
-            )
-          }
-          className="mt-3 flex flex-wrap gap-2"
-        >
-          <select
-            name="installmentCount"
-            defaultValue={String(item.installmentCount)}
-            className="min-h-11 rounded-xl border bg-background px-3"
-          >
-            <option value="1">En une fois</option>
-            <option value="2">En 2 fois</option>
-            <option value="3">En 3 fois</option>
-          </select>
-          <button type="submit" className="rounded-xl border px-4">
-            Enregistrer
-          </button>
-        </form>
-      </section>
-      <section className="mt-5 rounded-2xl border bg-card p-5">
-        <h2 className="font-semibold">Validité</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {expiry
-            ? `Jusqu’au ${getLocalDateKey(expiry)}`
-            : 'Commencera au premier rendez-vous.'}
-        </p>
-        {item.status === 'ACTIVE' && expiry ? (
-          <form
-            action={formData =>
-              run(() =>
-                extendCustomerPackage(
-                  item.id,
-                  String(formData.get('expiresOn') ?? ''),
-                ),
-              )
-            }
-            className="mt-3 flex flex-wrap gap-2"
-          >
-            <input
-              type="date"
-              name="expiresOn"
-              required
-              min={addLocalDays(getLocalDateKey(expiry), 1)}
-              className="min-h-11 rounded-xl border bg-background px-3"
-            />
-            <button type="submit" className="rounded-xl border px-4">
-              Prolonger
-            </button>
-          </form>
+        {canBook && (!expiry || expiry > now) ? (
+          <Button asChild size="lg" className="mt-4 max-sm:w-full">
+            <Link href={`/admin/appointments/new?customerPackageId=${item.id}`}>
+              Ajouter une séance
+            </Link>
+          </Button>
         ) : null}
-      </section>
-      <section className="mt-4 rounded-2xl border bg-card p-5">
-        <h2 className="font-semibold">Séances</h2>
-        <div className="mt-3 space-y-2">
-          {item.sessions.map(session => (
-            <article key={session.id} className="rounded-xl border p-3">
-              <p className="font-medium">
-                {session.appointment.serviceNameSnapshot}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {formatAppointmentDate(new Date(session.appointment.startsAt))}{' '}
-                · {appointmentStatusLabels[session.appointment.status]}
-              </p>
-              {session.creditState === 'DECISION_REQUIRED' ? (
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(() => decidePackageCredit(session.id, 'COUNTED'))
-                    }
-                    className="rounded-lg border px-3 py-2 text-sm"
-                  >
-                    Compter cette séance
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(() => decidePackageCredit(session.id, 'RETURNED'))
-                    }
-                    className="rounded-lg border px-3 py-2 text-sm"
-                  >
-                    Rendre cette séance
-                  </button>
-                </div>
-              ) : (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {session.creditState === 'RETURNED'
-                    ? 'Séance rendue'
-                    : 'Crédit compté'}
-                </p>
-              )}
-              {session.appointment.status === 'CONFIRMED' &&
-              new Date(session.appointment.startsAt) > now ? (
-                <form
-                  action={() =>
-                    run(() => detachAppointmentFromPackage(session.id))
-                  }
-                  className="mt-3"
-                >
-                  <button
-                    type="submit"
-                    className="rounded-lg border px-3 py-2 text-sm"
-                  >
-                    Détacher du forfait
-                  </button>
-                </form>
-              ) : null}
-            </article>
-          ))}
-        </div>
-      </section>
-      {item.status === 'ACTIVE' &&
-      credits.remaining > 0 &&
-      candidates.length > 0 ? (
-        <section className="mt-4 rounded-2xl border bg-card p-5">
-          <h2 className="font-semibold">Rattacher des rendez-vous</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Vous pouvez en choisir plusieurs d’une même série.
-          </p>
+      </div>
+
+      {item.sessions.length ? (
+        <AdminSection title="Séances">
+          <ul className={rowListClass}>
+            {item.sessions.map(session => {
+              const { appointment } = session
+              const status = unusualStatus[appointment.status]
+              const upcoming =
+                appointment.status === 'CONFIRMED' &&
+                new Date(appointment.startsAt) > now
+              return (
+                <li key={session.id} className="py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link
+                      href={`/admin/appointments/${appointment.id}`}
+                      className="text-lg leading-snug font-medium underline-offset-4 hover:underline"
+                    >
+                      {capitalizeFirst(
+                        formatAppointmentDate(new Date(appointment.startsAt)),
+                      )}
+                    </Link>
+                    {status ? (
+                      <StatusBadge variant={status.variant}>
+                        {status.label}
+                      </StatusBadge>
+                    ) : null}
+                  </div>
+                  <p className="text-muted-foreground">
+                    {appointment.serviceNameSnapshot}
+                    {session.creditState === 'RETURNED'
+                      ? ', séance redonnée'
+                      : status && session.creditState === 'COUNTED'
+                        ? ', comptée comme utilisée'
+                        : ''}
+                  </p>
+                  {session.creditState === 'DECISION_REQUIRED' ? (
+                    <>
+                      <p className="mt-3 font-medium">
+                        Cette séance n’a pas eu lieu. Qu’en faites-vous ?
+                      </p>
+                      <PackageCreditChoice
+                        sessionId={session.id}
+                        onDone={settle}
+                      />
+                    </>
+                  ) : null}
+                  {upcoming ? (
+                    <form
+                      action={async () =>
+                        settle(await detachAppointmentFromPackage(session.id))
+                      }
+                      className="mt-2"
+                    >
+                      <SubmitButton
+                        variant="outline"
+                        size="sm"
+                        pendingLabel="Un instant…"
+                      >
+                        Sortir du forfait
+                      </SubmitButton>
+                    </form>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        </AdminSection>
+      ) : null}
+
+      {canBook && item.candidates.length > 0 ? (
+        <AdminSection
+          title="Ajouter des rendez-vous déjà pris"
+          description="Cochez ceux qui font partie de ce forfait"
+        >
           <form
-            action={formData =>
-              run(() =>
-                attachAppointmentsToPackage(
+            action={async formData =>
+              settle(
+                await attachAppointmentsToPackage(
                   item.id,
                   formData.getAll('appointmentId').map(String),
                 ),
               )
             }
-            className="mt-3 space-y-2"
           >
-            {candidates.map(appointment => (
-              <label
-                key={appointment.id}
-                className="flex cursor-pointer items-center gap-3 rounded-xl border p-3"
-              >
-                <input
-                  type="checkbox"
+            <div className={rowListClass}>
+              {item.candidates.map(appointment => (
+                <CheckRow
+                  key={appointment.id}
                   name="appointmentId"
                   value={appointment.id}
+                  label={capitalizeFirst(
+                    formatAppointmentDate(new Date(appointment.startsAt)),
+                  )}
+                  help={appointment.serviceNameSnapshot}
                 />
-                <span className="text-sm">
-                  {appointment.serviceNameSnapshot}
-                  <span className="block text-xs text-muted-foreground">
-                    {formatAppointmentDate(new Date(appointment.startsAt))}
-                  </span>
-                </span>
-              </label>
-            ))}
-            <button
-              type="submit"
-              className="rounded-lg border px-3 py-2 text-sm"
+              ))}
+            </div>
+            <SubmitButton
+              variant="outline"
+              pendingLabel="Un instant…"
+              className="mt-4"
             >
-              Rattacher la sélection
-            </button>
+              Ajouter au forfait
+            </SubmitButton>
           </form>
-        </section>
+        </AdminSection>
       ) : null}
-      {item.status === 'ACTIVE' ? (
-        <section className="mt-4 rounded-2xl border border-destructive/30 bg-card p-5">
-          <h2 className="font-semibold">Annuler ce forfait</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {hasFutureAppointment
-              ? 'Annulez ou détachez d’abord les rendez-vous à venir.'
-              : hasPendingDecision
-                ? 'Décidez d’abord si la séance annulée ou manquée doit être comptée.'
-                : 'Cette action ferme le forfait. Son historique reste consultable.'}
-          </p>
-          <form
-            action={() => run(() => cancelCustomerPackage(item.id))}
-            className="mt-3"
+
+      <AdminSection title="Paiement et durée">
+        <form
+          key={item.installmentCount}
+          action={async formData =>
+            settle(
+              await updateCustomerPackageInstallments(
+                item.id,
+                Number(formData.get('installmentCount')),
+              ),
+            )
+          }
+          className="flex flex-wrap items-end gap-2"
+        >
+          <FormField
+            controlId="package-installments"
+            label="Paiement sur place"
+            className="min-w-52 flex-1 sm:max-w-xs"
           >
-            <button
-              type="submit"
-              disabled={hasFutureAppointment || hasPendingDecision}
-              className="rounded-xl border border-destructive/40 px-4 py-2 text-destructive disabled:opacity-50"
+            <select
+              id="package-installments"
+              name="installmentCount"
+              defaultValue={String(item.installmentCount)}
+              className={formControlClass}
             >
-              Annuler le forfait
-            </button>
+              <option value="1">En une fois</option>
+              <option value="2">En 2 fois</option>
+              <option value="3">En 3 fois</option>
+            </select>
+          </FormField>
+          <SubmitButton variant="outline" size="lg" pendingLabel="Un instant…">
+            Enregistrer
+          </SubmitButton>
+        </form>
+        {active && expiry ? (
+          <form
+            action={async formData =>
+              settle(
+                await extendCustomerPackage(
+                  item.id,
+                  String(formData.get('expiresOn') ?? ''),
+                ),
+              )
+            }
+            className="mt-6 flex flex-wrap items-end gap-2"
+          >
+            <FormField
+              controlId="package-expiry"
+              label="Prolonger jusqu’au"
+              className="min-w-52 flex-1 sm:max-w-xs"
+            >
+              <input
+                id="package-expiry"
+                type="date"
+                name="expiresOn"
+                required
+                min={addLocalDays(getLocalDateKey(expiry), 1)}
+                className={formControlClass}
+              />
+            </FormField>
+            <SubmitButton
+              variant="outline"
+              size="lg"
+              pendingLabel="Un instant…"
+            >
+              Prolonger
+            </SubmitButton>
           </form>
-        </section>
+        ) : null}
+      </AdminSection>
+
+      {active ? (
+        <AdminSection
+          title="Annuler ce forfait"
+          description={
+            hasFutureAppointment
+              ? 'Annulez d’abord les rendez-vous à venir, ou sortez-les du forfait.'
+              : hasPendingDecision
+                ? 'Décidez d’abord de la séance qui n’a pas eu lieu.'
+                : 'Plus aucune séance ne pourra être prise. Les rendez-vous passés restent visibles.'
+          }
+        >
+          <ConfirmDialog
+            title="Annuler ce forfait ?"
+            description="Plus aucune séance ne pourra être prise avec ce forfait."
+            confirmLabel="Oui, annuler ce forfait"
+            cancelLabel="Non, le garder"
+            onConfirm={async () => settle(await cancelCustomerPackage(item.id))}
+            trigger={
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={hasFutureAppointment || hasPendingDecision}
+              >
+                Annuler le forfait
+              </Button>
+            }
+          />
+        </AdminSection>
       ) : null}
     </AdminPage>
   )

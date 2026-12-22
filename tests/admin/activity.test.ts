@@ -40,7 +40,7 @@ describe('describeActivity', () => {
     )
     expect(item.title).toBe('Rendez-vous déplacé')
     expect(item.actor).toBe('Depuis le site')
-    expect(item.subject).toBe('Léa Müller · Visage — Soin éclat')
+    expect(item.subject).toBe('Léa Müller, Visage — Soin éclat')
     expect(item.details[0]).toMatch(/^Nouvel horaire : /)
     expect(item.details[1]).toMatch(/^Ancien horaire : /)
     expect(item.details.some(detail => detail.startsWith('Horaire :'))).toBe(

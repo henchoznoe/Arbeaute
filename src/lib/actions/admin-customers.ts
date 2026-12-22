@@ -1,8 +1,4 @@
-import type {
-  AdminCustomerSearchPage,
-  AdminSearchInput,
-  AdminSearchPage,
-} from '@/lib/admin/search'
+import type { AdminCustomerSearchPage } from '@/lib/admin/search'
 import { apiSend, query } from '@/lib/api/client'
 
 /**
@@ -17,11 +13,7 @@ interface ActionResult {
   message: string
 }
 
-export interface AdminSearchActionResult extends ActionResult {
-  result?: AdminSearchPage
-}
-
-export interface AdminCustomerSearchActionResult extends ActionResult {
+interface AdminCustomerSearchActionResult extends ActionResult {
   result?: AdminCustomerSearchPage
 }
 
@@ -42,13 +34,6 @@ const send = async (path: string, body?: unknown): Promise<ActionResult> =>
     ok: false,
     message: NETWORK_ERROR,
   }
-
-export const searchAdminAppointments = (
-  input: AdminSearchInput,
-): Promise<AdminSearchActionResult> =>
-  read(
-    `/api/admin/search/appointments${query({ ...input, page: String(input.page) })}`,
-  )
 
 export const searchAdminCustomerPage = (input: {
   query: string

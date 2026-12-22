@@ -238,9 +238,8 @@ export const installTargets = {
     manifestPath: PUBLIC_MANIFEST_PATH,
     appleTitle: siteConfig.shortName,
     icon: '/favicon/android-chrome-192x192.png',
-    title: "Installez l'app Arbeauté",
-    description:
-      'Vos prestations et vos rendez-vous en un geste, directement depuis votre écran d’accueil.',
+    title: 'Arbeauté sur votre écran d’accueil',
+    description: 'Réserver et retrouver vos rendez-vous en un geste.',
     dismissKey: 'arbeaute:install-dismissed:public',
     /** Un refus n'est plus sollicité pendant 60 jours. */
     dismissDays: 60,
@@ -252,9 +251,9 @@ export const installTargets = {
     manifestPath: ADMIN_MANIFEST_PATH,
     appleTitle: 'Arbeauté Admin',
     icon: '/favicon/admin/icon-192.png',
-    title: "Installez l'app Admin",
+    title: 'L’agenda sur votre écran d’accueil',
     description:
-      'Votre agenda Arbeauté toujours à portée de main, sans passer par le navigateur.',
+      'Il s’ouvre comme une application, sans chercher l’adresse du site.',
     dismissKey: 'arbeaute:install-dismissed:admin',
     dismissDays: 30,
     delayMs: 1500,

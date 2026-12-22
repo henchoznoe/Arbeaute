@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { Notice } from '@/components/admin/admin-page'
 import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import { MAIN_CONTENT_ID } from '@/components/ui/skip-link'
@@ -25,39 +26,36 @@ const AdminLoginPage = () => {
   return (
     <main
       id={MAIN_CONTENT_ID}
-      className="flex min-h-screen items-center justify-center px-6 py-16"
+      className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-16"
     >
-      <section className="w-full max-w-sm rounded-3xl border bg-card p-8 shadow-xl shadow-brand-soft/40">
-        <Link href="/" className="font-heading text-xl font-bold">
-          Arbeauté
-        </Link>
-        <h1 className="mt-8 text-2xl font-semibold">Administration</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Saisissez le mot de passe de l’institut.
-        </p>
-
-        <form action={signIn} className="mt-8 space-y-4">
-          <FormField controlId="password" label="Mot de passe">
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              className={formControlClass}
-            />
-          </FormField>
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              Connexion impossible. Vérifiez le mot de passe ou réessayez plus
-              tard.
-            </p>
-          ) : null}
-          <SubmitButton pendingLabel="Connexion…" size="lg" className="w-full">
-            Se connecter
-          </SubmitButton>
-        </form>
-      </section>
+      <h1 className="font-heading text-title">L’agenda de l’institut</h1>
+      <form action={signIn} className="mt-8 space-y-5">
+        <FormField controlId="password" label="Votre mot de passe">
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            className={formControlClass}
+          />
+        </FormField>
+        {error ? (
+          <Notice tone="danger">
+            Connexion impossible. Vérifiez le mot de passe. Après cinq essais,
+            il faut attendre un quart d’heure.
+          </Notice>
+        ) : null}
+        <SubmitButton pendingLabel="Un instant…" size="lg" className="w-full">
+          Se connecter
+        </SubmitButton>
+      </form>
+      <Link
+        href="/"
+        className="mt-6 inline-flex min-h-11 items-center self-start text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Aller au site
+      </Link>
     </main>
   )
 }

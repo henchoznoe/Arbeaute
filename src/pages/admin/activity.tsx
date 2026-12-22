@@ -6,7 +6,7 @@ import { adminGet } from '@/lib/api/admin'
 
 const screen = () => import('@/screens/admin/activity')
 
-export const meta = () => adminMeta('Activité')
+export const meta = () => adminMeta('Historique')
 
 /** Ce que renvoie `GET /api/admin/activity?topic=&page=`. */
 export interface ActivityResponse {
