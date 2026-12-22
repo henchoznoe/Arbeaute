@@ -1,11 +1,10 @@
 FROM composer:2 AS composer
 
 FROM php:8.5-apache AS development
-# Client MariaDB : `cron.php backup` lance mysqldump, comme chez Hostinger.
 # pdo_pgsql : `bin/import-export.php` lit la base Neon de la version Vercel.
 # GD avec JPEG, PNG et WebP : les photos envoyées depuis l'administration sont
 # redimensionnées et converties en WebP, comme le fait PHP chez Hostinger.
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip mariadb-client libjpeg62-turbo-dev libpng-dev libwebp-dev libpq-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip libjpeg62-turbo-dev libpng-dev libwebp-dev libpq-dev \
     && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install pdo_mysql pdo_pgsql gd exif \
     && a2enmod rewrite headers expires \

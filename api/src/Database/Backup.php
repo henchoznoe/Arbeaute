@@ -5,71 +5,47 @@ declare(strict_types=1);
 namespace Arbeaute\Database;
 
 use DateTimeImmutable;
+use PDO;
 use RuntimeException;
 
 /**
- * La sauvegarde de la nuit, à la place de `scripts/backup-local.sh` : un
- * `mysqldump` compressé dans un dossier privé, hors de `public_html`, gardé
- * quatorze jours. Les sauvegardes de Hostinger restent un second filet.
+ * La sauvegarde de la nuit : toute la base en SQL compressé, dans un dossier
+ * privé hors de `public_html`, gardée quatorze jours. Les sauvegardes de
+ * Hostinger restent un second filet.
  *
- * Le mot de passe passe par un fichier d'options temporaire (droits 600),
- * jamais par la ligne de commande, que `ps` montrerait.
+ * Écrite en PHP et non par `mysqldump` : l'hébergement interdit à PHP de
+ * lancer un autre programme (`proc_open` désactivé).
  */
 final readonly class Backup
 {
     public const int KEEP_DAYS = 14;
 
-    public function __construct(private DatabaseConfig $database, private string $directory)
+    public function __construct(private PDO $pdo, private string $directory)
     {
     }
 
     /** @return string le fichier écrit */
     public function run(DateTimeImmutable $now): string
     {
-        if (!function_exists('proc_open')) {
-            throw new RuntimeException('proc_open est désactivé : la sauvegarde ne peut pas lancer mysqldump.');
-        }
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0700, true) && !is_dir($this->directory)) {
             throw new RuntimeException("Dossier de sauvegarde impossible à créer : {$this->directory}");
         }
-        $options = tempnam(sys_get_temp_dir(), 'arbeaute-dump');
-        if ($options === false) {
-            throw new RuntimeException('Fichier d’options temporaire impossible à créer.');
-        }
-        chmod($options, 0600);
-        file_put_contents($options, sprintf("[client]\nhost=%s\nport=%d\nuser=%s\npassword=\"%s\"\n", $this->database->host, $this->database->port, $this->database->user, addcslashes($this->database->password, '"\\')));
         $target = sprintf('%s/arbeaute-%s.sql.gz', $this->directory, $now->format('Y-m-d-His'));
         $partial = $target . '.partial';
+        // Créé vide en 600 d'abord : les données ne sont jamais lisibles par d'autres.
+        if (!touch($partial) || !chmod($partial, 0600) || ($gzip = gzopen($partial, 'wb6')) === false) {
+            throw new RuntimeException("Écriture impossible : {$partial}");
+        }
         try {
-            // --single-transaction : une copie cohérente sans bloquer les réservations ;
-            // --no-tablespaces : le compte mutualisé n'a pas le droit PROCESS.
-            $command = [self::dumper(), '--defaults-extra-file=' . $options, '--single-transaction', '--no-tablespaces', '--triggers', '--default-character-set=utf8mb4', $this->database->name];
-            $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-            if (!is_resource($process)) {
-                throw new RuntimeException('mysqldump n’a pas pu être lancé.');
-            }
-            $gzip = gzopen($partial, 'wb6');
-            if ($gzip === false) {
-                throw new RuntimeException("Écriture impossible : {$partial}");
-            }
-            while (!feof($pipes[1])) {
-                $chunk = fread($pipes[1], 1 << 16);
-                if ($chunk !== false && $chunk !== '') {
-                    gzwrite($gzip, $chunk);
+            $this->dump(static function (string $sql) use ($gzip): void {
+                if (gzwrite($gzip, $sql . "\n") !== strlen($sql) + 1) {
+                    throw new RuntimeException('Écriture de la sauvegarde interrompue (disque plein ?).');
                 }
+            });
+            if (!gzclose($gzip) || !rename($partial, $target)) {
+                throw new RuntimeException("Sauvegarde impossible à terminer : {$target}");
             }
-            gzclose($gzip);
-            $errors = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $code = proc_close($process);
-            if ($code !== 0) {
-                throw new RuntimeException('mysqldump a échoué (' . $code . ') : ' . trim($errors));
-            }
-            chmod($partial, 0600);
-            rename($partial, $target);
         } finally {
-            @unlink($options);
             if (is_file($partial)) {
                 @unlink($partial);
             }
@@ -79,17 +55,39 @@ final readonly class Backup
         return $target;
     }
 
-    /** `mariadb-dump` sur les MariaDB récents, `mysqldump` ailleurs (Hostinger). */
-    private static function dumper(): string
+    /** @param callable(string): void $write */
+    private function dump(callable $write): void
     {
-        foreach (['mariadb-dump', 'mysqldump'] as $binary) {
-            foreach (explode(PATH_SEPARATOR, (string) getenv('PATH') ?: '/usr/bin:/bin') as $directory) {
-                if (is_executable("{$directory}/{$binary}")) {
-                    return "{$directory}/{$binary}";
+        $write("SET NAMES utf8mb4;\nSET time_zone = '+00:00';\nSET FOREIGN_KEY_CHECKS = 0;");
+        // Un instantané cohérent, sans bloquer les réservations.
+        $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $this->pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+        try {
+            foreach (Sql::rows($this->pdo, "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME") as $table) {
+                $name = Row::string($table, 'name');
+                $write("DROP TABLE IF EXISTS `{$name}`;\n" . Row::string(Sql::rows($this->pdo, "SHOW CREATE TABLE `{$name}`")[0] ?? [], 'Create Table') . ';');
+                $rows = Sql::run($this->pdo, "SELECT * FROM `{$name}`");
+                while (is_array($row = $rows->fetch(PDO::FETCH_ASSOC))) {
+                    $values = array_map(fn (mixed $value): string => match (true) {
+                        $value === null => 'NULL',
+                        is_int($value) => (string) $value,
+                        is_scalar($value) => $this->pdo->quote((string) $value),
+                        default => throw new RuntimeException("Valeur inattendue dans {$name}."),
+                    }, $row);
+                    $write("INSERT INTO `{$name}` (`" . implode('`, `', array_keys($row)) . '`) VALUES (' . implode(', ', $values) . ');');
                 }
             }
+            // Après les données, pour que les règles ne rejugent pas l'historique.
+            $write('DELIMITER $$');
+            foreach (Sql::rows($this->pdo, 'SELECT TRIGGER_NAME AS name FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() ORDER BY EVENT_OBJECT_TABLE, ACTION_TIMING, EVENT_MANIPULATION, ACTION_ORDER') as $trigger) {
+                $sql = Row::string(Sql::rows($this->pdo, 'SHOW CREATE TRIGGER `' . Row::string($trigger, 'name') . '`')[0] ?? [], 'SQL Original Statement');
+                // Sans DEFINER : restaurable avec l'utilisateur d'une autre base.
+                $write(preg_replace('/^CREATE DEFINER=\S+ /', 'CREATE ', $sql) . '$$');
+            }
+            $write("DELIMITER ;\nSET FOREIGN_KEY_CHECKS = 1;");
+        } finally {
+            $this->pdo->exec('ROLLBACK');
         }
-        throw new RuntimeException('Ni mariadb-dump ni mysqldump n’est installé.');
     }
 
     /** Ne retire que nos propres archives, et jamais la dernière. */
