@@ -7,7 +7,8 @@ ORIGIN=${SITE_ORIGIN:?Configurer SITE_ORIGIN}
   echo 'SITE_ORIGIN doit être https://www.arbeaute-bulle.ch ou le domaine temporaire Hostinger' >&2
   exit 1
 }
-CURL=(curl --disable --silent --show-error --max-time 20)
+# Le cookie d'aperçu contrôle le vrai site même pendant une maintenance.
+CURL=(curl --disable --silent --show-error --max-time 20 --cookie apercu=1)
 
 expect_status() {
   local expected=$1 path=$2 status

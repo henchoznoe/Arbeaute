@@ -2,7 +2,11 @@ Options -Indexes
 DirectorySlash Off
 DirectoryIndex index.html
 ErrorDocument 404 /404/index.html
+ErrorDocument 503 /maintenance.html
 RewriteEngine On
+
+# Validation du certificat SSL : jamais redirigée ni refusée.
+RewriteRule ^\.well-known/ - [L]
 
 # Un seul hôte public, celui que Google connaît depuis toujours :
 # https://www.arbeaute-bulle.ch. Le domaine nu et http y redirigent.
@@ -12,6 +16,16 @@ RewriteRule ^ https://www.arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
 RewriteCond %{HTTP_HOST} ^www\.arbeaute-bulle\.ch$ [NC]
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://www.arbeaute-bulle.ch%{REQUEST_URI} [R=301,L,NE]
+
+# Maintenance : active tant que `maintenance.enable` existe à côté de ce
+# fichier (le déploiement n'y touche pas). `/?apercu=1` pose un cookie qui
+# laisse voir le site avant sa réouverture. L'API a la même règle.
+RewriteCond %{DOCUMENT_ROOT}/maintenance.enable -f
+RewriteCond %{QUERY_STRING} ^apercu=1$
+RewriteRule ^$ /? [CO=apercu:1:%{SERVER_NAME}:720:/,R=302,L]
+RewriteCond %{DOCUMENT_ROOT}/maintenance.enable -f
+RewriteCond %{HTTP_COOKIE} !(^|;\s*)apercu=1(;|$)
+RewriteRule !^(maintenance\.html$|favicon/|api(/|$)) - [R=503,L]
 
 # L'API a son propre contrôleur frontal et ses propres protections.
 RewriteRule ^api(?:/|$) - [L]
