@@ -10,7 +10,8 @@ use Arbeaute\Support\French;
 use DateTimeImmutable;
 
 /**
- * Port de `lib/email/templates.ts` : les neuf e-mails, en texte et en HTML.
+ * Les neuf e-mails, en texte et en HTML, dans la même composition : ce qui se
+ * passe en titre, quand et quoi dans un bloc, une phrase, puis quoi faire.
  *
  * Fonctions pures, sans base ni réseau : chaque gabarit est vérifié par
  * `tests/Mail/TemplatesTest.php`. Le vocabulaire suit `docs/vocabulaire.md`.
@@ -32,18 +33,29 @@ use DateTimeImmutable;
  *   periodLabel: string, visitCount: int, workedLabel: string, revenueCents: int,
  *   noShowCount: int, topServiceLabel: ?string, upcomingCount: int
  * }
+ * @phpstan-type Action array{label: string, url: string}
+ * @phpstan-type Card array{when?: string, before?: ?string, lines: list<string>, dates?: list<string>, rows?: list<array{string, string}>}
  */
 final class Templates
 {
-    public const string OWNER = 'Arzu Yurdakul';
     public const string REALDEALS_INSTRUCTION = 'Bon Realdeals à présenter sur place';
+
+    private const string CHANGE_RULE = 'Vous pouvez déplacer ou annuler jusqu’à 24 heures avant. Après, la séance est due à 100 %.';
 
     /**
      * Couleurs écrites en dur : les variables CSS ne fonctionnent pas dans un
-     * client de messagerie. Elles reprennent les jetons `brand`.
+     * client de messagerie. Elles reprennent les jetons du site public.
      */
-    private const string BUTTON_BACKGROUND = '#9c5566';
-    private const string BUTTON_TEXT = '#ffffff';
+    private const string PLUM = '#7a2444';
+    private const string INK = '#2a1420';
+    private const string MUTED = '#6b5560';
+    private const string POWDER = '#f1dcdf';
+    private const string LINE = '#e6cdd2';
+    private const string PAPER = '#fefbfb';
+
+    /** Marcellus et Figtree n'existent pas dans les messageries. */
+    private const string SERIF = "Georgia,'Times New Roman',serif";
+    private const string SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
     /**
      * @param AppointmentMail $data
@@ -52,18 +64,17 @@ final class Templates
     public static function confirmation(array $data, string $site): array
     {
         $opensPackage = ($data['package']['isInitialAppointment'] ?? false) === true;
-        $title = $opensPackage ? 'Votre forfait est confirmé' : 'Votre rendez-vous est confirmé';
-        $intro = $opensPackage
-            ? 'Bonjour ' . self::greeting($data) . ', votre forfait et votre premier rendez-vous sont bien enregistrés.'
-            : 'Bonjour ' . self::greeting($data) . ', votre rendez-vous est bien enregistré.';
-        $closing = 'Pour le déplacer ou l’annuler, votre adresse e-mail suffit.';
-        $actions = [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])];
 
-        return [
-            'subject' => ($opensPackage ? 'Forfait confirmé' : 'Rendez-vous confirmé') . ' — ' . self::moment($data['startsAt']),
-            'text' => self::lines([$intro, '', ...self::summaryText($data), '', $closing, ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap($title, [self::e($intro), ...self::summaryHtml($data), self::e($closing)], $actions),
-        ];
+        return self::compose(
+            $site,
+            ($opensPackage ? 'Forfait confirmé : ' : 'Rendez-vous confirmé : ') . self::shortMoment($data['startsAt']),
+            self::greeting($data),
+            $opensPackage ? 'Votre forfait est confirmé' : 'Votre rendez-vous est confirmé',
+            'taken',
+            ['when' => self::moment($data['startsAt']), 'lines' => self::serviceLines($data)],
+            [self::CHANGE_RULE],
+            [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])],
+        );
     }
 
     /**
@@ -72,15 +83,20 @@ final class Templates
      */
     public static function rescheduled(array $data, string $site): array
     {
-        $previous = isset($data['previousStartsAt']) ? 'Ancien horaire : ' . self::moment($data['previousStartsAt']) . '.' : null;
-        $intro = 'Bonjour ' . self::greeting($data) . ', votre rendez-vous a bien été déplacé.';
-        $actions = [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])];
-
-        return [
-            'subject' => 'Rendez-vous déplacé — ' . self::moment($data['startsAt']),
-            'text' => self::lines([$intro, ...($previous === null ? [] : ['', $previous]), '', ...self::summaryText($data), '', ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap('Votre rendez-vous a été déplacé', [self::e($intro), ...($previous === null ? [] : [self::e($previous)]), ...self::summaryHtml($data)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Rendez-vous déplacé : ' . self::shortMoment($data['startsAt']),
+            self::greeting($data),
+            'Votre rendez-vous est déplacé',
+            'taken',
+            [
+                'when' => self::moment($data['startsAt']),
+                'before' => isset($data['previousStartsAt']) ? self::moment($data['previousStartsAt']) : null,
+                'lines' => self::serviceLines($data),
+            ],
+            [self::CHANGE_RULE],
+            [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])],
+        );
     }
 
     /**
@@ -89,31 +105,16 @@ final class Templates
      */
     public static function cancelled(array $data, string $site): array
     {
-        $package = $data['package'] ?? null;
-        $intro = 'Bonjour ' . self::greeting($data) . ', votre rendez-vous a bien été annulé.';
-        $closing = $package !== null
-            ? 'L’institut décidera si cette séance est comptée ou rendue à votre forfait. Le solde sera visible dans « Mes rendez-vous ».'
-            : 'Vous pouvez en reprendre un quand vous le souhaitez.';
-        $actions = [['label' => 'Prendre un rendez-vous', 'url' => $site . '/reservation']];
-        $when = self::moment($data['startsAt']);
-
-        return [
-            'subject' => "Rendez-vous annulé — {$when}",
-            'text' => self::lines([
-                $intro, '',
-                ...($package === null ? [] : ['Forfait : ' . $package['name']]),
-                'Soin : ' . $data['serviceLabel'],
-                "Était prévu le : {$when}",
-                '', $closing, ...self::actionsText($actions), '', ...self::textFooter(),
-            ]),
-            'html' => self::wrap('Votre rendez-vous a été annulé', [
-                self::e($intro),
-                ...($package === null ? [] : ['<strong>Forfait :</strong> ' . self::e($package['name'])]),
-                '<strong>Soin :</strong> ' . self::e($data['serviceLabel']),
-                '<strong>Était prévu le :</strong> ' . self::e($when),
-                self::e($closing),
-            ], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Rendez-vous annulé : ' . self::shortMoment($data['startsAt']),
+            self::greeting($data),
+            'Votre rendez-vous est annulé',
+            'gone',
+            ['when' => self::moment($data['startsAt']), 'lines' => [$data['serviceLabel']]],
+            isset($data['package']) ? ['Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».'] : [],
+            [['label' => 'Prendre un autre rendez-vous', 'url' => $site . '/reservation']],
+        );
     }
 
     /**
@@ -125,17 +126,18 @@ final class Templates
      */
     public static function reminder(array $data, ?DateTimeImmutable $changeDeadline, string $site): array
     {
-        $intro = 'Bonjour ' . self::greeting($data) . ', un petit rappel pour votre rendez-vous chez ' . Contact::NAME . '.';
-        $closing = $changeDeadline !== null
-            ? 'Vous pouvez le déplacer ou l’annuler en ligne jusqu’au ' . self::moment($changeDeadline) . '.'
-            : 'Un empêchement ? Répondez à ce message ou appelez-nous dès que possible au ' . Contact::PHONE . '.';
-        $actions = $changeDeadline !== null ? [self::manageAction($site, $data['customerEmail'])] : [];
-
-        return [
-            'subject' => 'Rappel — votre rendez-vous ' . self::moment($data['startsAt']),
-            'text' => self::lines([$intro, '', ...self::summaryText($data), '', $closing, ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap('Votre rendez-vous approche', [self::e($intro), ...self::summaryHtml($data), self::e($closing)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Rappel : rendez-vous ' . self::shortMoment($data['startsAt']),
+            self::greeting($data),
+            'Votre rendez-vous approche',
+            'taken',
+            ['when' => self::moment($data['startsAt']), 'lines' => self::serviceLines($data)],
+            [$changeDeadline !== null
+                ? 'Un empêchement ? Vous pouvez déplacer ou annuler jusqu’au ' . self::moment($changeDeadline) . '. Après, la séance est due à 100 %.'
+                : 'Un empêchement ? Appelez Arzu dès que possible. En cas d’absence, la séance est due à 100 %.'],
+            [$changeDeadline !== null ? self::manageAction($site, $data['customerEmail']) : self::callAction()],
+        );
     }
 
     /**
@@ -149,28 +151,17 @@ final class Templates
     public static function series(array $data, array $occurrences, string $site): array
     {
         $count = count($occurrences);
-        $intro = 'Bonjour ' . self::greeting($data) . ", vos {$count} rendez-vous sont bien enregistrés.";
-        $closing = 'Pour en déplacer un ou l’annuler, votre adresse e-mail suffit.';
-        $actions = [self::manageAction($site, $data['customerEmail'])];
-        $lines = array_map(self::moment(...), $occurrences);
-        $package = $data['package'] ?? null;
-        $details = $package !== null
-            ? ($package['isInitialAppointment']
-                ? [['Forfait', $package['name']], ['Soin', $data['serviceLabel']], ['Séances du forfait', (string) $package['sessionCount']], ['Prix total du forfait', French::price($package['priceCents'])], ['Modalité de paiement sur place', self::installments($package['installmentCount'])]]
-                : [['Forfait', $package['name']], ['Soin', $data['serviceLabel']], ['Prix', 'inclus dans le forfait'], ['Modalité de paiement du forfait', self::installments($package['installmentCount']) . ' sur place']])
-            : [['Soin', $data['serviceLabel']], $data['hasRealdeals'] ? [null, self::REALDEALS_INSTRUCTION] : ['Prix par séance', French::price($data['priceCents'])]];
 
-        return [
-            'subject' => "{$count} rendez-vous confirmés — à partir du " . French::longDate($occurrences[0] ?? $data['startsAt']),
-            'text' => self::lines([$intro, '', ...self::pairsText($details), 'Adresse : ' . Contact::ADDRESS, '', ...$lines, '', $closing, ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap("Vos {$count} rendez-vous sont confirmés", [
-                self::e($intro),
-                ...self::pairsHtml($details),
-                '<strong>Adresse :</strong> ' . self::e(Contact::ADDRESS),
-                '<ul style="margin:0 0 12px;padding-left:20px">' . implode('', array_map(static fn (string $line): string => '<li>' . self::e($line) . '</li>', $lines)) . '</ul>',
-                self::e($closing),
-            ], $actions),
-        ];
+        return self::compose(
+            $site,
+            "{$count} rendez-vous confirmés, dès le " . self::withoutYear(French::longDate($occurrences[0] ?? $data['startsAt'])),
+            self::greeting($data),
+            "Vos {$count} rendez-vous sont confirmés",
+            'taken',
+            ['dates' => array_map(self::moment(...), $occurrences), 'lines' => self::serviceLines($data, perSession: true)],
+            [self::CHANGE_RULE],
+            [self::manageAction($site, $data['customerEmail'])],
+        );
     }
 
     /**
@@ -182,38 +173,36 @@ final class Templates
      */
     public static function weeklyDigest(array $data, string $site): array
     {
-        $title = 'Votre semaine ' . $data['periodLabel'];
-        if ($data['visitCount'] === 0) {
-            $upcoming = $data['upcomingCount'] > 0
-                ? "La semaine qui commence en compte {$data['upcomingCount']}."
-                : 'Aucun rendez-vous n’est encore pris pour la semaine qui commence.';
+        $visits = $data['visitCount'];
+        $upcoming = $data['upcomingCount'] === 0 ? 'Aucun rendez-vous' : "{$data['upcomingCount']} rendez-vous";
 
-            return [
-                'subject' => 'Semaine calme ' . $data['periodLabel'],
-                'text' => self::lines(['Bonjour Arzu,', '', 'Aucun rendez-vous honoré ' . $data['periodLabel'] . '.', $upcoming, '', Contact::NAME]),
-                'html' => self::wrap($title, ['Aucun rendez-vous honoré ' . self::e($data['periodLabel']) . '.', self::e($upcoming)]),
-            ];
-        }
-        $pairs = [
-            ['Personnes reçues', (string) $data['visitCount']],
-            ['Temps de soin', $data['workedLabel']],
-            ['Montant réalisé', French::price($data['revenueCents'])],
-            ...($data['topServiceLabel'] === null ? [] : [['Soin le plus donné', $data['topServiceLabel']]]),
-            ...($data['noShowCount'] > 0 ? [['Absences notées', (string) $data['noShowCount']]] : []),
-            ['Semaine qui commence', "{$data['upcomingCount']} rendez-vous"],
-        ];
-        $actions = [['label' => 'Ouvrir mon agenda', 'url' => $site . '/admin']];
-
-        return [
-            'subject' => "{$data['visitCount']} personnes reçues " . $data['periodLabel'],
-            'text' => self::lines(['Bonjour Arzu,', '', 'Voici votre semaine ' . $data['periodLabel'] . '.', '', ...self::pairsText($pairs), '', ...self::actionsText($actions), '', Contact::NAME]),
-            'html' => self::wrap($title, ['Voici votre semaine ' . self::e($data['periodLabel']) . '.', ...self::pairsHtml($pairs)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Votre semaine : ' . match (true) {
+                $visits === 0 => 'aucune personne reçue',
+                $visits === 1 => '1 personne reçue',
+                default => "{$visits} personnes reçues",
+            },
+            'Arzu',
+            'Votre semaine ' . self::withoutYear($data['periodLabel']),
+            'plain',
+            ['lines' => [], 'rows' => [
+                ['Personnes reçues', (string) $visits],
+                ...($visits === 0 ? [] : [['Temps de soin', $data['workedLabel']], ['Montant réalisé', French::price($data['revenueCents'])]]),
+                ...($visits === 0 || $data['topServiceLabel'] === null ? [] : [['Soin le plus donné', $data['topServiceLabel']]]),
+                ...($data['noShowCount'] > 0 ? [['Absences notées', (string) $data['noShowCount']]] : []),
+                ['Semaine qui commence', $upcoming],
+            ]],
+            [],
+            [['label' => 'Ouvrir mon agenda', 'url' => $site . '/admin']],
+            forOwner: true,
+        );
     }
 
     /**
      * À Arzu : le numéro en toutes lettres, la réponse la plus rapide étant
-     * souvent un appel.
+     * souvent un appel. Le nom reste hors de l'objet, conservé dans le journal
+     * des envois même après l'effacement des coordonnées.
      *
      * @param LateRequestMail $data
      * @return Mail
@@ -221,59 +210,64 @@ final class Templates
     public static function lateRequestSubmitted(array $data, string $site): array
     {
         $name = trim(implode(' ', array_filter([trim((string) $data['customerFirstName']), trim($data['customerLastName'])])));
-        $intro = "{$name} aimerait venir " . self::moment($data['requestedStartsAt']) . '.';
-        $closing = 'Rien n’est réservé tant que vous n’avez pas répondu. Le créneau reste libre pour quelqu’un d’autre entre-temps.';
-        $actions = [['label' => 'Répondre à la demande', 'url' => $site . '/admin/demandes']];
         $comment = trim((string) ($data['comment'] ?? ''));
-        $pairs = [...self::requestPairs($data, true), ['Téléphone', $data['customerPhone']], ...($comment === '' ? [] : [['Message', $comment]])];
 
-        return [
-            'subject' => 'Demande pour ' . self::moment($data['requestedStartsAt']),
-            'text' => self::lines(['Bonjour Arzu,', '', $intro, '', ...self::pairsText($pairs), '', $closing, ...self::actionsText($actions), '', Contact::NAME]),
-            'html' => self::wrap('Une demande de dernière minute', [self::e($intro), ...self::pairsHtml($pairs), self::e($closing)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Nouvelle demande : ' . self::shortMoment($data['requestedStartsAt']),
+            'Arzu',
+            "{$name} aimerait venir",
+            'waiting',
+            ['when' => self::moment($data['requestedStartsAt']), 'lines' => [...self::requestLines($data), $data['customerPhone']]],
+            [...($comment === '' ? [] : ["« {$comment} »"]), 'Rien n’est réservé tant que vous n’avez pas répondu.'],
+            [
+                ['label' => 'Répondre à la demande', 'url' => $site . '/admin/demandes'],
+                ['label' => 'Appeler', 'url' => 'tel:' . (string) preg_replace('/[^+\d]/', '', $data['customerPhone'])],
+            ],
+            forOwner: true,
+        );
     }
 
     /**
-     * L'accusé : il dit deux fois que ce n'est pas encore un rendez-vous.
+     * L'accusé : il dit clairement que ce n'est pas encore un rendez-vous.
      *
      * @param LateRequestMail $data
      * @return Mail
      */
     public static function lateRequestReceived(array $data, string $site): array
     {
-        $intro = 'Bonjour ' . self::greeting($data) . ', votre demande a bien été transmise à ' . self::OWNER . '.';
-        $warning = 'Ce n’est pas encore un rendez-vous : l’heure demandée est trop proche pour être réservée en ligne. Vous recevrez un message dès qu’elle aura répondu.';
-        $closing = 'Si c’est urgent, appelez directement le ' . Contact::PHONE . '.';
-        $actions = [['label' => 'Voir ma demande', 'url' => self::manageUrl($site, $data['customerEmail'])]];
-        $pairs = self::requestPairs($data, false);
-
-        return [
-            'subject' => 'Demande reçue — ' . self::moment($data['requestedStartsAt']),
-            'text' => self::lines([$intro, '', $warning, '', ...self::pairsText($pairs), '', $closing, ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap('Votre demande est bien arrivée', [self::e($intro), self::e($warning), ...self::pairsHtml($pairs), self::e($closing)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Demande reçue : ' . self::shortMoment($data['requestedStartsAt']),
+            self::greeting($data),
+            'Votre demande est bien arrivée',
+            'waiting',
+            ['when' => self::moment($data['requestedStartsAt']), 'lines' => self::requestLines($data)],
+            ['Ce n’est pas encore un rendez-vous. Arzu vous répond par e-mail dès que possible : attendez sa réponse avant de venir.'],
+            [['label' => 'Voir ma demande', 'url' => self::manageUrl($site, $data['customerEmail'])], self::callAction()],
+        );
     }
 
     /**
-     * Le refus : court, et il rouvre le téléphone et le calendrier.
+     * Le refus : court, et il rouvre le calendrier et le téléphone.
      *
      * @param LateRequestMail $data
      * @return Mail
      */
     public static function lateRequestDeclined(array $data, ?string $declineReason, string $site): array
     {
-        $intro = 'Bonjour ' . self::greeting($data) . ', ' . self::OWNER . ' ne peut malheureusement pas vous recevoir ' . self::moment($data['requestedStartsAt']) . '.';
-        $requested = 'Votre demande portait sur ' . $data['serviceLabel'] . '.';
         $reason = trim((string) $declineReason);
-        $closing = 'Il reste d’autres heures libres, et vous pouvez aussi appeler le ' . Contact::PHONE . '.';
-        $actions = [['label' => 'Voir les heures libres', 'url' => $site . '/reservation']];
 
-        return [
-            'subject' => 'Demande non retenue — ' . French::longDate($data['requestedStartsAt']),
-            'text' => self::lines([$intro, $requested, ...($reason === '' ? [] : ['', $reason]), '', $closing, ...self::actionsText($actions), '', ...self::textFooter()]),
-            'html' => self::wrap('Cette heure n’a pas pu être retenue', [self::e($intro), self::e($requested), ...($reason === '' ? [] : [self::e($reason)]), self::e($closing)], $actions),
-        ];
+        return self::compose(
+            $site,
+            'Demande non acceptée : ' . self::shortMoment($data['requestedStartsAt']),
+            self::greeting($data),
+            'Arzu ne peut pas vous recevoir à cette heure',
+            'gone',
+            ['when' => self::moment($data['requestedStartsAt']), 'lines' => [$data['serviceLabel']]],
+            [...($reason === '' ? [] : ["Son message : « {$reason} »"]), 'D’autres heures sont libres en ligne.'],
+            [['label' => 'Choisir une autre heure', 'url' => $site . '/reservation'], self::callAction()],
+        );
     }
 
     /** Sans adresse, le lien retombe sur l'écran d'identification ordinaire. */
@@ -290,6 +284,17 @@ final class Templates
         return French::longDate($instant) . ' à ' . LocalTime::formatSlotTime($instant);
     }
 
+    /** Pour l'objet, que les téléphones coupent vers quarante signes. */
+    private static function shortMoment(DateTimeImmutable $instant): string
+    {
+        return self::withoutYear(French::longDate($instant)) . ' à ' . LocalTime::formatSlotTime($instant);
+    }
+
+    private static function withoutYear(string $date): string
+    {
+        return (string) preg_replace('/ \d{4}\b/', '', $date);
+    }
+
     /** @param array{customerFirstName: ?string, customerLastName: string} $data */
     private static function greeting(array $data): string
     {
@@ -304,77 +309,34 @@ final class Templates
     }
 
     /**
+     * Le soin et ce qu'il coûte, sur deux ou trois lignes.
+     *
      * @param AppointmentMail $data
-     * @return list<array{0: ?string, 1: string}>
+     * @return list<string>
      */
-    private static function summaryPairs(array $data): array
+    private static function serviceLines(array $data, bool $perSession = false): array
     {
         $package = $data['package'] ?? null;
-        $head = match (true) {
+
+        return match (true) {
             $package !== null && $package['isInitialAppointment'] => [
-                ['Forfait', $package['name']], ['Premier soin', $data['serviceLabel']], ['Séances', (string) $package['sessionCount']],
-                ['Prix total du forfait', French::price($package['priceCents'])], ['Modalité de paiement sur place', self::installments($package['installmentCount'])],
+                $data['serviceLabel'],
+                "{$package['name']}, {$package['sessionCount']} séances",
+                French::price($package['priceCents']) . ', à payer sur place ' . self::installments($package['installmentCount']),
             ],
-            $package !== null => [
-                ['Forfait', $package['name']], ['Soin', $data['serviceLabel']], ['Prix', 'inclus dans le forfait'],
-                ['Modalité de paiement du forfait', self::installments($package['installmentCount']) . ' sur place'],
-            ],
-            default => [['Soin', $data['serviceLabel']], $data['hasRealdeals'] ? [null, self::REALDEALS_INSTRUCTION] : ['Prix', French::price($data['priceCents'])]],
+            $package !== null => [$data['serviceLabel'], 'Inclus dans : ' . $package['name']],
+            $data['hasRealdeals'] => [$data['serviceLabel'], self::REALDEALS_INSTRUCTION],
+            default => [$data['serviceLabel'], French::price($data['priceCents']) . ($perSession ? ' par séance' : '') . ', à payer sur place'],
         };
-
-        return [...$head, ['Date', French::longDate($data['startsAt'])], ['Heure', LocalTime::formatSlotTime($data['startsAt'])], ['Adresse', Contact::ADDRESS]];
-    }
-
-    /**
-     * @param AppointmentMail $data
-     * @return list<string>
-     */
-    private static function summaryText(array $data): array
-    {
-        return self::pairsText(self::summaryPairs($data));
-    }
-
-    /**
-     * @param AppointmentMail $data
-     * @return list<string>
-     */
-    private static function summaryHtml(array $data): array
-    {
-        return self::pairsHtml(self::summaryPairs($data));
     }
 
     /**
      * @param LateRequestMail $data
-     * @return list<array{0: ?string, 1: string}>
-     */
-    private static function requestPairs(array $data, bool $forAdmin): array
-    {
-        return [
-            ['Soin', $data['serviceLabel']],
-            ['Date', French::longDate($data['requestedStartsAt'])],
-            ['Heure', LocalTime::formatSlotTime($data['requestedStartsAt'])],
-            ...($data['hasRealdeals'] ? ($forAdmin ? [] : [[null, self::REALDEALS_INSTRUCTION]]) : [['Prix', French::price($data['priceCents'])]]),
-        ];
-    }
-
-    /**
-     * Une paire sans libellé est une phrase seule (la mention Realdeals).
-     *
-     * @param list<array{0: ?string, 1: string}> $pairs
      * @return list<string>
      */
-    private static function pairsText(array $pairs): array
+    private static function requestLines(array $data): array
     {
-        return array_map(static fn (array $pair): string => $pair[0] === null ? $pair[1] : "{$pair[0]} : {$pair[1]}", $pairs);
-    }
-
-    /**
-     * @param list<array{0: ?string, 1: string}> $pairs
-     * @return list<string>
-     */
-    private static function pairsHtml(array $pairs): array
-    {
-        return array_map(static fn (array $pair): string => $pair[0] === null ? self::e($pair[1]) : '<strong>' . self::e($pair[0]) . ' :</strong> ' . self::e($pair[1]), $pairs);
+        return [$data['serviceLabel'], $data['hasRealdeals'] ? self::REALDEALS_INSTRUCTION : French::price($data['priceCents'])];
     }
 
     /**
@@ -390,7 +352,7 @@ final class Templates
             'action' => 'TEMPLATE',
             'text' => $label . ' — ' . Contact::NAME,
             'dates' => $format($data['startsAt']) . '/' . $format($data['endsAt']),
-            'details' => 'Rendez-vous chez ' . Contact::NAME . ".\nTéléphone : " . Contact::PHONE . "\nMes rendez-vous : " . Contact::WEBSITE . '/mes-rendez-vous',
+            'details' => 'Rendez-vous chez ' . Contact::NAME . ".\nTéléphone : " . Contact::PHONE . "\nMes rendez-vous : " . Contact::WEBSITE . "/mes-rendez-vous\nPlan : " . Contact::MAPS_URL,
             'location' => Contact::ADDRESS,
         ])];
     }
@@ -401,71 +363,135 @@ final class Templates
         return ['label' => 'Déplacer ou annuler', 'url' => self::manageUrl($site, $email)];
     }
 
+    /** @return Action */
+    private static function callAction(): array
+    {
+        return ['label' => 'Appeler Arzu', 'url' => Contact::PHONE_LINK];
+    }
+
     /**
-     * @param list<array{label: string, url: string}> $actions
-     * @return list<string>
+     * Le texte et le HTML sortent des mêmes données : ils ne peuvent pas se
+     * contredire.
+     *
+     * @param 'taken'|'waiting'|'gone'|'plain' $kind
+     * @param Card $card
+     * @param list<string> $notes
+     * @param list<Action> $actions
+     * @return Mail
      */
-    private static function actionsText(array $actions): array
+    private static function compose(string $site, string $subject, string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner = false): array
     {
-        return array_map(static fn (array $action): string => "{$action['label']} : {$action['url']}", $actions);
+        return [
+            'subject' => $subject,
+            'text' => self::text($greeting, $title, $kind, $card, $notes, $actions, $forOwner),
+            'html' => self::html($site, $greeting, $title, $kind, $card, $notes, $actions, $forOwner),
+        ];
     }
 
-    /** @return list<string> */
-    private static function textFooter(): array
+    /**
+     * @param Card $card
+     * @param list<string> $notes
+     * @param list<Action> $actions
+     */
+    private static function text(string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
     {
-        return [self::replyNotice(), '', "À bientôt,\n" . self::OWNER . ' — ' . Contact::NAME];
+        $block = [
+            ...(isset($card['when']) ? [mb_ucfirst($card['when'])] : []),
+            ...(isset($card['before']) ? ['Avant : ' . $card['before']] : []),
+            ...array_map(mb_ucfirst(...), $card['dates'] ?? []),
+            ...$card['lines'],
+            ...array_map(static fn (array $row): string => "{$row[0]} : {$row[1]}", $card['rows'] ?? []),
+            ...($kind === 'taken' ? [Contact::ADDRESS] : []),
+        ];
+        $links = array_map(static fn (array $action): string => $action['label'] . ' : ' . (string) preg_replace('/^tel:/', '', $action['url']), $actions);
+        $footer = $forOwner ? Contact::NAME : Contact::NAME . "\n" . Contact::ADDRESS . "\n" . Contact::PHONE . "\nUne question ? Répondez à cet e-mail.";
+        $parts = ["Bonjour {$greeting},", $title . '.', implode("\n", $block), ...$notes, implode("\n", $links), $footer];
+
+        return implode("\n\n", $parts);
     }
 
-    private static function replyNotice(): string
+    /**
+     * Mise en page en tableaux et styles en ligne : Outlook et Gmail ignorent
+     * le reste. Le nœud du fil n'apparaît que si une heure est vraiment prise.
+     *
+     * @param Card $card
+     * @param list<string> $notes
+     * @param list<Action> $actions
+     */
+    private static function html(string $site, string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
     {
-        return 'Une question ? Répondez à ce message, il arrive sur ' . Contact::EMAIL . '.';
-    }
+        $p = static fn (string $html, string $style = ''): string => "<p style=\"margin:0;{$style}\">{$html}</p>";
+        $struck = $kind === 'gone' ? 'text-decoration:line-through;color:' . self::MUTED . ';' : '';
+        $date = 'font-family:' . self::SERIF . ';font-size:24px;line-height:1.3;' . $struck;
+        $block = '';
+        if (isset($card['when'])) {
+            $block .= $p(self::e(str_replace(' à ', ' à ', mb_ucfirst($card['when']))), $date);
+        }
+        if (isset($card['before'])) {
+            $block .= $p('Avant : <span style="text-decoration:line-through">' . self::e($card['before']) . '</span>', 'padding-top:4px;color:' . self::MUTED);
+        }
+        foreach ($card['dates'] ?? [] as $line) {
+            $block .= $p(self::e(mb_ucfirst($line)), 'padding:0 0 6px;font-family:' . self::SERIF . ';font-size:18px;line-height:1.3');
+        }
+        foreach ($card['lines'] as $index => $line) {
+            $block .= $p(self::e($line), $index === 0 ? 'padding-top:12px;font-weight:600' : '');
+        }
+        if ($kind === 'taken') {
+            $block .= $p('<a href="' . Contact::MAPS_URL . '" style="color:' . self::INK . '">' . self::e(Contact::ADDRESS) . '</a>', 'padding-top:12px');
+        }
+        foreach ($card['rows'] ?? [] as [$label, $value]) {
+            $block .= '<tr><td style="padding:12px 16px 12px 0;border-top:1px solid ' . self::LINE . ';color:' . self::MUTED . '">' . self::e($label) . '</td>'
+                . '<td align="right" style="padding:12px 0;border-top:1px solid ' . self::LINE . ';font-weight:600">' . self::e($value) . '</td></tr>';
+        }
+        $table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
+        $block = $kind === 'plain'
+            ? "{$table}>{$block}</table>"
+            : "{$table} style=\"border-collapse:separate\"><tr><td style=\"padding:22px 24px;border-radius:12px;" . match ($kind) {
+                'taken' => 'background:' . self::POWDER . ';border:2px solid ' . self::POWDER,
+                'waiting' => 'border:2px dashed ' . self::LINE,
+                default => 'border:2px solid ' . self::LINE,
+            } . "\">{$block}</td></tr></table>";
 
-    /** @param list<string> $lines */
-    private static function lines(array $lines): string
-    {
-        return implode("\n", $lines);
+        $buttons = '';
+        foreach ($actions as $index => $action) {
+            $style = $index === 0 ? 'background:' . self::PLUM . ';color:#ffffff' : 'background:' . self::PAPER . ';color:' . self::PLUM;
+            $buttons .= '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:0 0 10px"><tr><td style="border-radius:10px;border:1px solid ' . self::PLUM . ';' . $style . '">'
+                . '<a href="' . self::e($action['url']) . '" style="display:inline-block;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;' . $style . '">' . self::e($action['label']) . '</a></td></tr></table>';
+        }
+        $body = implode('', array_map(static fn (string $note): string => $p(nl2br(self::e($note)), 'padding-top:20px'), $notes));
+        $knot = $kind === 'taken' ? '<img src="' . self::e($site) . '/images/fil-email.png" alt="" width="180" height="42" style="display:block;border:0;margin:0 0 14px" />' : '';
+        $footer = $forOwner ? self::e(Contact::NAME) : self::e(Contact::NAME) . ', <a href="' . Contact::MAPS_URL . '" style="color:' . self::MUTED . '">' . self::e(Contact::ADDRESS) . '</a><br />'
+            . '<a href="' . Contact::PHONE_LINK . '" style="color:' . self::MUTED . '">' . Contact::PHONE . '</a><br />Une question ? Répondez à cet e-mail.';
+        // L'aperçu de la boîte de réception : le soin, que l'objet ne dit pas.
+        $preview = self::e(implode(', ', $card['lines']));
+
+        return '<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>' . self::e($title) . '</title>
+  </head>
+  <body style="margin:0;padding:0;background:' . self::PAPER . '">
+    <div style="display:none;max-height:0;overflow:hidden">' . $preview . '</div>
+    ' . $table . ' style="background:' . self::PAPER . '"><tr><td align="center" style="padding:32px 20px">
+      ' . $table . ' style="max-width:520px"><tr><td align="left" style="font-family:' . self::SANS . ';font-size:16px;line-height:1.55;color:' . self::INK . '">
+        ' . $p(self::e(Contact::NAME), 'padding-bottom:28px;font-family:' . self::SERIF . ';font-size:22px') . '
+        ' . $knot . $p('Bonjour ' . self::e($greeting) . ',') . '
+        <h1 style="margin:4px 0 20px;font-family:' . self::SERIF . ';font-size:28px;font-weight:400;line-height:1.2">' . self::e($title) . '</h1>
+        ' . $block . $body . '
+        <div style="padding-top:24px">' . $buttons . '</div>
+        ' . $p($footer, 'margin-top:26px;padding-top:18px;border-top:1px solid ' . self::LINE . ';font-size:14px;color:' . self::MUTED) . '
+      </td></tr></table>
+    </td></tr></table>
+  </body>
+</html>';
     }
 
     /** Le texte inséré dans le HTML vient souvent d'un formulaire. */
     private static function e(string $value): string
     {
         return htmlspecialchars($value, ENT_COMPAT | ENT_HTML5, 'UTF-8');
-    }
-
-    /**
-     * Boutons en tableau, jamais en `<a>` stylé : Outlook ignore la plupart
-     * des styles posés sur un lien.
-     *
-     * @param list<string> $body
-     * @param list<array{label: string, url: string}> $actions
-     */
-    private static function wrap(string $title, array $body, array $actions = []): string
-    {
-        $paragraphs = implode("\n", array_map(static fn (string $line): string => "      <p style=\"margin:0 0 12px\">{$line}</p>", $body));
-        $buttons = $actions === [] ? '' : "\n      <div style=\"margin:20px 0 0\">\n" . implode("\n", array_map(static fn (array $action): string => '      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 10px">
-        <tr>
-          <td style="border-radius:10px;background:' . self::BUTTON_BACKGROUND . '">
-            <a href="' . self::e($action['url']) . '" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:' . self::BUTTON_TEXT . ';text-decoration:none">' . self::e($action['label']) . '</a>
-          </td>
-        </tr>
-      </table>', $actions)) . "\n      </div>";
-
-        return '<!doctype html>
-<html lang="fr">
-  <body style="margin:0;padding:24px;background:#faf7f5;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;color:#241c19;line-height:1.6">
-    <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px">
-      <p style="margin:0 0 4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9c5566">' . self::e(Contact::NAME) . '</p>
-      <h1 style="margin:0 0 20px;font-size:22px;line-height:1.25">' . self::e($title) . '</h1>
-' . $paragraphs . $buttons . '
-      <hr style="margin:24px 0;border:none;border-top:1px solid #ece5e1" />
-      <p style="margin:0;font-size:13px;color:#6d605b">
-        ' . self::e(Contact::NAME) . ' · ' . self::e(Contact::ADDRESS) . '<br />
-        ' . self::e(Contact::PHONE) . '<br />
-        ' . self::e(self::replyNotice()) . '
-      </p>
-    </div>
-  </body>
-</html>';
     }
 }

@@ -80,7 +80,7 @@ final class OutboxTest extends DatabaseTestCase
 
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
         self::assertSame(['a@example.ch'], array_column($this->mailer->sent, 'to'));
-        self::assertStringStartsWith('Rappel — votre rendez-vous lundi 17 août 2026 à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
         self::assertStringContainsString('Bonjour Léa,', $this->mailer->sent[0]['text']);
         self::assertSame(0, $this->rowCount('email_delivery', "appointmentId = 'rdv2'"));
     }
@@ -101,7 +101,7 @@ final class OutboxTest extends DatabaseTestCase
 
         Outbox::drain($this->pdo, $this->mailer, self::config(), $sunday);
         self::assertSame('arzu@example.ch', $this->mailer->sent[0]['to']);
-        self::assertSame('2 personnes reçues du 10 août 2026 au 16 août 2026', $this->mailer->sent[0]['subject']);
+        self::assertSame('Votre semaine : 2 personnes reçues', $this->mailer->sent[0]['subject']);
         $text = str_replace("\u{00A0}", ' ', $this->mailer->sent[0]['text']);
         foreach (['Temps de soin : 1 h 30', 'Montant réalisé : 90 CHF', 'Absences notées : 1', 'Semaine qui commence : 1 rendez-vous'] as $expected) {
             self::assertStringContainsString($expected, $text);
@@ -128,7 +128,7 @@ final class OutboxTest extends DatabaseTestCase
         self::assertNull($notifier->appointmentCancelled($withoutEmail));
         self::assertTrue($notifier->hasQueued());
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
-        self::assertSame('Forfait confirmé — lundi 17 août 2026 à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertSame('Forfait confirmé : lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
         self::assertSame('rendez-vous.ics', $this->mailer->sent[0]['attachments'][0]['filename']);
         self::assertStringContainsString('SUMMARY:Forfait éclat — Visage — Soin — Arbeauté', str_replace("\r\n ", '', $this->mailer->sent[0]['attachments'][0]['content']));
     }

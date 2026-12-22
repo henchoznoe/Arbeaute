@@ -17,9 +17,12 @@ export const siteConfig = {
   ogImage: '/og.jpg',
   themeColor: '#7a2444',
   backgroundColor: '#fefbfb',
-  /** Coordonnées extraites de contact.mapsEmbed (paramètres !2d / !3d). */
+  /**
+   * Le bâtiment lui-même, tel que le lien Maps le situe. Les paramètres
+   * !2d / !3d de `mapsEmbed` donnent le centre de la carte, 200 m plus loin.
+   */
   geo: {
-    latitude: 46.61949387111656,
-    longitude: 7.055952776781569,
+    latitude: 46.6194939,
+    longitude: 7.0585277,
   },
 } as const

@@ -112,15 +112,19 @@ déclenchés contre des jetons clairs. La règle n’a donc plus d’exception :
 **aucune classe `dark:` dans `src/`**, et
 `tests/ui/system.test.ts` la vérifie.
 
-### La seule exception : les gabarits d’e-mail
+### La seule exception : les e-mails
 
-`lib/email/templates.ts` écrit ses couleurs en dur (`#9c5566`, `#241c19`,
-`#faf7f5`, `#ece5e1`, `#6d605b`). **Ce n’est pas un oubli**, et il ne faut pas le
-« corriger » : les variables CSS ne fonctionnent dans aucun client de messagerie,
-et une feuille de style externe encore moins. Les valeurs reprennent celles des
-jetons `brand` ; si la marque change de teinte, ces cinq constantes changent à la
-main. La règle ci-dessus reste entière pour `src/`, qui sont les
-seuls répertoires concernés.
+`api/src/Mail/Templates.php` écrit ses couleurs en dur. **Ce n’est pas un
+oubli** : les variables CSS ne fonctionnent dans aucun client de messagerie. Les
+constantes reprennent les jetons du site public ; si la marque change de teinte,
+elles changent à la main.
+
+Les neuf e-mails partagent une seule composition : ce qui se passe en titre, la
+date en grand dans un bloc, une phrase, puis un ou deux boutons. Le bloc est
+plein quand l’heure est prise, en pointillés quand Arzu doit encore répondre,
+vide avec la date barrée quand le rendez-vous n’existe plus. Le nœud du fil
+(`public/images/fil-email.png`) n’apparaît que dans le premier cas. Georgia
+remplace Marcellus, que les messageries n’ont pas.
 
 ## Rayons
 
