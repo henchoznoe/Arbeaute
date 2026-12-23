@@ -33,8 +33,9 @@ use DateTimeImmutable;
  *   periodLabel: string, visitCount: int, workedLabel: string, revenueCents: int,
  *   noShowCount: int, topServiceLabel: ?string, upcomingCount: int
  * }
+ * @phpstan-type VisitMail array{services: non-empty-list<AppointmentMail>, price: ?string}
  * @phpstan-type Action array{label: string, url: string}
- * @phpstan-type Card array{when?: string, before?: ?string, lines: list<string>, dates?: list<string>, rows?: list<array{string, string}>}
+ * @phpstan-type Card array{when?: string, before?: ?string, lines: list<string>, dates?: list<string>, visits?: list<array{date: string, lines: list<string>}>, rows?: list<array{string, string}>}
  */
 final class Templates
 {
@@ -105,15 +106,95 @@ final class Templates
      */
     public static function cancelled(array $data, string $site): array
     {
+        return self::visitCancelled([$data], [], $site);
+    }
+
+    /**
+     * Les soins annulés au même instant, puis ce qui reste de la visite. Un
+     * soin seul donne le message d'une annulation ordinaire.
+     *
+     * @param non-empty-list<AppointmentMail> $cancelled
+     * @param list<AppointmentMail> $kept
+     * @return Mail
+     */
+    public static function visitCancelled(array $cancelled, array $kept, string $site): array
+    {
+        $first = $cancelled[0];
+        $lines = count($cancelled) === 1 ? [$first['serviceLabel']] : array_map(self::timedLabel(...), $cancelled);
+        $notes = array_map(static fn (array $data): string => "Votre {$data['serviceLabel']} à " . LocalTime::formatSlotTime($data['startsAt']) . ' est maintenu.', $kept);
+        if (array_filter($cancelled, static fn (array $data): bool => isset($data['package'])) !== []) {
+            $notes[] = 'Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».';
+        }
+
         return self::compose(
             $site,
-            'Rendez-vous annulé : ' . self::shortMoment($data['startsAt']),
-            self::greeting($data),
+            'Rendez-vous annulé : ' . self::shortMoment($first['startsAt']),
+            self::greeting($first),
             'Votre rendez-vous est annulé',
             'gone',
-            ['when' => self::moment($data['startsAt']), 'lines' => [$data['serviceLabel']]],
-            isset($data['package']) ? ['Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».'] : [],
+            ['when' => self::moment($first['startsAt']), 'lines' => $lines],
+            $notes,
             [['label' => 'Prendre un autre rendez-vous', 'url' => $site . '/reservation']],
+        );
+    }
+
+    /**
+     * Toute la réservation en un message, un prix par date et aucun total. Le
+     * bouton d'agenda n'ajoute qu'un événement : il disparaît dès deux dates.
+     *
+     * @param non-empty-list<VisitMail> $visits par date
+     * @return Mail
+     */
+    public static function booking(array $visits, string $site): array
+    {
+        $first = $visits[0]['services'][0];
+        $count = count($visits);
+        if ($count === 1) {
+            return self::compose(
+                $site,
+                'Rendez-vous confirmé : ' . self::shortMoment($first['startsAt']),
+                self::greeting($first),
+                'Votre rendez-vous est confirmé',
+                'taken',
+                ['when' => self::moment($first['startsAt']), 'lines' => self::visitLines($visits[0])],
+                [self::CHANGE_RULE],
+                [self::calendarAction(self::wholeVisit($visits[0])), self::manageAction($site, $first['customerEmail'])],
+            );
+        }
+
+        return self::compose(
+            $site,
+            "{$count} rendez-vous confirmés, dès le " . self::withoutYear(French::longDate($first['startsAt'])),
+            self::greeting($first),
+            "Vos {$count} rendez-vous sont confirmés",
+            'taken',
+            ['visits' => array_map(static fn (array $visit): array => ['date' => self::moment($visit['services'][0]['startsAt']), 'lines' => self::visitLines($visit)], $visits), 'lines' => []],
+            [self::CHANGE_RULE],
+            [self::manageAction($site, $first['customerEmail'])],
+        );
+    }
+
+    /**
+     * @param VisitMail $visit
+     * @return Mail
+     */
+    public static function visitRescheduled(array $visit, string $site): array
+    {
+        $first = $visit['services'][0];
+
+        return self::compose(
+            $site,
+            'Rendez-vous déplacé : ' . self::shortMoment($first['startsAt']),
+            self::greeting($first),
+            'Votre rendez-vous est déplacé',
+            'taken',
+            [
+                'when' => self::moment($first['startsAt']),
+                'before' => isset($first['previousStartsAt']) ? self::moment($first['previousStartsAt']) : null,
+                'lines' => self::visitLines($visit),
+            ],
+            [self::CHANGE_RULE],
+            [self::calendarAction(self::wholeVisit($visit)), self::manageAction($site, $first['customerEmail'])],
         );
     }
 
@@ -330,6 +411,47 @@ final class Templates
         };
     }
 
+    /** @param AppointmentMail $data */
+    private static function timedLabel(array $data): string
+    {
+        return LocalTime::formatSlotTime($data['startsAt']) . ' ' . $data['serviceLabel'];
+    }
+
+    /**
+     * Les soins à leur heure, ce que les forfaits couvrent, puis le prix du reste.
+     *
+     * @param VisitMail $visit
+     * @return list<string>
+     */
+    private static function visitLines(array $visit): array
+    {
+        $lines = array_map(self::timedLabel(...), $visit['services']);
+        foreach ($visit['services'] as $data) {
+            if (isset($data['package'])) {
+                $lines = [...$lines, ...array_slice(self::serviceLines($data), 1)];
+            }
+        }
+
+        return $visit['price'] === null ? $lines : [...$lines, $visit['price']];
+    }
+
+    /**
+     * La visite comme un seul événement d'agenda.
+     *
+     * @param VisitMail $visit
+     * @return AppointmentMail
+     */
+    private static function wholeVisit(array $visit): array
+    {
+        $services = $visit['services'];
+
+        return [
+            'serviceLabel' => implode(' + ', array_column($services, 'serviceLabel')),
+            'endsAt' => $services[count($services) - 1]['endsAt'],
+            'package' => null,
+        ] + $services[0];
+    }
+
     /**
      * @param LateRequestMail $data
      * @return list<string>
@@ -399,6 +521,7 @@ final class Templates
             ...(isset($card['when']) ? [mb_ucfirst($card['when'])] : []),
             ...(isset($card['before']) ? ['Avant : ' . $card['before']] : []),
             ...array_map(mb_ucfirst(...), $card['dates'] ?? []),
+            ...array_map(static fn (array $visit): string => implode("\n", [mb_ucfirst($visit['date']), ...$visit['lines']]) . "\n", $card['visits'] ?? []),
             ...$card['lines'],
             ...array_map(static fn (array $row): string => "{$row[0]} : {$row[1]}", $card['rows'] ?? []),
             ...($kind === 'taken' ? [Contact::ADDRESS] : []),
@@ -433,6 +556,12 @@ final class Templates
         foreach ($card['dates'] ?? [] as $line) {
             $block .= $p(self::e(mb_ucfirst($line)), 'padding:0 0 6px;font-family:' . self::SERIF . ';font-size:18px;line-height:1.3');
         }
+        foreach ($card['visits'] ?? [] as $visit) {
+            $block .= $p(self::e(mb_ucfirst($visit['date'])), 'padding:12px 0 4px;font-family:' . self::SERIF . ';font-size:18px;line-height:1.3');
+            foreach ($visit['lines'] as $line) {
+                $block .= $p(self::e($line));
+            }
+        }
         foreach ($card['lines'] as $index => $line) {
             $block .= $p(self::e($line), $index === 0 ? 'padding-top:12px;font-weight:600' : '');
         }
@@ -463,7 +592,7 @@ final class Templates
         $footer = $forOwner ? self::e(Contact::NAME) : self::e(Contact::NAME) . ', <a href="' . Contact::MAPS_URL . '" style="color:' . self::MUTED . '">' . self::e(Contact::ADDRESS) . '</a><br />'
             . '<a href="' . Contact::PHONE_LINK . '" style="color:' . self::MUTED . '">' . Contact::PHONE . '</a><br />Une question ? Répondez à cet e-mail.';
         // L'aperçu de la boîte de réception : le soin, que l'objet ne dit pas.
-        $preview = self::e(implode(', ', $card['lines']));
+        $preview = self::e(implode(', ', array_merge($card['lines'], ...array_column($card['visits'] ?? [], 'lines'))));
 
         return '<!doctype html>
 <html lang="fr">

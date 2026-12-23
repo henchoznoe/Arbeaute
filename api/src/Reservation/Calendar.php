@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Reservation;
 
 use Arbeaute\Support\Contact;
+use Arbeaute\Support\French;
 use DateTimeImmutable;
 
 /** Port de `lib/reservation/calendar.ts` : le fichier `.ics` d'un rendez-vous. */
@@ -16,6 +17,29 @@ final class Calendar
      */
     public static function appointment(string $id, string $serviceLabel, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, DateTimeImmutable $now): string
     {
+        return self::file(self::event($id, $serviceLabel, $startsAt, $endsAt, $now));
+    }
+
+    /**
+     * Un événement par visite. L'UID est celui de la visite : un déplacement
+     * met à jour le même événement.
+     *
+     * @param non-empty-list<non-empty-list<Appointment>> $visits
+     */
+    public static function visits(array $visits, DateTimeImmutable $now): string
+    {
+        $events = [];
+        foreach ($visits as $members) {
+            $labels = array_map(static fn (Appointment $member): string => French::serviceLabel($member->serviceName, $member->categoryName), $members);
+            $events = [...$events, ...self::event($members[0]->visitId ?? $members[0]->id, implode(' + ', $labels), $members[0]->startsAt, $members[count($members) - 1]->endsAt, $now)];
+        }
+
+        return self::file($events);
+    }
+
+    /** @return list<string> */
+    private static function event(string $uid, string $label, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, DateTimeImmutable $now): array
+    {
         $description = implode("\n", [
             'Rendez-vous chez ' . Contact::NAME . '.',
             'Adresse : ' . Contact::ADDRESS,
@@ -23,23 +47,31 @@ final class Calendar
             'Mes rendez-vous : ' . Contact::WEBSITE . '/mes-rendez-vous',
         ]);
 
+        return [
+            'BEGIN:VEVENT',
+            "UID:{$uid}@arbeaute-bulle.ch",
+            'DTSTAMP:' . self::date($now),
+            'DTSTART:' . self::date($startsAt),
+            'DTEND:' . self::date($endsAt),
+            'SUMMARY:' . self::escape($label . ' — ' . Contact::NAME),
+            'LOCATION:' . self::escape(Contact::ADDRESS),
+            'DESCRIPTION:' . self::escape($description),
+            'STATUS:CONFIRMED',
+            'TRANSP:OPAQUE',
+            'END:VEVENT',
+        ];
+    }
+
+    /** @param list<string> $events */
+    private static function file(array $events): string
+    {
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
             'PRODID:-//Arbeauté//Rendez-vous//FR',
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
-            'BEGIN:VEVENT',
-            "UID:{$id}@arbeaute-bulle.ch",
-            'DTSTAMP:' . self::date($now),
-            'DTSTART:' . self::date($startsAt),
-            'DTEND:' . self::date($endsAt),
-            'SUMMARY:' . self::escape($serviceLabel . ' — ' . Contact::NAME),
-            'LOCATION:' . self::escape(Contact::ADDRESS),
-            'DESCRIPTION:' . self::escape($description),
-            'STATUS:CONFIRMED',
-            'TRANSP:OPAQUE',
-            'END:VEVENT',
+            ...$events,
             'END:VCALENDAR',
             '',
         ];

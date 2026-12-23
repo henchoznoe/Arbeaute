@@ -161,4 +161,27 @@ final class OutboxTest extends DatabaseTestCase
         $toCustomer = json_decode((string) file_get_contents('http://mailpit:8025/api/v1/search?query=' . rawurlencode('to:vraie.cliente@example.ch')), true);
         self::assertSame(0, is_array($toCustomer) ? ($toCustomer['messages_count'] ?? null) : null);
     }
+
+    public function testAttachesOneCalendarEventPerVisit(): void
+    {
+        $this->appointment('a', '2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000', ['customerEmail' => 'a@example.ch', 'visitId' => 'v1']);
+        $this->appointment('b', '2026-08-17 06:30:00.000', '2026-08-17 07:00:00.000', ['customerEmail' => 'a@example.ch', 'visitId' => 'v1']);
+        $this->appointment('c', '2026-08-24 06:00:00.000', '2026-08-24 06:30:00.000', ['customerEmail' => 'a@example.ch']);
+        [$a, $b, $c] = array_map(fn (string $id): Appointment => Appointment::find($this->pdo, $id) ?? self::fail(), ['a', 'b', 'c']);
+        $pdo = $this->pdo;
+        $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
+
+        self::assertSame('a@example.ch', $notifier->bookingConfirmed([[$a, $b], [$c]]));
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+
+        self::assertCount(1, $this->mailer->sent);
+        self::assertCount(1, $this->mailer->sent[0]['attachments']);
+        $ics = str_replace("\r\n ", '', $this->mailer->sent[0]['attachments'][0]['content']);
+        self::assertSame([1, 2, 1], [substr_count($ics, 'BEGIN:VCALENDAR'), substr_count($ics, 'BEGIN:VEVENT'), substr_count($ics, 'END:VCALENDAR')]);
+        self::assertStringContainsString('UID:v1@arbeaute-bulle.ch', $ics);
+        self::assertStringContainsString('UID:c@arbeaute-bulle.ch', $ics);
+        self::assertStringContainsString('SUMMARY:Visage — Soin + Visage — Soin — Arbeauté', $ics);
+        self::assertStringContainsString("180\u{00A0}CHF, à payer sur place", $this->mailer->sent[0]['text']);
+        self::assertSame(1, $this->rowCount('email_delivery', "appointmentId = 'a'"));
+    }
 }

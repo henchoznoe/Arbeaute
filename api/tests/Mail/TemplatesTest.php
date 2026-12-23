@@ -160,4 +160,51 @@ final class TemplatesTest extends TestCase
         self::assertStringNotContainsString('Son message', $silent['text']);
         self::assertStringContainsString('Choisir une autre heure : https://www.arbeaute-bulle.ch/reservation', $silent['text']);
     }
+
+    public function testBookingOfTwoDatesListsEveryServiceAndOnePricePerDate(): void
+    {
+        $mail = Templates::booking([self::visit('2026-08-10', '90 CHF, à payer sur place'), ['services' => [self::service('2026-08-24T06:00:00.000Z', 'Visage — Soin éclat')], 'price' => '60 CHF, à payer sur place']], self::SITE);
+        self::assertSame('2 rendez-vous confirmés, dès le lundi 10 août', $mail['subject']);
+        foreach (['Lundi 10 août 2026 à 08:00', '08:00 Visage — Soin éclat', '08:30 Visage — Sourcils', '90 CHF, à payer sur place', 'Lundi 24 août 2026 à 08:00', '60 CHF, à payer sur place'] as $expected) {
+            self::assertBothSay($expected, $mail);
+        }
+        self::assertStringNotContainsString('150 CHF', self::plain($mail['text'] . $mail['html']));
+        self::assertStringNotContainsString('Ajouter à mon agenda', $mail['text'] . $mail['html']);
+    }
+
+    public function testBookingOfOneDateKeepsTheCalendarButton(): void
+    {
+        $mail = Templates::booking([self::visit('2026-08-10', '90 CHF, à payer sur place')], self::SITE);
+        self::assertSame('Rendez-vous confirmé : lundi 10 août à 08:00', $mail['subject']);
+        self::assertBothSay('08:30 Visage — Sourcils', $mail);
+        self::assertStringContainsString('Ajouter à mon agenda', $mail['text']);
+        self::assertStringContainsString('text=Visage+%E2%80%94+Soin+%C3%A9clat+%2B+Visage+%E2%80%94+Sourcils', $mail['text']);
+        self::assertStringContainsString('dates=20260810T060000Z%2F20260810T070000Z', $mail['text']);
+    }
+
+    public function testCancellationSaysWhatIsKeptOnlyWhenSomethingIs(): void
+    {
+        [$first, $second] = self::visit('2026-08-10', null)['services'];
+        $partial = Templates::visitCancelled([$first], [$second], self::SITE);
+        self::assertSame('Rendez-vous annulé : lundi 10 août à 08:00', $partial['subject']);
+        self::assertBothSay('Votre Visage — Sourcils à 08:30 est maintenu', $partial);
+        $whole = Templates::visitCancelled([$first, $second], [], self::SITE);
+        self::assertBothSay('08:00 Visage — Soin éclat', $whole);
+        self::assertBothSay('08:30 Visage — Sourcils', $whole);
+        self::assertStringNotContainsString('maintenu', $whole['text'] . $whole['html']);
+    }
+
+    /** @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string} */
+    private static function service(string $startsAt, string $label): array
+    {
+        $start = new DateTimeImmutable($startsAt);
+
+        return ['customerFirstName' => 'Marie', 'customerLastName' => 'Dupont', 'serviceLabel' => $label, 'startsAt' => $start, 'endsAt' => $start->modify('+30 minutes'), 'priceCents' => 4_500, 'hasRealdeals' => false, 'customerEmail' => 'marie@example.com'];
+    }
+
+    /** @return array{services: non-empty-list<array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string}>, price: ?string} */
+    private static function visit(string $date, ?string $price): array
+    {
+        return ['services' => [self::service("{$date}T06:00:00.000Z", 'Visage — Soin éclat'), self::service("{$date}T06:30:00.000Z", 'Visage — Sourcils')], 'price' => $price];
+    }
 }
