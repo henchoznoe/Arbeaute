@@ -56,6 +56,7 @@ explication l’emporte, même si elle est plus longue.
 | Rattacher, Détacher (une séance)                          | Ajouter au forfait, Sortir du forfait              |
 | Désactiver le groupe                                      | Cacher le groupe du site                           |
 | Données et confidentialité                                | Fichiers et sauvegardes                            |
+| visitId                                                   | La même visite (sur le site public : rendez-vous)  |
 
 Restent tels quels parce qu’ils appartiennent au français courant et que
 l’interface les enseigne d’elle-même : rendez-vous, prestation, créneau, soin,
