@@ -1,0 +1,272 @@
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
+import {
+  getNextPublicAvailableSlot,
+  getPublicWeekAvailability,
+  type VisitTimings,
+} from '@/lib/actions/reservation'
+import type { DayAvailability } from '@/lib/reservation/availability'
+import {
+  availabilityStateLabels,
+  clampDateKey,
+  formatCalendarDate,
+  formatCalendarPeriod,
+} from '@/lib/reservation/calendar-view'
+import { addLocalDays } from '@/lib/reservation/time'
+import {
+  hasCompleteWeek,
+  mergeAvailability,
+  weekDateKeys,
+} from '@/lib/reservation/week-cache'
+
+/** Le calendrier du parcours de réservation, pour les soins d'une date. */
+export const useVisitCalendar = ({
+  params,
+  active,
+  minDate,
+  maxDate,
+  startsAt,
+  onStartsAtChange,
+}: {
+  /** Voir `availabilityParams`. */
+  params: Record<string, string>
+  /** Rien ne se charge tant que le calendrier n'est pas à l'écran. */
+  active: boolean
+  minDate: string
+  maxDate: string
+  startsAt: string
+  onStartsAtChange: (startsAt: string) => void
+}) => {
+  // `params` change d'identité à chaque rendu ; son texte, non.
+  const availabilityKey = JSON.stringify(params)
+  const [date, setDate] = useState(minDate)
+  const [viewStart, setViewStart] = useState(minDate)
+  const [weekAvailability, setWeekAvailability] = useState<
+    Record<string, DayAvailability>
+  >({})
+  const [visitTimings, setVisitTimings] = useState<VisitTimings | null>(null)
+  // Les soins font partie de l'identité du cache : en changer change les
+  // durées, donc les créneaux. `cachedKeyRef` le vide sans attendre un rendu,
+  // pour qu'aucune image n'affiche les heures du choix précédent.
+  const cachedKeyRef = useRef('')
+  const availabilityRef = useRef<Record<string, DayAvailability>>({})
+  const [loadingSlots, startSlotsTransition] = useTransition()
+  const [searchingNext, startNextTransition] = useTransition()
+  const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const pendingSlotRef = useRef<{ dateKey: string; startsAt: string } | null>(
+    null,
+  )
+  // Le tunnel ne se place tout seul sur un jour ouvert que tant que personne
+  // n'a rien choisi elle-même : dès qu'elle touche au calendrier, elle décide.
+  const customerChoseDayRef = useRef(false)
+  const autoSearchedKeyRef = useRef<string | null>(null)
+  const lastCompleteWeekStart = addLocalDays(maxDate, -6)
+  const maxViewStart =
+    lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
+  // L'heure choisie décide de tout l'écran de vérification : réserver, ou
+  // demander. Elle se relit dans la semaine chargée, jamais dans un état à part
+  // qui pourrait se désynchroniser du calendrier.
+  const isOnRequestSlot =
+    weekAvailability[date]?.slots.find(slot => slot.startsAt === startsAt)
+      ?.state === 'ON_REQUEST'
+
+  /** Repartir du premier jour : d'autres soins, ou un bon coché ou décoché. */
+  const reset = () => {
+    customerChoseDayRef.current = false
+    autoSearchedKeyRef.current = null
+    setDate(minDate)
+    setViewStart(minDate)
+    onStartsAtChange('')
+    setNextSlotNotice(null)
+  }
+
+  const goToWeek = (amount: number) => {
+    // En feuilletant, on tombe sur le premier jour libre de la semaine, mais on
+    // ne saute jamais plus loin tout seul.
+    customerChoseDayRef.current = false
+    autoSearchedKeyRef.current = availabilityKey
+    const next = clampDateKey(
+      addLocalDays(viewStart, amount),
+      minDate,
+      maxViewStart,
+    )
+    setViewStart(next)
+    setDate(
+      weekDateKeys(next).find(
+        dateKey => (weekAvailability[dateKey]?.slots.length ?? 0) > 0,
+      ) ?? next,
+    )
+    onStartsAtChange('')
+    setNextSlotNotice(null)
+    setAnnouncement(
+      `Période du ${formatCalendarPeriod(next, addLocalDays(next, 6))} affichée.`,
+    )
+  }
+
+  const selectDate = (dateKey: string) => {
+    customerChoseDayRef.current = true
+    setDate(dateKey)
+    onStartsAtChange('')
+    setNextSlotNotice(null)
+    const state = weekAvailability[dateKey]?.state
+    setAnnouncement(
+      `${formatCalendarDate(dateKey)} sélectionné${
+        state ? ` : ${availabilityStateLabels[state].toLowerCase()}` : ''
+      }.`,
+    )
+  }
+
+  // L'heure a pu changer pendant le chargement : c'est la dernière qui compte.
+  const keepSlotIfFree = useEffectEvent(
+    (loaded: Record<string, DayAvailability>, pendingStartsAt?: string) => {
+      const candidate = pendingStartsAt ?? startsAt
+      const stillAvailable = Object.values(loaded).some(day =>
+        day.slots.some(slot => slot.startsAt === candidate),
+      )
+      onStartsAtChange(stillAvailable ? candidate : '')
+    },
+  )
+
+  // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
+  // s'affiche donc sans attendre, et une requête de rafraîchissement part en
+  // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
+  // lorsque la semaine demandée est réellement inconnue.
+  useEffect(() => {
+    if (!active) return
+    if (cachedKeyRef.current !== availabilityKey) {
+      cachedKeyRef.current = availabilityKey
+      availabilityRef.current = {}
+      setWeekAvailability({})
+      setVisitTimings(null)
+    }
+    const requested: Record<string, string> = JSON.parse(availabilityKey)
+
+    // Le cache se lit dans une référence et non dans l'état : le remettre dans
+    // les dépendances relancerait une requête à chaque réponse reçue.
+    const known = hasCompleteWeek(availabilityRef.current, viewStart)
+    const run = async () => {
+      const { days: loaded, visit } = await getPublicWeekAvailability(
+        requested,
+        viewStart,
+      )
+      const pending = pendingSlotRef.current
+      pendingSlotRef.current = null
+
+      // Une réponse arrivée après un changement de soin ne doit rien écrire :
+      // elle décrit un autre choix.
+      if (cachedKeyRef.current !== availabilityKey) return
+
+      availabilityRef.current = mergeAvailability(
+        availabilityRef.current,
+        loaded,
+      )
+      setWeekAvailability(availabilityRef.current)
+      setVisitTimings(visit)
+      keepSlotIfFree(loaded, pending?.startsAt)
+
+      // Sans préférence de date, il ne faut pas avoir à chercher : le
+      // tunnel s'ouvre sur le premier jour qui a des heures libres, au lieu de
+      // lui annoncer « L'institut est fermé ce jour-là ».
+      if (customerChoseDayRef.current || pending) return
+
+      // Dans la semaine affichée seulement : la fenêtre en contient trois, et
+      // ouvrir sur un jour de la semaine précédente serait incompréhensible.
+      const firstOpenDay = weekDateKeys(viewStart).find(
+        dateKey => (loaded[dateKey]?.slots.length ?? 0) > 0,
+      )
+      if (firstOpenDay) {
+        setDate(firstOpenDay)
+        return
+      }
+
+      // Semaine entièrement fermée ou pleine : on va chercher la suivante, une
+      // seule fois par choix de soins pour ne pas enchaîner les appels.
+      if (autoSearchedKeyRef.current === availabilityKey) return
+      autoSearchedKeyRef.current = availabilityKey
+
+      const found = await getNextPublicAvailableSlot(requested, viewStart)
+      if (cachedKeyRef.current !== availabilityKey) return
+      if (!found) {
+        setNextSlotNotice(
+          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
+        )
+        return
+      }
+
+      setNextSlotNotice(
+        `Voici le premier jour libre : ${formatCalendarDate(found.dateKey)}.`,
+      )
+      setDate(found.dateKey)
+      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
+    }
+
+    // Semaine déjà connue : elle est à l'écran, la requête ne fait que la
+    // rafraîchir et ne doit donc rien griser. Semaine inconnue : la transition
+    // signale l'attente.
+    if (known) void run()
+    else startSlotsTransition(run)
+  }, [active, availabilityKey, maxViewStart, viewStart])
+
+  const findNextSlot = () => {
+    setNextSlotNotice(null)
+    startNextTransition(async () => {
+      const found = await getNextPublicAvailableSlot(params, date)
+      if (cachedKeyRef.current !== availabilityKey) return
+      if (!found) {
+        setNextSlotNotice(
+          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
+        )
+        return
+      }
+
+      setDate(found.dateKey)
+      const foundNotice = `Prochaine heure libre : ${formatCalendarDate(
+        found.dateKey,
+      )} à ${found.slot.label}.`
+      setNextSlotNotice(foundNotice)
+      if (
+        found.dateKey >= viewStart &&
+        found.dateKey <= addLocalDays(viewStart, 6)
+      ) {
+        onStartsAtChange(found.slot.startsAt)
+        return
+      }
+
+      // La semaine change : le créneau sera sélectionné une fois chargée.
+      pendingSlotRef.current = {
+        dateKey: found.dateKey,
+        startsAt: found.slot.startsAt,
+      }
+      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
+    })
+  }
+
+  return {
+    isOnRequestSlot,
+    nextSlotNotice,
+    reset,
+    visitTimings,
+    pickerProps: {
+      announcement,
+      availability: weekAvailability,
+      date,
+      findingNext: searchingNext,
+      loading: loadingSlots,
+      maxDate,
+      minDate,
+      onChangeWeek: goToWeek,
+      onFindNext: findNextSlot,
+      onSelectDate: selectDate,
+      onSelectSlot: onStartsAtChange,
+      ready: hasCompleteWeek(weekAvailability, viewStart),
+      startsAt,
+      viewStart,
+    },
+  }
+}

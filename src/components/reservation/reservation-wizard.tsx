@@ -21,6 +21,7 @@ import {
   type DetailsStage,
   ReviewFields,
 } from '@/components/reservation/customer-fields'
+import { useVisitCalendar } from '@/components/reservation/use-visit-calendar'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
   BackButton,
@@ -39,20 +40,12 @@ import {
 } from '@/lib/actions/late-requests'
 import {
   type BookingResult,
-  createPublicAppointment,
-  getNextPublicAvailableSlot,
-  getPublicWeekAvailability,
+  createPublicBooking,
 } from '@/lib/actions/reservation'
 import { filterCatalog } from '@/lib/catalog/filter'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import type { ServiceCareDetails } from '@/lib/catalog/service-content'
 import { contact } from '@/lib/constants/contact'
-import type { DayAvailability } from '@/lib/reservation/availability'
-import {
-  availabilityStateLabels,
-  formatCalendarDate,
-  formatCalendarPeriod,
-} from '@/lib/reservation/calendar-view'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
 import {
   type CustomerFormValues,
@@ -73,11 +66,7 @@ import {
   formatServiceLabel,
 } from '@/lib/reservation/service-label'
 import { formatAppointmentDate } from '@/lib/reservation/time'
-import {
-  hasCompleteWeek,
-  mergeAvailability,
-  weekDateKeys,
-} from '@/lib/reservation/week-cache'
+import { availabilityParams, type VisitDraft } from '@/lib/reservation/visits'
 import {
   capitalizeFirst,
   formatDuration,
@@ -111,12 +100,12 @@ export interface ReservationWizardProps {
   notice?: ReactNode
 }
 
-const addDateKeyDays = (dateKey: string, amount: number): string => {
-  const [year, month, day] = dateKey.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + amount))
-    .toISOString()
-    .slice(0, 10)
-}
+/** Une date à choisir pour ce soin, sans bon ; vide, on choisit encore le soin. */
+const visitFor = (serviceId: string | null): VisitDraft => ({
+  services: serviceId ? [{ serviceId, hasRealdeals: false }] : [],
+  startsAt: '',
+  offsets: [],
+})
 
 /**
  * L'ordre du parcours, nommé plutôt que numéroté.
@@ -155,25 +144,8 @@ export const ReservationWizard = ({
   const [step, setStep] = useState<WizardStep>(
     initialServiceId ? STEPS.slot : STEPS.service,
   )
-  const [serviceId, setServiceId] = useState(initialServiceId ?? '')
-  const [realdealsServiceId, setRealdealsServiceId] = useState<string | null>(
-    null,
-  )
-  const [date, setDate] = useState(minDate)
-  const [weekAvailability, setWeekAvailability] = useState<
-    Record<string, DayAvailability>
-  >({})
-  // La prestation fait partie de l'identité du cache : changer de soin change
-  // les durées, donc les créneaux. `cachedServiceRef` le vide sans attendre un
-  // rendu, pour qu'aucune image n'affiche les heures du soin précédent.
-  const cachedServiceRef = useRef('')
-  const availabilityRef = useRef<Record<string, DayAvailability>>({})
-  const [startsAt, setStartsAt] = useState('')
-  const [loadingSlots, startSlotsTransition] = useTransition()
+  const [visit, setVisit] = useState(() => visitFor(initialServiceId))
   const [submitting, startSubmitTransition] = useTransition()
-  const [searchingNext, startNextTransition] = useTransition()
-  const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
-  const [calendarAnnouncement, setCalendarAnnouncement] = useState('')
   const [result, setResult] = useState<BookingResult | null>(null)
   // Une demande et une réservation ne rendent pas la même chose : les garder
   // séparées évite d'avoir à deviner, à l'affichage, laquelle a abouti.
@@ -194,32 +166,42 @@ export const ReservationWizard = ({
   const [catalogCategoryId, setCatalogCategoryId] = useState<string | null>(
     null,
   )
-  const confirmed = Boolean(result?.appointment)
+  const confirmed = Boolean(result?.booking)
   const requested = Boolean(requestResult?.request)
   const deferredCatalogQuery = useDeferredValue(catalogQuery)
-  const [viewStart, setViewStart] = useState(minDate)
   const wizardRef = useRef<HTMLElement>(null)
   const stepHeadingRef = useRef<HTMLHeadingElement>(null)
-  const pendingSlotRef = useRef<{ dateKey: string; startsAt: string } | null>(
-    null,
-  )
   const synchronizedDeepLinkRef = useRef(deepLinkSelectionKey)
-  // Le tunnel ne se place tout seul sur un jour ouvert que tant que personne
-  // n'a rien choisi elle-même : dès qu'elle touche au calendrier, elle décide.
-  const customerChoseDayRef = useRef(false)
-  const autoSearchedServiceRef = useRef<string | null>(null)
+  const { startsAt } = visit
+  const serviceId = visit.services[0]?.serviceId ?? ''
   const selectedService = services.find(service => service.id === serviceId)
   const realdealsValidUntil = selectedService?.realdealsValidUntil
   const canUseRealdeals = acceptsRealdealsOn(realdealsValidUntil, minDate)
-  const hasRealdeals = canUseRealdeals && realdealsServiceId === serviceId
+  const hasRealdeals =
+    canUseRealdeals && Boolean(visit.services[0]?.hasRealdeals)
   const needsRealdeals = Boolean(
     selectedService?.realdealsOnly && !hasRealdeals,
   )
-  const availabilityKey = hasRealdeals ? `${serviceId}:realdeals` : serviceId
   const maxDate =
     hasRealdeals && realdealsValidUntil && realdealsValidUntil < bookingMaxDate
       ? realdealsValidUntil
       : bookingMaxDate
+  // Le bon tel qu'il vaut aujourd'hui, pas tel qu'il a été coché.
+  const chosenServices = [{ serviceId, hasRealdeals }]
+  const {
+    isOnRequestSlot,
+    nextSlotNotice,
+    pickerProps,
+    reset: resetCalendar,
+  } = useVisitCalendar({
+    params: availabilityParams({ ...visit, services: chosenServices }, []),
+    active: step === STEPS.slot && Boolean(serviceId) && !needsRealdeals,
+    minDate,
+    maxDate,
+    startsAt,
+    onStartsAtChange: next =>
+      setVisit(current => ({ ...current, startsAt: next })),
+  })
   // Un soin réservable peut appartenir à une famille que la vitrine ne montre
   // pas (bon Realdeals seul) : elle s'ajoute alors à la fin.
   const familyNames = [
@@ -242,18 +224,6 @@ export const ReservationWizard = ({
     catalogQuery ? null : catalogCategoryId,
   )
   const choosingFamily = !catalogQuery && catalogCategoryId === null
-  const weekEnd = addDateKeyDays(viewStart, 6)
-  const lastCompleteWeekStart = addDateKeyDays(maxDate, -6)
-  const maxViewStart =
-    lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
-  const weekReady =
-    Boolean(serviceId) && hasCompleteWeek(weekAvailability, viewStart)
-  // L'heure choisie décide de tout l'écran de vérification : réserver, ou
-  // demander. Elle se relit dans la semaine chargée, jamais dans un état à part
-  // qui pourrait se désynchroniser du calendrier.
-  const isOnRequestSlot =
-    weekAvailability[date]?.slots.find(slot => slot.startsAt === startsAt)
-      ?.state === 'ON_REQUEST'
 
   /**
    * Le bouton qui vient d'être pressé devient `disabled` ou disparaît avec
@@ -295,59 +265,14 @@ export const ReservationWizard = ({
     [scrollToWizardTop],
   )
 
-  const goToWeek = (amount: number) => {
-    // En feuilletant, on tombe sur le premier jour libre de la semaine, mais on
-    // ne saute jamais plus loin tout seul.
-    customerChoseDayRef.current = false
-    autoSearchedServiceRef.current = availabilityKey
-    const candidate = addDateKeyDays(viewStart, amount)
-    const next =
-      candidate < minDate
-        ? minDate
-        : candidate > maxViewStart
-          ? maxViewStart
-          : candidate
-    setViewStart(next)
-    setDate(
-      weekDateKeys(next).find(
-        dateKey => (weekAvailability[dateKey]?.slots.length ?? 0) > 0,
-      ) ?? next,
-    )
-    setStartsAt('')
-    setNextSlotNotice(null)
-    setCalendarAnnouncement(
-      `Période du ${formatCalendarPeriod(next, addDateKeyDays(next, 6))} affichée.`,
-    )
-  }
-
-  const selectDate = (dateKey: string) => {
-    customerChoseDayRef.current = true
-    setDate(dateKey)
-    setStartsAt('')
-    setNextSlotNotice(null)
-    setResult(null)
-    const state = weekAvailability[dateKey]?.state
-    setCalendarAnnouncement(
-      `${formatCalendarDate(dateKey)} sélectionné${
-        state ? ` : ${availabilityStateLabels[state].toLowerCase()}` : ''
-      }.`,
-    )
-  }
-
   const selectService = (service: ReservationService) => {
     window.history.replaceState(
       window.history.state,
       '',
       buildServiceReservationPath(service.slug),
     )
-    customerChoseDayRef.current = false
-    autoSearchedServiceRef.current = null
-    setServiceId(service.id)
-    setRealdealsServiceId(null)
-    setDate(minDate)
-    setViewStart(minDate)
-    setStartsAt('')
-    setNextSlotNotice(null)
+    setVisit(visitFor(service.id))
+    resetCalendar()
     setResult(null)
     goToStep(STEPS.slot)
   }
@@ -362,161 +287,21 @@ export const ReservationWizard = ({
     synchronizedDeepLinkRef.current = deepLinkSelectionKey
 
     if (requestedServiceSlug === null || initialServiceId === null) {
-      setServiceId('')
-      setRealdealsServiceId(null)
-      setStartsAt('')
+      setVisit(visitFor(null))
       goToStep(STEPS.service)
       return
     }
 
-    customerChoseDayRef.current = false
-    autoSearchedServiceRef.current = null
-    setServiceId(initialServiceId)
-    setRealdealsServiceId(null)
-    setDate(minDate)
-    setViewStart(minDate)
-    setStartsAt('')
-    setNextSlotNotice(null)
+    setVisit(visitFor(initialServiceId))
+    resetCalendar()
     goToStep(STEPS.slot)
   }, [
     deepLinkSelectionKey,
     goToStep,
     initialServiceId,
-    minDate,
     requestedServiceSlug,
+    resetCalendar,
   ])
-
-  // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
-  // s'affiche donc sans attendre, et une requête de rafraîchissement part en
-  // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
-  // lorsque la semaine demandée est réellement inconnue.
-  useEffect(() => {
-    if (step !== STEPS.slot || !serviceId || needsRealdeals) return
-    if (cachedServiceRef.current !== availabilityKey) {
-      cachedServiceRef.current = availabilityKey
-      availabilityRef.current = {}
-      setWeekAvailability({})
-    }
-
-    // Le cache se lit dans une référence et non dans l'état : le remettre dans
-    // les dépendances relancerait une requête à chaque réponse reçue.
-    const known = hasCompleteWeek(availabilityRef.current, viewStart)
-    const run = async () => {
-      const loaded = await getPublicWeekAvailability(
-        serviceId,
-        viewStart,
-        hasRealdeals,
-      )
-      const pending = pendingSlotRef.current
-      pendingSlotRef.current = null
-
-      // Une réponse arrivée après un changement de prestation ne doit rien
-      // écrire : elle décrit un autre soin.
-      if (cachedServiceRef.current !== availabilityKey) return
-
-      availabilityRef.current = mergeAvailability(
-        availabilityRef.current,
-        loaded,
-      )
-      setWeekAvailability(availabilityRef.current)
-      setStartsAt(current => {
-        const candidate = pending?.startsAt ?? current
-        const stillAvailable = Object.values(loaded).some(day =>
-          day.slots.some(slot => slot.startsAt === candidate),
-        )
-        return stillAvailable ? candidate : ''
-      })
-
-      // Sans préférence de date, il ne faut pas avoir à chercher : le
-      // tunnel s'ouvre sur le premier jour qui a des heures libres, au lieu de
-      // lui annoncer « L'institut est fermé ce jour-là ».
-      if (customerChoseDayRef.current || pending) return
-
-      // Dans la semaine affichée seulement : la fenêtre en contient trois, et
-      // ouvrir sur un jour de la semaine précédente serait incompréhensible.
-      const firstOpenDay = weekDateKeys(viewStart).find(
-        dateKey => (loaded[dateKey]?.slots.length ?? 0) > 0,
-      )
-      if (firstOpenDay) {
-        setDate(firstOpenDay)
-        return
-      }
-
-      // Semaine entièrement fermée ou pleine : on va chercher la suivante, une
-      // seule fois par prestation pour ne pas enchaîner les appels.
-      if (autoSearchedServiceRef.current === availabilityKey) return
-      autoSearchedServiceRef.current = availabilityKey
-
-      const found = await getNextPublicAvailableSlot(
-        serviceId,
-        viewStart,
-        hasRealdeals,
-      )
-      if (cachedServiceRef.current !== availabilityKey) return
-      if (!found) {
-        setNextSlotNotice(
-          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
-        )
-        return
-      }
-
-      setNextSlotNotice(
-        `Voici le premier jour libre : ${formatCalendarDate(found.dateKey)}.`,
-      )
-      setDate(found.dateKey)
-      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
-    }
-
-    // Semaine déjà connue : elle est à l'écran, la requête ne fait que la
-    // rafraîchir et ne doit donc rien griser. Semaine inconnue : la transition
-    // signale l'attente.
-    if (known) void run()
-    else startSlotsTransition(run)
-  }, [
-    availabilityKey,
-    hasRealdeals,
-    maxViewStart,
-    needsRealdeals,
-    serviceId,
-    step,
-    viewStart,
-  ])
-
-  const findNextSlot = () => {
-    if (!serviceId) return
-    setNextSlotNotice(null)
-    startNextTransition(async () => {
-      const found = await getNextPublicAvailableSlot(
-        serviceId,
-        date,
-        hasRealdeals,
-      )
-      if (cachedServiceRef.current !== availabilityKey) return
-      if (!found) {
-        setNextSlotNotice(
-          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
-        )
-        return
-      }
-
-      setDate(found.dateKey)
-      const foundNotice = `Prochaine heure libre : ${formatCalendarDate(
-        found.dateKey,
-      )} à ${found.slot.label}.`
-      setNextSlotNotice(foundNotice)
-      if (found.dateKey >= viewStart && found.dateKey <= weekEnd) {
-        setStartsAt(found.slot.startsAt)
-        return
-      }
-
-      // La semaine change : le créneau sera sélectionné une fois chargée.
-      pendingSlotRef.current = {
-        dateKey: found.dateKey,
-        startsAt: found.slot.startsAt,
-      }
-      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
-    })
-  }
 
   const completeDetails = () => {
     setDetailsDone(true)
@@ -567,7 +352,7 @@ export const ReservationWizard = ({
         return
       }
       if (response.reason === 'SLOT_TAKEN') {
-        setStartsAt('')
+        setVisit(current => ({ ...current, startsAt: '' }))
         goToStep(STEPS.slot)
       } else if (response.reason === 'INVALID_CUSTOMER') {
         askDetailsAgain()
@@ -579,10 +364,8 @@ export const ReservationWizard = ({
     setResult(null)
     setRequestResult(null)
     startSubmitTransition(async () => {
-      const response = await createPublicAppointment({
-        serviceId,
-        hasRealdeals,
-        startsAt,
+      const response = await createPublicBooking({
+        visits: [{ startsAt, services: chosenServices }],
         firstName: customer.firstName,
         lastName: customer.lastName,
         email: customer.email,
@@ -599,7 +382,7 @@ export const ReservationWizard = ({
       if (response.reason === 'PACKAGE_AVAILABLE' && response.redirectPath) {
         window.location.assign(response.redirectPath)
       } else if (response.reason === 'SLOT_CONFLICT') {
-        setStartsAt('')
+        setVisit(current => ({ ...current, startsAt: '' }))
         goToStep(STEPS.slot)
       } else if (response.reason === 'INVALID_CUSTOMER') {
         askDetailsAgain()
@@ -661,12 +444,18 @@ export const ReservationWizard = ({
     )
   }
 
-  if (result?.appointment)
+  const bookedVisit = result?.booking?.visits[0]
+  if (result?.booking && bookedVisit)
     return (
       <BookingDone
         sectionRef={wizardRef}
         headingRef={stepHeadingRef}
-        appointment={result.appointment}
+        appointment={{
+          ...bookedVisit,
+          serviceLabel: bookedVisit.services[0]?.serviceLabel ?? '',
+          calendar: result.booking.calendar,
+          confirmationEmailTo: result.booking.confirmationEmailTo,
+        }}
         consentFormUrl={selectedService?.consentFormUrl}
       />
     )
@@ -824,15 +613,13 @@ export const ReservationWizard = ({
                   className="size-6 accent-primary"
                   checked={hasRealdeals}
                   onChange={event => {
-                    setRealdealsServiceId(
-                      event.target.checked ? serviceId : null,
-                    )
-                    setDate(minDate)
-                    setViewStart(minDate)
-                    setStartsAt('')
-                    setNextSlotNotice(null)
-                    customerChoseDayRef.current = false
-                    autoSearchedServiceRef.current = null
+                    setVisit({
+                      ...visit,
+                      services: [
+                        { serviceId, hasRealdeals: event.target.checked },
+                      ],
+                    })
+                    resetCalendar()
                   }}
                 />
                 J’ai un bon Realdeals
@@ -852,24 +639,16 @@ export const ReservationWizard = ({
                   </p>
                 ) : null}
                 <WeekAvailabilityPicker
-                  announcement={calendarAnnouncement}
-                  availability={weekAvailability}
-                  date={date}
-                  findingNext={searchingNext}
-                  loading={loadingSlots}
-                  maxDate={maxDate}
-                  minDate={minDate}
-                  onChangeWeek={goToWeek}
-                  onFindNext={findNextSlot}
-                  onSelectDate={selectDate}
+                  {...pickerProps}
+                  onSelectDate={dateKey => {
+                    pickerProps.onSelectDate(dateKey)
+                    setResult(null)
+                  }}
                   onSelectSlot={slot => {
-                    setStartsAt(slot)
+                    pickerProps.onSelectSlot(slot)
                     setResult(null)
                     setRequestResult(null)
                   }}
-                  ready={weekReady}
-                  startsAt={startsAt}
-                  viewStart={viewStart}
                 />
               </>
             )}

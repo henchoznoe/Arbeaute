@@ -74,10 +74,11 @@ export const usePackageCalendar = ({
     requestRef.current = request
     if (!serviceId) return
     startLoading(async () => {
-      const loaded = keepOpenSlots(
-        await getPublicWeekAvailability(serviceId, viewStart),
-        maxDate,
+      const { days } = await getPublicWeekAvailability(
+        { services: serviceId },
+        viewStart,
       )
+      const loaded = keepOpenSlots(days, maxDate)
       if (requestRef.current !== request) return
       setAvailability(current => mergeAvailability(current, loaded))
       setStartsAt(current =>
