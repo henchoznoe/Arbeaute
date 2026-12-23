@@ -207,13 +207,32 @@ final class Templates
      */
     public static function reminder(array $data, ?DateTimeImmutable $changeDeadline, string $site): array
     {
+        return self::composeReminder($data, self::serviceLines($data), $changeDeadline, $site);
+    }
+
+    /**
+     * @param VisitMail $visit
+     * @return Mail
+     */
+    public static function visitReminder(array $visit, ?DateTimeImmutable $changeDeadline, string $site): array
+    {
+        return self::composeReminder($visit['services'][0], self::visitLines($visit), $changeDeadline, $site);
+    }
+
+    /**
+     * @param AppointmentMail $data le premier soin
+     * @param list<string> $lines
+     * @return Mail
+     */
+    private static function composeReminder(array $data, array $lines, ?DateTimeImmutable $changeDeadline, string $site): array
+    {
         return self::compose(
             $site,
             'Rappel : rendez-vous ' . self::shortMoment($data['startsAt']),
             self::greeting($data),
             'Votre rendez-vous approche',
             'taken',
-            ['when' => self::moment($data['startsAt']), 'lines' => self::serviceLines($data)],
+            ['when' => self::moment($data['startsAt']), 'lines' => $lines],
             [$changeDeadline !== null
                 ? 'Un empêchement ? Vous pouvez déplacer ou annuler jusqu’au ' . self::moment($changeDeadline) . '. Après, la séance est due à 100 %.'
                 : 'Un empêchement ? Appelez Arzu dès que possible. En cas d’absence, la séance est due à 100 %.'],

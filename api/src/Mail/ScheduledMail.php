@@ -11,6 +11,7 @@ use Arbeaute\Notifications\MailNotifier;
 use Arbeaute\Packages\PackageRules;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\French;
 use DateTimeImmutable;
 use PDO;
@@ -41,15 +42,90 @@ final class ScheduledMail
         if (!$config->emailsEnabled()) {
             return $report;
         }
-        $through = LocalTime::addLocalDays(LocalTime::localDateKey($now), 1);
-        $end = LocalTime::localDayBounds($through)['end'];
-        $minimum = $now->modify('+' . self::MINIMUM_REMINDER_LEAD_HOURS . ' hours');
+        [$minimum, $end] = self::reminderWindow($now);
         $rows = Sql::rows(
             $pdo,
             "SELECT a.*, c.name AS categoryName FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
               WHERE a.status = 'CONFIRMED' AND a.startsAt >= ? AND a.startsAt < ? ORDER BY a.startsAt",
             [LocalTime::toDatabase($minimum), LocalTime::toDatabase($end)],
         );
+        $seen = [];
+        foreach ($rows as $row) {
+            $appointment = Appointment::fromRow($row);
+            if ($appointment->visitId !== null) {
+                if (isset($seen[$appointment->visitId])) {
+                    continue;
+                }
+                $seen[$appointment->visitId] = true;
+            }
+            $members = Visit::members($pdo, $appointment);
+            // L'arrivée décide pour toute la visite : pas de rappel pour la seule suite.
+            if ($members === [] || !self::isDue($members[0]->startsAt, $now)) {
+                continue;
+            }
+            if ($members[0]->customerEmail === null) {
+                $report['withoutEmail']++;
+                continue;
+            }
+            $report[self::queueReminder($pdo, $config, $members, $now) ? 'queued' : 'skipped']++;
+        }
+
+        return $report;
+    }
+
+    /**
+     * Le rappel d'une visite, depuis ses soins encore confirmés : `true` mis en
+     * file, `false` déjà fait, `null` rien à rappeler.
+     *
+     * @param ?DateTimeImmutable $announced heure d'arrivée du rappel remplacé :
+     *   inchangée, le délai minimal ne s'applique plus.
+     */
+    public static function queueVisitReminder(PDO $pdo, Config $config, string $visitId, DateTimeImmutable $now, ?DateTimeImmutable $announced = null): ?bool
+    {
+        $members = Visit::membersOf($pdo, $visitId);
+        if (!$config->emailsEnabled() || $members === [] || $members[0]->customerEmail === null) {
+            return null;
+        }
+        $startsAt = $members[0]->startsAt;
+        $kept = $announced !== null && $startsAt == $announced && $startsAt > $now;
+
+        return $kept || self::isDue($startsAt, $now) ? self::queueReminder($pdo, $config, $members, $now) : null;
+    }
+
+    /**
+     * Ce qu'un rappel de visite annonce ; s'il change avant l'envoi, le message
+     * est refait.
+     *
+     * @param list<Appointment> $members
+     */
+    public static function visitSignature(array $members): string
+    {
+        return implode(',', array_map(static fn (Appointment $member): string => $member->id . '@' . LocalTime::toIso($member->startsAt), $members));
+    }
+
+    /**
+     * Du délai minimal à la fin de demain.
+     *
+     * @return array{DateTimeImmutable, DateTimeImmutable}
+     */
+    private static function reminderWindow(DateTimeImmutable $now): array
+    {
+        $through = LocalTime::addLocalDays(LocalTime::localDateKey($now), 1);
+
+        return [$now->modify('+' . self::MINIMUM_REMINDER_LEAD_HOURS . ' hours'), LocalTime::localDayBounds($through)['end']];
+    }
+
+    private static function isDue(DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    {
+        [$minimum, $end] = self::reminderWindow($now);
+
+        return $startsAt >= $minimum && $startsAt < $end;
+    }
+
+    /** @param non-empty-list<Appointment> $members soins confirmés, par heure, avec une adresse */
+    private static function queueReminder(PDO $pdo, Config $config, array $members, DateTimeImmutable $now): bool
+    {
+        $first = $members[0];
         $notifier = new MailNotifier(static fn (): PDO => $pdo, $config, new class ($now) implements \Arbeaute\Support\Clock {
             public function __construct(private DateTimeImmutable $now)
             {
@@ -60,28 +136,20 @@ final class ScheduledMail
                 return $this->now;
             }
         });
-        foreach ($rows as $row) {
-            $appointment = Appointment::fromRow($row);
-            if ($appointment->customerEmail === null) {
-                $report['withoutEmail']++;
-                continue;
-            }
-            $deadline = LocalTime::canCustomerChangeAppointment($appointment->startsAt, $now) ? LocalTime::customerChangeDeadline($appointment->startsAt) : null;
-            $mail = Templates::reminder(MailNotifier::mailData($appointment, $notifier->packageContext($appointment->id)), $deadline, $config->siteOrigin);
-            $queued = Outbox::queue(
-                $pdo,
-                'APPOINTMENT_REMINDER',
-                $appointment->customerEmail,
-                $mail,
-                $appointment->id,
-                appointmentStartsAt: $appointment->startsAt,
-                // L'heure fait partie de la clé : un rendez-vous déplacé reçoit son nouveau rappel.
-                deduplicationKey: 'appointment-reminder/' . $appointment->id . '/' . LocalTime::toIso($appointment->startsAt),
-            );
-            $report[$queued === null ? 'skipped' : 'queued']++;
-        }
+        $deadline = LocalTime::canCustomerChangeAppointment($first->startsAt, $now) ? LocalTime::customerChangeDeadline($first->startsAt) : null;
+        // L'heure fait partie de la clé : un rendez-vous déplacé reçoit son nouveau rappel.
+        $key = $first->visitId === null ? $first->id : "visit/{$first->visitId}";
 
-        return $report;
+        return Outbox::queue(
+            $pdo,
+            'APPOINTMENT_REMINDER',
+            (string) $first->customerEmail,
+            $notifier->buildReminder($members, $deadline),
+            $first->id,
+            appointmentStartsAt: $first->startsAt,
+            deduplicationKey: "appointment-reminder/{$key}/" . LocalTime::toIso($first->startsAt),
+            visitSignature: $first->visitId === null ? null : self::visitSignature($members),
+        ) !== null;
     }
 
     /**
@@ -103,7 +171,7 @@ final class ScheduledMail
 
         $rows = Sql::rows(
             $pdo,
-            'SELECT a.status, a.endsAt, a.serviceDurationMinutes, a.servicePriceCents, a.hasRealdeals, a.serviceNameSnapshot, c.name AS categoryName,
+            'SELECT COALESCE(a.visitId, a.id) AS visitKey, a.status, a.endsAt, a.serviceDurationMinutes, a.servicePriceCents, a.hasRealdeals, a.serviceNameSnapshot, c.name AS categoryName,
                     rp.packagePriceCents AS recognisedPriceCents, ps.id AS packageSessionId
                FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
                LEFT JOIN customer_package rp ON rp.revenueAppointmentId = a.id LEFT JOIN package_session ps ON ps.appointmentId = a.id
@@ -111,7 +179,7 @@ final class ScheduledMail
             [LocalTime::toDatabase($start), LocalTime::toDatabase($end)],
         );
         $summary = self::summary($rows, $now);
-        $upcoming = Sql::int($pdo, "SELECT COUNT(*) FROM appointment WHERE status = 'CONFIRMED' AND startsAt >= ? AND startsAt < ?", [
+        $upcoming = Sql::int($pdo, "SELECT COUNT(DISTINCT COALESCE(visitId, id)) FROM appointment WHERE status = 'CONFIRMED' AND startsAt >= ? AND startsAt < ?", [
             LocalTime::toDatabase(LocalTime::localDayBounds(LocalTime::addLocalDays($first, 7))['start']),
             LocalTime::toDatabase(LocalTime::localDayBounds(LocalTime::addLocalDays($last, 7))['end']),
         ]);
@@ -143,7 +211,7 @@ final class ScheduledMail
         uksort($counts, static fn (string|int $a, string|int $b): int => [$counts[$b], (string) $a] <=> [$counts[$a], (string) $b]);
 
         return [
-            'visitCount' => count($realised),
+            'visitCount' => self::countVisits($realised),
             'workedMinutes' => array_sum(array_map(static fn (array $row): int => Row::int($row, 'serviceDurationMinutes'), $realised)),
             'revenueCents' => array_sum(array_map(static fn (array $row): int => PackageRules::appointmentRevenueCents(
                 Row::int($row, 'servicePriceCents'),
@@ -151,9 +219,15 @@ final class ScheduledMail
                 $row['recognisedPriceCents'] === null ? null : Row::int($row, 'recognisedPriceCents'),
                 Row::nullableString($row, 'packageSessionId') !== null,
             ), $realised)),
-            'noShowCount' => count(array_filter($rows, static fn (array $row): bool => Row::string($row, 'status') === 'NO_SHOW')),
+            'noShowCount' => self::countVisits(array_filter($rows, static fn (array $row): bool => Row::string($row, 'status') === 'NO_SHOW')),
             'topServiceLabel' => $counts === [] ? null : (string) array_key_first($counts),
         ];
+    }
+
+    /** @param array<array<string, mixed>> $rows */
+    private static function countVisits(array $rows): int
+    {
+        return count(array_unique(array_map(static fn (array $row): string => Row::string($row, 'visitKey'), $rows)));
     }
 
     /** « 6 h 30 », « 45 min » — jamais « 390 minutes ». */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Reservation;
 
+use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Support\French;
@@ -138,6 +139,19 @@ final class Visit
         );
 
         return array_map(Appointment::fromRow(...), $rows);
+    }
+
+    /**
+     * Soins confirmés d'une visite, par son identifiant.
+     *
+     * @return list<Appointment>
+     */
+    public static function membersOf(PDO $pdo, string $visitId): array
+    {
+        $any = Sql::rows($pdo, 'SELECT id FROM appointment WHERE visitId = ? LIMIT 1', [$visitId])[0] ?? null;
+        $appointment = $any === null ? null : Appointment::find($pdo, Row::string($any, 'id'));
+
+        return $appointment === null ? [] : self::members($pdo, $appointment);
     }
 
     /** @param non-empty-list<Appointment> $members */

@@ -182,6 +182,17 @@ final class MailNotifier implements Notifier
     }
 
     /**
+     * @param non-empty-list<Appointment> $members
+     * @return array{subject: string, text: string, html: string}
+     */
+    public function buildReminder(array $members, ?\DateTimeImmutable $changeDeadline): array
+    {
+        return count($members) === 1
+            ? Templates::reminder(self::mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin)
+            : Templates::visitReminder($this->visitData($members), $changeDeadline, $this->config->siteOrigin);
+    }
+
+    /**
      * @param non-empty-list<Appointment> $cancelled
      * @param list<Appointment> $kept
      * @return Built
