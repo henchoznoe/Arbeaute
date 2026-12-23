@@ -50,7 +50,9 @@ final class VisitInput
         foreach ($services as $service) {
             $id = is_array($service) ? $service['serviceId'] ?? null : null;
             $hasRealdeals = is_array($service) ? $service['hasRealdeals'] ?? false : null;
-            if (!is_string($id) || $id === '' || strlen($id) > 191 || !is_bool($hasRealdeals)) {
+            // MariaDB ignore les espaces de fin : sans rognage, `svc ` doublerait `svc`.
+            $id = is_string($id) ? trim($id) : null;
+            if ($id === null || $id === '' || strlen($id) > 191 || !is_bool($hasRealdeals)) {
                 throw new InvalidInput('visits');
             }
             $choices[$id] = ['serviceId' => $id, 'hasRealdeals' => $hasRealdeals];

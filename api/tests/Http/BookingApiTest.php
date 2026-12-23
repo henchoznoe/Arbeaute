@@ -200,6 +200,9 @@ final class BookingApiTest extends ApiTestCase
         self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
         self::assertSame(1, $this->rowCount('appointment'));
 
+        $padded = self::json($this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z', ['svc2 '])])));
+        self::assertSame(['PACKAGE_AVAILABLE', 'svc2'], [self::at($padded, 'reason'), self::at($padded, 'serviceId')]);
+
         $old = self::json($this->call('POST', '/api/bookings', ['serviceId' => 'svc2', 'startsAt' => '2026-08-17T06:00:00.000Z'] + self::bookingBody()));
         $new = self::json($this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z', ['svc2'])])));
         self::assertSame([self::at($old, 'message'), self::at($old, 'redirectPath')], [self::at($new, 'message'), self::at($new, 'redirectPath')]);
@@ -211,6 +214,7 @@ final class BookingApiTest extends ApiTestCase
         $invalid = [
             'quatre soins' => [self::visit($slot, ['a', 'b', 'c', 'd'])],
             'doublon' => [self::visit($slot, ['svc', 'svc'])],
+            'doublon à une espace près' => [self::visit($slot, ['svc', 'svc '])],
             'cinq dates' => array_fill(0, 5, self::visit($slot)),
             'aucune date' => [],
             'aucun soin' => [self::visit($slot, [])],
