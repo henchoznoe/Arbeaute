@@ -177,4 +177,38 @@ final class AdminApiTest extends ApiTestCase
         self::assertSame(0, $this->rowCount('appointment', 'hasRealdeals = 1'));
         self::assertSame(404, $this->call('GET', '/api/admin/appointments/inconnu')->getStatusCode());
     }
+
+    public function testShowsAVisitAndTheSendsAttachedToIt(): void
+    {
+        $lea = ['customerId' => $this->customer()];
+        $this->appointment('a', '2026-08-10 06:00:00', '2026-08-10 06:30:00', $lea + ['visitId' => 'v', 'bookingId' => 'r']);
+        $this->appointment('b', '2026-08-10 06:30:00', '2026-08-10 07:00:00', $lea + ['visitId' => 'v', 'bookingId' => 'r', 'serviceNameSnapshot' => 'Soin éclat']);
+        $this->appointment('x', '2026-08-10 07:00:00', '2026-08-10 07:30:00', $lea + ['visitId' => 'v', 'bookingId' => 'r', 'status' => 'CANCELLED']);
+        $this->appointment('plus-tard', '2026-08-17 06:00:00', '2026-08-17 06:30:00', $lea + ['bookingId' => 'r']);
+        // Une date de la réservation passée à quelqu'un d'autre.
+        $this->appointment('cedee', '2026-08-24 06:00:00', '2026-08-24 06:30:00', ['customerId' => $this->customer('zoe', 'zoe@example.ch'), 'bookingId' => 'r']);
+        foreach (['BOOKING_CONFIRMATION' => 'a', 'BOOKING_RESCHEDULED' => 'b'] as $kind => $attachedTo) {
+            \Arbeaute\Mail\Outbox::queue($this->pdo, $kind, 'lea@example.ch', ['subject' => 's', 'text' => 't', 'html' => 'h'], $attachedTo);
+        }
+        $this->signIn();
+        $page = fn (string $id): array => self::json($this->call('GET', "/api/admin/appointments/{$id}"));
+        $kinds = static function (array $body): array {
+            $kinds = array_column(self::arrayAt($body, 'emailDeliveries'), 'kind');
+            sort($kinds);
+
+            return $kinds;
+        };
+
+        $second = $page('b');
+        self::assertSame(['a', 'x'], array_column(self::arrayAt($second, 'visit'), 'id'));
+        self::assertSame(['id' => 'x', 'serviceLabel' => 'Visage — Soin', 'startsAt' => '2026-08-10T07:00:00.000Z', 'status' => 'CANCELLED'], self::at($second, 'visit.1'));
+        self::assertSame(['BOOKING_CONFIRMATION', 'BOOKING_RESCHEDULED'], $kinds($second));
+        self::assertSame([], self::at($page('plus-tard'), 'visit'));
+        self::assertSame(['BOOKING_CONFIRMATION'], $kinds($page('plus-tard')));
+        self::assertSame([], $kinds($page('cedee')));
+
+        $agenda = self::json($this->call('GET', '/api/admin/agenda?date=2026-08-17'));
+        self::assertSame([null], array_column(self::arrayAt($agenda, 'appointments'), 'visitId'));
+        self::assertSame(['v', 'v'], array_column(self::arrayAt(self::json($this->call('GET', '/api/admin/agenda?date=2026-08-10')), 'appointments'), 'visitId'));
+    }
 }

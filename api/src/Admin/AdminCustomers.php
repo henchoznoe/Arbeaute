@@ -52,7 +52,7 @@ final class AdminCustomers
         $rows = Sql::rows(
             $pdo,
             "SELECT c.id, c.firstName, c.lastName, c.email, c.phone, c.lastSeenAt,
-                    (SELECT COUNT(*) FROM appointment a WHERE a.customerId = c.id) AS appointmentCount
+                    (SELECT COUNT(DISTINCT COALESCE(a.visitId, a.id)) FROM appointment a WHERE a.customerId = c.id) AS appointmentCount
                FROM customer c WHERE {$where}
               ORDER BY c.lastSeenAt DESC, c.id
               LIMIT " . self::PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::PAGE_SIZE),
@@ -98,13 +98,16 @@ final class AdminCustomers
                     WHERE a.customerId = ?';
         $upcoming = Sql::rows($pdo, "{$select} AND a.status = 'CONFIRMED' AND a.startsAt >= ? ORDER BY a.startsAt, a.id LIMIT 10", [$customerId, $nowDb]);
         $history = Sql::rows($pdo, "{$select} AND (a.startsAt < ? OR a.status <> 'CONFIRMED') ORDER BY a.startsAt DESC, a.id DESC LIMIT 30", [$customerId, $nowDb]);
+        // Une visite compte une fois, quel que soit son nombre de soins.
         $statusCounts = array_fill_keys(self::STATUSES, 0);
-        foreach (Sql::rows($pdo, 'SELECT status, COUNT(*) AS total FROM appointment WHERE customerId = ? GROUP BY status', [$customerId]) as $row) {
+        foreach (Sql::rows($pdo, 'SELECT status, COUNT(DISTINCT COALESCE(visitId, id)) AS total FROM appointment WHERE customerId = ? GROUP BY status', [$customerId]) as $row) {
             $statusCounts[Row::string($row, 'status')] = Row::int($row, 'total');
         }
         // Une visite réalisée n'est plus marquée à la main : un rendez-vous
-        // confirmé dont l'heure est passée en est une.
-        $pastConfirmed = Sql::int($pdo, "SELECT COUNT(*) FROM appointment WHERE customerId = ? AND status = 'CONFIRMED' AND endsAt < ?", [$customerId, $nowDb]);
+        // confirmé dont l'heure est passée en est une. `COMPLETED` ne compte
+        // plus que ceux marqués par l'ancienne interface.
+        $totalVisits = Sql::int($pdo, "SELECT COUNT(DISTINCT COALESCE(visitId, id)) FROM appointment
+             WHERE customerId = ? AND (status = 'COMPLETED' OR (status = 'CONFIRMED' AND endsAt < ?))", [$customerId, $nowDb]);
 
         // Compté sur le couple groupe + prestation : le catalogue propose
         // plusieurs « Visage », les additionner inventerait un soin habituel.
@@ -133,10 +136,9 @@ final class AdminCustomers
             'upcoming' => array_map(self::appointment(...), $upcoming),
             'history' => array_map(self::appointment(...), $history),
             'statusCounts' => $statusCounts,
-            'totalAppointments' => array_sum($statusCounts),
-            // `COMPLETED` ne compte plus que les rendez-vous marqués par
-            // l'ancienne interface, quand le statut se posait à la main.
-            'totalVisits' => $statusCounts['COMPLETED'] + $pastConfirmed,
+            // En lignes, comme les listes : sert à dire qu'il en reste à montrer.
+            'totalAppointments' => Sql::int($pdo, 'SELECT COUNT(*) FROM appointment WHERE customerId = ?', [$customerId]),
+            'totalVisits' => $totalVisits,
             'usualServiceLabel' => array_key_first($serviceCounts),
         ];
     }

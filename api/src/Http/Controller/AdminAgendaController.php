@@ -484,7 +484,7 @@ final readonly class AdminAgendaController
 
     private function save(ServerRequestInterface $request, ResponseInterface $response, ?string $appointmentId): ResponseInterface
     {
-        $form = $this->appointmentInput($request);
+        $form = $this->appointmentInput($request, $appointmentId);
         if (is_string($form)) {
             return Json::write($response, ['ok' => false, 'message' => $form], 400);
         }
@@ -541,7 +541,7 @@ final readonly class AdminAgendaController
     /**
      * @return array{customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool, acknowledgeOverlap: bool}|string
      */
-    private function appointmentInput(ServerRequestInterface $request): array|string
+    private function appointmentInput(ServerRequestInterface $request, ?string $appointmentId = null): array|string
     {
         try {
             $input = Input::from($request);
@@ -568,7 +568,7 @@ final readonly class AdminAgendaController
         if (!LocalTime::isDateKey($date) || preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $time) !== 1) {
             return self::INVALID_FORM;
         }
-        if (!self::isQuarterTime($time)) {
+        if (!self::isQuarterTime($time) && !$this->keepsTime($appointmentId, $date, $time)) {
             return self::QUARTER_ONLY;
         }
         try {
@@ -664,6 +664,19 @@ final readonly class AdminAgendaController
             'email' => Row::nullableString($row, $email),
             'phone' => Row::nullableString($row, $phone),
         ];
+    }
+
+    /**
+     * Un soin enchaîné peut commencer à 14:20 : le garder tel quel doit rester
+     * possible, pour corriger un numéro par exemple.
+     */
+    private function keepsTime(?string $appointmentId, string $date, string $time): bool
+    {
+        $current = $appointmentId === null ? null : Appointment::find($this->services->pdo(), $appointmentId);
+
+        return $current !== null
+            && LocalTime::localDateKey($current->startsAt) === $date
+            && LocalTime::formatSlotTime($current->startsAt) === $time;
     }
 
     private static function isQuarterTime(string $time): bool

@@ -19,6 +19,7 @@ use Arbeaute\Http\Json;
 use Arbeaute\Http\Services;
 use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Support\French;
 use DateTimeImmutable;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
@@ -112,7 +113,7 @@ final readonly class AdminController
             $pdo,
             "SELECT a.id, a.startsAt, a.endsAt, a.occupiedStartsAt, a.occupiedEndsAt, a.preparationMinutes, a.cleanupMinutes,
                     a.serviceDurationMinutes, a.servicePriceCents, a.hasRealdeals, a.customerId, a.customerFirstName,
-                    a.customerLastName, a.customerPhone, a.serviceNameSnapshot, a.source, a.status,
+                    a.customerLastName, a.customerPhone, a.serviceNameSnapshot, a.source, a.status, a.visitId,
                     s.color AS serviceColor, c.name AS categoryName,
                     rp.packagePriceCents AS recognisedPackagePriceCents, sp.packageNameSnapshot AS packageName
              FROM appointment a
@@ -156,6 +157,7 @@ final readonly class AdminController
                 'categoryName' => Row::nullableString($row, 'categoryName'),
                 'source' => Row::string($row, 'source'),
                 'status' => Row::string($row, 'status'),
+                'visitId' => Row::nullableString($row, 'visitId'),
             ], $appointments),
             'exceptions' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
@@ -179,7 +181,7 @@ final readonly class AdminController
         $row = Sql::rows(
             $pdo,
             'SELECT a.id, a.serviceId, a.customerId, a.serviceNameSnapshot, a.servicePriceCents, a.startsAt, a.status,
-                    a.customerFirstName, a.customerLastName, a.customerEmail, a.customerPhone, a.comment, a.hasRealdeals,
+                    a.customerFirstName, a.customerLastName, a.customerEmail, a.customerPhone, a.comment, a.hasRealdeals, a.visitId,
                     c.name AS categoryName, cp.id AS customerPackageId, cp.packageNameSnapshot, cp.packagePriceCents,
                     cp.installmentCount, cp.sessionCountSnapshot, cp.revenueAppointmentId
              FROM appointment a
@@ -228,8 +230,31 @@ final readonly class AdminController
                 'package' => $package,
             ],
             'services' => Row::string($row, 'status') === 'CONFIRMED' ? ServiceOptions::forAppointment($pdo, Row::string($row, 'serviceId')) : [],
+            'visit' => $this->otherServices($pdo, Row::nullableString($row, 'visitId'), Row::string($row, 'id')),
             'emailDeliveries' => AdminEmails::deliveries($pdo, Row::string($row, 'id'), 5),
         ]);
+    }
+
+    /**
+     * Les autres soins de la même visite, annulés compris.
+     *
+     * @return list<array{id: string, serviceLabel: string, startsAt: string, status: string}>
+     */
+    private function otherServices(PDO $pdo, ?string $visitId, string $appointmentId): array
+    {
+        return array_map(static fn (array $row): array => [
+            'id' => Row::string($row, 'id'),
+            'serviceLabel' => French::serviceLabel(Row::string($row, 'serviceNameSnapshot'), Row::nullableString($row, 'categoryName')),
+            'startsAt' => self::iso($row, 'startsAt'),
+            'status' => Row::string($row, 'status'),
+        ], $visitId === null ? [] : Sql::rows(
+            $pdo,
+            'SELECT a.id, a.serviceNameSnapshot, a.startsAt, a.status, c.name AS categoryName FROM appointment a
+               JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category c ON c.id = s.categoryId
+              WHERE a.visitId = ? AND a.id <> ? ORDER BY a.startsAt, a.id',
+            [$visitId, $appointmentId],
+        ));
     }
 
     /** @param array<string, string> $args */

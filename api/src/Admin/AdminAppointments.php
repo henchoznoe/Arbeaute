@@ -137,28 +137,27 @@ final class AdminAppointments
                 }
 
                 $before = $current;
+                // Changer l'heure ici fait sortir le soin de sa visite.
+                $visitId = $input['startsAt'] == $before->startsAt ? $before->visitId : null;
                 $bounds = AppointmentWriter::bounds($input['startsAt'], $service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']);
                 Sql::run(
                     $pdo,
                     'UPDATE appointment SET serviceId = ?, customerId = ?, serviceNameSnapshot = ?, servicePriceCents = ?, serviceDurationMinutes = ?,
                         preparationMinutes = ?, cleanupMinutes = ?, startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
-                        customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?
+                        customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?, visitId = ?
                      WHERE id = ?',
                     [
                         $service['id'], $customer->id, $service['name'], $service['priceCents'], $service['durationMinutes'],
                         $service['preparationMinutes'], $service['cleanupMinutes'],
                         $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
                         $input['firstName'], $input['lastName'], Customers::searchName($input['firstName'], $input['lastName']),
-                        $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0,
+                        $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0, $visitId,
                         $before->id,
                     ],
                 );
                 Milestones::syncForAppointment($pdo, $before->id);
                 $updated = self::load($pdo, $before->id, $before->startsAt);
-                $identityChanged = $before->customerFirstName !== $updated->customerFirstName
-                    || $before->customerLastName !== $updated->customerLastName
-                    || $before->customerEmail !== $updated->customerEmail
-                    || $before->customerPhone !== $updated->customerPhone;
+                $identityChanged = self::identityChanged($before, $updated);
                 Audit::write(
                     $pdo,
                     'ADMIN',
@@ -176,6 +175,9 @@ final class AdminAppointments
                         ...($conflict !== null ? ['allowsOverlap' => true] : []),
                     ],
                 );
+                if ($visitId !== null) {
+                    self::alignVisit($pdo, $before, $updated);
+                }
 
                 return ['appointment' => $updated, 'previous' => ['startsAt' => $before->startsAt, 'serviceId' => $before->serviceId]];
             });
@@ -188,6 +190,43 @@ final class AdminAppointments
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Une visite n'a jamais deux clients : les coordonnées corrigées d'un soin
+     * valent pour tous ses soins confirmés. Si le client change, les autres
+     * gardent le leur et quittent la visite, pour y revenir seuls s'ils sont
+     * rétablis. La remarque reste propre à chaque soin.
+     */
+    private static function alignVisit(PDO $pdo, Appointment $before, Appointment $updated): void
+    {
+        if ($before->customerId !== $updated->customerId) {
+            Sql::run($pdo, "UPDATE appointment SET visitId = NULL WHERE visitId = ? AND status <> 'CONFIRMED'", [$before->visitId]);
+        }
+        foreach (Visit::members($pdo, $before, forUpdate: true) as $member) {
+            if ($member->id === $updated->id || ($member->customerId === $updated->customerId && !self::identityChanged($member, $updated))) {
+                continue;
+            }
+            Sql::run(
+                $pdo,
+                'UPDATE appointment SET customerId = ?, customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ? WHERE id = ?',
+                [
+                    $updated->customerId, $updated->customerFirstName, $updated->customerLastName,
+                    Customers::searchName($updated->customerFirstName, $updated->customerLastName),
+                    $updated->customerEmail, $updated->customerPhone, $member->id,
+                ],
+            );
+            $values = ['serviceId' => $member->serviceId, ...self::auditValues($member)];
+            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $member->id, 'UPDATED', $member->serviceName, $values, [...$values, 'identityChanged' => true]);
+        }
+    }
+
+    private static function identityChanged(Appointment $before, Appointment $after): bool
+    {
+        return $before->customerFirstName !== $after->customerFirstName
+            || $before->customerLastName !== $after->customerLastName
+            || $before->customerEmail !== $after->customerEmail
+            || $before->customerPhone !== $after->customerPhone;
     }
 
     /**

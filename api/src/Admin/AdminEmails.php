@@ -44,7 +44,13 @@ final class AdminEmails
         ];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Pour un rendez-vous : aussi les envois des autres soins de sa visite, et
+     * la confirmation commune aux dates réservées avec lui, tant qu'elles sont
+     * au même client.
+     *
+     * @return list<array<string, mixed>>
+     */
     public static function deliveries(PDO $pdo, ?string $appointmentId, int $limit): array
     {
         return array_map(static fn (array $row): array => [
@@ -59,8 +65,12 @@ final class AdminEmails
         ], Sql::rows(
             $pdo,
             'SELECT id, kind, status, recipient, error, attempts, appointmentId, createdAt FROM email_delivery'
-            . ($appointmentId === null ? '' : ' WHERE appointmentId = ?') . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
-            $appointmentId === null ? [] : [$appointmentId],
+            . ($appointmentId === null ? '' : " WHERE appointmentId = ?
+                OR appointmentId IN (SELECT m.id FROM appointment t JOIN appointment m ON m.visitId = t.visitId WHERE t.id = ?)
+                OR (kind = 'BOOKING_CONFIRMATION' AND appointmentId IN (
+                    SELECT m.id FROM appointment t JOIN appointment m ON m.bookingId = t.bookingId AND m.customerId = t.customerId WHERE t.id = ?))")
+            . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
+            $appointmentId === null ? [] : [$appointmentId, $appointmentId, $appointmentId],
         ));
     }
 
