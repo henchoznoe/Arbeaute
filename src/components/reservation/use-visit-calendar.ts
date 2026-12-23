@@ -17,7 +17,7 @@ import {
   formatCalendarDate,
   formatCalendarPeriod,
 } from '@/lib/reservation/calendar-view'
-import { addLocalDays } from '@/lib/reservation/time'
+import { addLocalDays, getLocalDateKey } from '@/lib/reservation/time'
 import {
   hasCompleteWeek,
   mergeAvailability,
@@ -63,7 +63,6 @@ export const useVisitCalendar = ({
   // `params` change d'identité à chaque rendu ; son texte, non.
   const availabilityKey = JSON.stringify(params)
   const [date, setDate] = useState(minDate)
-  const [viewStart, setViewStart] = useState(minDate)
   const [weekAvailability, setWeekAvailability] = useState<
     Record<string, DayAvailability>
   >({})
@@ -86,10 +85,16 @@ export const useVisitCalendar = ({
   // Le tunnel ne se place tout seul sur un jour ouvert que tant que personne
   // n'a rien choisi elle-même : dès qu'elle touche au calendrier, elle décide.
   const customerChoseDayRef = useRef(false)
+  // Avance à chaque geste sur le calendrier : une recherche lancée avant ne doit
+  // plus rien déplacer.
+  const gestureRef = useRef(0)
   const autoSearchedKeyRef = useRef<string | null>(null)
   const lastCompleteWeekStart = addLocalDays(maxDate, -6)
   const maxViewStart =
     lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
+  // Bornée à la lecture : d'une date à l'autre, un bon change la dernière semaine.
+  const [wantedViewStart, setViewStart] = useState(minDate)
+  const viewStart = clampDateKey(wantedViewStart, minDate, maxViewStart)
   // L'heure choisie décide de tout l'écran de vérification : réserver, ou
   // demander. Elle se relit dans la semaine chargée, jamais dans un état à part
   // qui pourrait se désynchroniser du calendrier.
@@ -97,24 +102,38 @@ export const useVisitCalendar = ({
     weekAvailability[date]?.slots.find(slot => slot.startsAt === startsAt)
       ?.state === 'ON_REQUEST'
 
+  /** Rend le numéro du geste, pour reconnaître plus tard qu'il est le dernier. */
+  const startGesture = () => {
+    pendingSlotRef.current = null
+    gestureRef.current += 1
+    return gestureRef.current
+  }
+
   /**
-   * Repartir du premier jour. À appeler chaque fois que les soins ou les bons
-   * changent : une recherche encore en route poserait sinon l'heure des soins
-   * d'avant.
+   * Repartir du premier jour, ou de celui de `around`. À appeler chaque fois que
+   * les soins, les bons ou la date en cours changent : une recherche encore en
+   * route poserait sinon l'heure du choix d'avant. L'heure est effacée ; pour en
+   * remettre une, la poser juste après.
    */
-  const reset = () => {
+  const reset = (around = '') => {
+    const dateKey = around ? getLocalDateKey(new Date(around)) : minDate
+    startGesture()
     cacheRef.current = emptyCache('')
     setResetCount(count => count + 1)
-    pendingSlotRef.current = null
     customerChoseDayRef.current = false
     autoSearchedKeyRef.current = null
-    setDate(minDate)
-    setViewStart(minDate)
+    setDate(dateKey)
+    // Un jour déjà à l'écran ne fait pas bouger la semaine.
+    setViewStart(
+      around && weekDateKeys(viewStart).includes(dateKey) ? viewStart : dateKey,
+    )
     onStartsAtChange('', [])
     setNextSlotNotice(null)
+    setAnnouncement('')
   }
 
   const goToWeek = (amount: number) => {
+    startGesture()
     // En feuilletant, on tombe sur le premier jour libre de la semaine, mais on
     // ne saute jamais plus loin tout seul.
     customerChoseDayRef.current = false
@@ -138,6 +157,7 @@ export const useVisitCalendar = ({
   }
 
   const selectDate = (dateKey: string) => {
+    startGesture()
     customerChoseDayRef.current = true
     setDate(dateKey)
     onStartsAtChange('', [])
@@ -166,12 +186,31 @@ export const useVisitCalendar = ({
     },
   )
 
+  // Le jour affiché reste s'il a encore des heures ; sinon, le premier de la
+  // semaine affichée qui en a. La fenêtre chargée en contient trois : ouvrir sur
+  // un jour de la semaine précédente serait incompréhensible.
+  const openFreeDay = useEffectEvent(
+    (loaded: Record<string, DayAvailability>): boolean => {
+      const isFree = (dateKey: string) =>
+        (loaded[dateKey]?.slots.length ?? 0) > 0
+      const openDay = isFree(date) ? date : weekDateKeys(viewStart).find(isFree)
+      if (openDay) setDate(openDay)
+      return Boolean(openDay)
+    },
+  )
+
   // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
   // s'affiche donc sans attendre, et une requête de rafraîchissement part en
   // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
   // lorsque la semaine demandée est réellement inconnue.
   useEffect(() => {
-    if (!active) return
+    if (!active) {
+      // Avancer dans le parcours est aussi un choix.
+      pendingSlotRef.current = null
+      gestureRef.current += 1
+      return
+    }
+    let left = false
     if (cacheRef.current.key !== cacheKey) {
       cacheRef.current = emptyCache(cacheKey)
       setWeekAvailability({})
@@ -184,6 +223,7 @@ export const useVisitCalendar = ({
     // les dépendances relancerait une requête à chaque réponse reçue.
     const known = hasCompleteWeek(cache.days, viewStart)
     const run = async () => {
+      const gesture = gestureRef.current
       const { days: loaded, visit } = await getPublicWeekAvailability(
         requested,
         viewStart,
@@ -191,9 +231,6 @@ export const useVisitCalendar = ({
       // Une réponse arrivée après un changement de soin ne doit rien écrire :
       // elle décrit un autre choix.
       if (cacheRef.current !== cache) return
-      const pending = pendingSlotRef.current
-      pendingSlotRef.current = null
-
       cache.days = mergeAvailability(cache.days, loaded)
       setWeekAvailability(cache.days)
       // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
@@ -201,30 +238,31 @@ export const useVisitCalendar = ({
         cache.visit = visit
         setVisitTimings(visit)
       }
+      // Une autre semaine ou une autre étape est à l'écran : ce qui est chargé
+      // sert encore, mais ne décide plus de l'heure.
+      if (left) return
+      const pending = pendingSlotRef.current
+      pendingSlotRef.current = null
       keepSlotIfFree(loaded, visit, pending?.startsAt)
 
       // Sans préférence de date, il ne faut pas avoir à chercher : le
       // tunnel s'ouvre sur le premier jour qui a des heures libres, au lieu de
       // lui annoncer « L'institut est fermé ce jour-là ».
-      if (customerChoseDayRef.current || pending) return
-
-      // Dans la semaine affichée seulement : la fenêtre en contient trois, et
-      // ouvrir sur un jour de la semaine précédente serait incompréhensible.
-      const firstOpenDay = weekDateKeys(viewStart).find(
-        dateKey => (loaded[dateKey]?.slots.length ?? 0) > 0,
+      if (
+        customerChoseDayRef.current ||
+        pending ||
+        gesture !== gestureRef.current ||
+        openFreeDay(loaded)
       )
-      if (firstOpenDay) {
-        setDate(firstOpenDay)
         return
-      }
 
       // Semaine entièrement fermée ou pleine : on va chercher la suivante, une
       // seule fois par choix de soins pour ne pas enchaîner les appels.
       if (autoSearchedKeyRef.current === availabilityKey) return
-      autoSearchedKeyRef.current = availabilityKey
 
       const found = await getNextPublicAvailableSlot(requested, viewStart)
-      if (cacheRef.current !== cache) return
+      if (left || gesture !== gestureRef.current) return
+      autoSearchedKeyRef.current = availabilityKey
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(requested))
         return
@@ -234,7 +272,7 @@ export const useVisitCalendar = ({
         `Voici le premier jour libre : ${formatCalendarDate(found.dateKey)}.`,
       )
       setDate(found.dateKey)
-      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
+      setViewStart(found.dateKey)
     }
 
     // Semaine déjà connue : elle est à l'écran, la requête ne fait que la
@@ -242,17 +280,23 @@ export const useVisitCalendar = ({
     // signale l'attente.
     if (known) void run()
     else startSlotsTransition(run)
-  }, [active, availabilityKey, cacheKey, maxViewStart, viewStart])
+    return () => {
+      left = true
+    }
+  }, [active, availabilityKey, cacheKey, viewStart])
 
-  const selectSlot = (slot: string) =>
+  const selectSlot = (slot: string) => {
+    startGesture()
     onStartsAtChange(slot, cacheRef.current.visit?.offsets ?? [])
+  }
 
   const findNextSlot = () => {
     const cache = cacheRef.current
+    const gesture = startGesture()
     setNextSlotNotice(null)
     startNextTransition(async () => {
       const found = await getNextPublicAvailableSlot(params, date)
-      if (cacheRef.current !== cache) return
+      if (cacheRef.current !== cache || gesture !== gestureRef.current) return
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(params))
         return
@@ -271,12 +315,14 @@ export const useVisitCalendar = ({
         return
       }
 
-      // La semaine change : le créneau sera sélectionné une fois chargée.
+      // La semaine change : le créneau sera sélectionné une fois chargée, et
+      // celui d'avant ne doit pas pouvoir partir à sa place.
+      onStartsAtChange('', [])
       pendingSlotRef.current = {
         dateKey: found.dateKey,
         startsAt: found.slot.startsAt,
       }
-      setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
+      setViewStart(found.dateKey)
     })
   }
 

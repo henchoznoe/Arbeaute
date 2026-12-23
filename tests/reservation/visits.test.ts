@@ -4,8 +4,12 @@ import {
   addService,
   availabilityParams,
   consentForms,
+  nextVisit,
+  pickVisit,
   removeService,
+  resolveConflict,
   serviceStarts,
+  sortVisits,
   type VisitDraft,
 } from '@/lib/reservation/visits'
 
@@ -65,6 +69,49 @@ describe('serviceStarts', () => {
   })
 })
 
+describe('plusieurs dates', () => {
+  const lundi: VisitDraft = {
+    services: [visage, { ...sourcils, hasRealdeals: true }],
+    startsAt: '2026-08-10T06:00:00.000Z',
+    offsets: [0, 90],
+  }
+  const mardi: VisitDraft = {
+    services: [sourcils],
+    startsAt: '2026-08-11T12:00:00.000Z',
+    offsets: [0],
+  }
+
+  it('reprend les mêmes soins, sans heure ni bon', () => {
+    expect(nextVisit(lundi)).toEqual(visit([visage, sourcils]))
+  })
+
+  it('trie les dates par heure sans toucher à la liste reçue', () => {
+    const chosen = [mardi, lundi]
+    expect(sortVisits(chosen)).toEqual([lundi, mardi])
+    expect(chosen).toEqual([mardi, lundi])
+  })
+
+  it('reprend une date avec son heure et garde les autres', () => {
+    expect(pickVisit([lundi, mardi], 0)).toEqual({
+      editing: lundi,
+      others: [mardi],
+    })
+    expect(pickVisit([], -1)).toBeNull()
+  })
+
+  it('n’efface que l’heure de la date en cause', () => {
+    expect(resolveConflict([lundi, mardi], 1)).toEqual({
+      editing: visit([sourcils]),
+      others: [lundi],
+    })
+  })
+
+  it('ne devine pas la date en cause', () => {
+    expect(resolveConflict([lundi, mardi], undefined)).toBeNull()
+    expect(resolveConflict([lundi, mardi], 2)).toBeNull()
+  })
+})
+
 describe('consentForms', () => {
   const dos = { label: 'Laser — Dos', consentFormUrl: '/laser.pdf' }
 
@@ -87,6 +134,10 @@ describe('consentForms', () => {
         title: 'Un formulaire à apporter pour «\u00a0Microblading\u00a0»',
       },
     ])
+  })
+
+  it('ne répète pas un soin pris à plusieurs dates', () => {
+    expect(consentForms([dos, dos])).toEqual(consentForms([dos]))
   })
 
   it('n’annonce qu’une fois un formulaire commun, et dit pour quels soins', () => {

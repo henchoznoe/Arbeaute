@@ -25,7 +25,7 @@ const visit = {
 
 describe('appointment confirmation helpers', () => {
   it('creates human-readable details without a technical identifier', () => {
-    const details = createAppointmentDetails(appointment)
+    const details = createAppointmentDetails([appointment])
 
     expect(details).toContain('Soin : Soins visage — Soin visage bio\n')
     expect(details).toContain(`Horaire : ${appointment.dateLabel}`)
@@ -36,9 +36,20 @@ describe('appointment confirmation helpers', () => {
   })
 
   it('lists each service of a visit with its own time', () => {
-    expect(createAppointmentDetails(visit)).toContain(
+    expect(createAppointmentDetails([visit])).toContain(
       '\n08:00 Soins visage — Soin visage bio\n09:30 Épilation au fil — Sourcils\n',
     )
+  })
+
+  it('lists every date, and the address once', () => {
+    const details = createAppointmentDetails([
+      visit,
+      { ...appointment, dateLabel: 'mardi 11 août 2026 à 08:00' },
+    ])
+    expect(details).toContain(
+      `09:30 Épilation au fil — Sourcils\nHoraire : ${visit.dateLabel}\n\nSoin : Soins visage — Soin visage bio\nHoraire : mardi 11 août 2026 à 08:00\n\nAdresse : `,
+    )
+    expect(details.split(contact.address)).toHaveLength(2)
   })
 
   it('creates one Google Calendar event for the whole visit', () => {

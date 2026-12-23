@@ -15,12 +15,11 @@ export interface ConfirmationAppointment {
 const formatCalendarDate = (value: string): string =>
   new Date(value).toISOString().replaceAll(/[-:]/g, '').replace('.000', '')
 
-export const createAppointmentDetails = ({
+const describeAppointment = ({
   services,
   dateLabel,
 }: Pick<ConfirmationAppointment, 'services' | 'dateLabel'>): string =>
   [
-    `Rendez-vous chez ${contact.name}`,
     ...(services.length > 1
       ? [
           'Soins :',
@@ -30,10 +29,20 @@ export const createAppointmentDetails = ({
         ]
       : services.map(service => `Soin : ${service.serviceLabel}`)),
     `Horaire : ${dateLabel}`,
-    `Adresse : ${contact.address}`,
-    `Téléphone : ${contact.phone}`,
-    `Mes rendez-vous : ${contact.website}/mes-rendez-vous`,
   ].join('\n')
+
+export const createAppointmentDetails = (
+  appointments: Pick<ConfirmationAppointment, 'services' | 'dateLabel'>[],
+): string =>
+  [
+    `Rendez-vous chez ${contact.name}`,
+    ...appointments.map(describeAppointment),
+    [
+      `Adresse : ${contact.address}`,
+      `Téléphone : ${contact.phone}`,
+      `Mes rendez-vous : ${contact.website}/mes-rendez-vous`,
+    ].join('\n'),
+  ].join(appointments.length > 1 ? '\n\n' : '\n')
 
 export const createGoogleCalendarUrl = ({
   services,

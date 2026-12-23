@@ -4,6 +4,7 @@ import { ConsentFormNotice } from '@/components/reservation/consent-form-notice'
 import { Link } from '@/components/ui/link'
 import type { BookingResult } from '@/lib/actions/reservation'
 import { contact } from '@/lib/constants/contact'
+import type { ConfirmationAppointment } from '@/lib/reservation/confirmation'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
 import type { ConsentForm } from '@/lib/reservation/visits'
 import { capitalizeFirst } from '@/lib/utils/format'
@@ -38,6 +39,35 @@ interface PackageAppointment {
   confirmationEmailTo: string | null
 }
 
+/** Une date réservée : ses soins avec leur heure, et ce qui se paie ce jour-là. */
+const BookedVisit = ({
+  dateLabel,
+  priceLabel,
+  services,
+}: Readonly<{
+  dateLabel: string
+  priceLabel: string
+  services: ConfirmationAppointment['services']
+}>) => (
+  <>
+    <p className="font-heading text-2xl leading-snug text-balance sm:text-3xl">
+      {capitalizeFirst(dateLabel)}
+    </p>
+    {services.length > 1 ? (
+      <ul className="mt-3 text-lg">
+        {services.map(service => (
+          <li key={service.timeLabel}>
+            {service.timeLabel} {service.serviceLabel}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="mt-3 text-lg">{services[0]?.serviceLabel}</p>
+    )}
+    <p>{priceLabel}</p>
+  </>
+)
+
 export const BookingDone = ({
   sectionRef,
   headingRef,
@@ -57,16 +87,18 @@ export const BookingDone = ({
   )
 >) => {
   const { calendar, confirmationEmailTo } = booking ?? appointment
-  const visit = booking
-    ? booking.visits[0]
-    : {
-        ...appointment,
-        services: [
-          { serviceLabel: appointment.serviceLabel, timeLabel: undefined },
-        ],
-      }
-  if (!visit) return null
-  const delivery = describeConfirmationDelivery(confirmationEmailTo)
+  const visits = booking
+    ? booking.visits
+    : [
+        {
+          ...appointment,
+          services: [{ serviceLabel: appointment.serviceLabel }],
+        },
+      ]
+  const delivery = describeConfirmationDelivery(
+    confirmationEmailTo,
+    visits.length > 1,
+  )
   return (
     <section ref={sectionRef} data-print-receipt className="mx-auto max-w-2xl">
       <Knot />
@@ -78,21 +110,17 @@ export const BookingDone = ({
         C’est réservé
       </h2>
       <div className="mt-5 rounded-xl bg-brand-soft p-5 sm:p-7">
-        <p className="font-heading text-2xl leading-snug text-balance sm:text-3xl">
-          {capitalizeFirst(visit.dateLabel)}
-        </p>
-        {visit.services.length > 1 ? (
-          <ul className="mt-3 text-lg">
-            {visit.services.map(service => (
-              <li key={service.timeLabel}>
-                {service.timeLabel} {service.serviceLabel}
+        {visits.length > 1 ? (
+          <ul className="space-y-6">
+            {visits.map(visit => (
+              <li key={visit.startsAt}>
+                <BookedVisit {...visit} />
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-3 text-lg">{visit.services[0]?.serviceLabel}</p>
+          visits.map(visit => <BookedVisit key={visit.startsAt} {...visit} />)
         )}
-        <p>{visit.priceLabel}</p>
         <p className="mt-3">{contact.address}</p>
       </div>
       {children}
@@ -107,7 +135,7 @@ export const BookingDone = ({
           <ConsentFormNotice {...form} />
         </div>
       ))}
-      <ConfirmationActions appointment={{ ...visit, calendar }} />
+      <ConfirmationActions appointments={visits} calendar={calendar} />
       <p className="mt-8 border-t pt-6 leading-relaxed" data-no-print>
         Un empêchement ? Déplacez ou annulez dans{' '}
         <Link

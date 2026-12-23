@@ -118,12 +118,23 @@ export const BackButton = ({
 /** Collée en bas de l'écran : le choix en cours et le bouton pour avancer. */
 export const ContinueBar = ({
   choice,
+  secondary,
   children,
-}: Readonly<{ choice: ReactNode; children: ReactNode }>) => (
+}: Readonly<{
+  choice: ReactNode
+  /** Sous le reste sur un téléphone, pour ne pas serrer le bouton. */
+  secondary?: ReactNode
+  children: ReactNode
+}>) => (
   <div className="sticky bottom-0 z-20 -mx-5 mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8 md:mx-0 md:px-0">
     <p className="min-w-32 flex-1 leading-snug" aria-live="polite">
       {choice}
     </p>
+    {secondary ? (
+      <div className="order-last basis-full sm:order-none sm:basis-auto">
+        {secondary}
+      </div>
+    ) : null}
     <div className="shrink-0">{children}</div>
   </div>
 )

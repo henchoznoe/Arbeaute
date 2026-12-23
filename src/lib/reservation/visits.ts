@@ -4,6 +4,7 @@
  */
 
 export const MAX_VISIT_SERVICES = 3
+export const MAX_BOOKING_VISITS = 4
 
 interface ServiceChoice {
   serviceId: string
@@ -38,6 +39,50 @@ export const removeService = (
   offsets: [],
 })
 
+/** Mêmes soins, sans heure ni bon : un bon ne vaut que pour sa date. */
+export const nextVisit = (visit: VisitDraft): VisitDraft => ({
+  services: visit.services.map(service => ({
+    ...service,
+    hasRealdeals: false,
+  })),
+  startsAt: '',
+  offsets: [],
+})
+
+export const sortVisits = (visits: VisitDraft[]): VisitDraft[] =>
+  [...visits].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+
+/** La date au calendrier, et celles déjà choisies, qui ont toutes une heure. */
+export interface BookingDraft {
+  editing: VisitDraft
+  others: VisitDraft[]
+}
+
+/** Remettre une des dates au calendrier ; `null` si elle n'est pas connue. */
+export const pickVisit = (
+  visits: VisitDraft[],
+  visitIndex: number | undefined,
+): BookingDraft | null => {
+  const editing = visits[visitIndex ?? -1]
+  return editing
+    ? { editing, others: visits.filter(visit => visit !== editing) }
+    : null
+}
+
+/** Heure prise entre-temps : seule la date en cause perd la sienne. */
+export const resolveConflict = (
+  visits: VisitDraft[],
+  visitIndex: number | undefined,
+): BookingDraft | null => {
+  const picked = pickVisit(visits, visitIndex)
+  return (
+    picked && {
+      ...picked,
+      editing: { ...picked.editing, startsAt: '', offsets: [] },
+    }
+  )
+}
+
 /** Heure de chaque soin : début + décalage. */
 export const serviceStarts = ({ startsAt, offsets }: VisitDraft): Date[] =>
   offsets.map(offset => new Date(Date.parse(startsAt) + offset * 60_000))
@@ -47,6 +92,11 @@ export interface ConsentForm {
   title: string
 }
 
+/** Le même soin peut revenir à plusieurs dates. */
+const labelsOf = (services: { label: string }[]): string[] => [
+  ...new Set(services.map(service => service.label)),
+]
+
 /** Un formulaire par adresse ; il ne nomme ses soins que s'il y en a plusieurs. */
 export const consentForms = (
   services: { label: string; consentFormUrl: string | null }[],
@@ -54,13 +104,14 @@ export const consentForms = (
   [...new Set(services.map(service => service.consentFormUrl))]
     .filter(url => url !== null)
     .map(url => {
-      const labels = services
-        .filter(service => service.consentFormUrl === url)
-        .map(service => `«\u00a0${service.label}\u00a0»`)
+      const labels = labelsOf(
+        services.filter(service => service.consentFormUrl === url),
+      )
+        .map(label => `«\u00a0${label}\u00a0»`)
         .join(' et ')
       return {
         url,
-        title: `Un formulaire à apporter${services.length > 1 ? ` pour ${labels}` : ''}`,
+        title: `Un formulaire à apporter${labelsOf(services).length > 1 ? ` pour ${labels}` : ''}`,
       }
     })
 

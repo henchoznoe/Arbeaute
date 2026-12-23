@@ -10,6 +10,7 @@ import {
 } from '@/lib/reservation/realdeals'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
 import { formatSlotTime } from '@/lib/reservation/time'
+import type { VisitDraft } from '@/lib/reservation/visits'
 import { formatDuration, formatPrice } from '@/lib/utils/format'
 
 /** Un soin de la date en cours, avec son bon tel qu'il vaut aujourd'hui. */
@@ -17,6 +18,18 @@ export interface ChosenService {
   service: ReservationService
   hasRealdeals: boolean
 }
+
+export const chosenServices = (
+  visit: VisitDraft,
+  services: ReservationService[],
+  minDate: string,
+): ChosenService[] =>
+  visit.services.flatMap(choice => {
+    const service = services.find(({ id }) => id === choice.serviceId)
+    if (!service) return []
+    const accepted = acceptsRealdealsOn(service.realdealsValidUntil, minDate)
+    return [{ service, hasRealdeals: accepted && choice.hasRealdeals }]
+  })
 
 export const visitPrice = (chosen: ChosenService[]): string =>
   formatVisitPrice(
@@ -35,6 +48,42 @@ const describeChosen = ({ service, hasRealdeals }: ChosenService): string =>
       ? REALDEALS_INSTRUCTION
       : formatPrice(service.priceCents)
   }`
+
+/** Le lien au bout d'une ligne ; `label` la nomme quand le texte ne suffit pas. */
+export const RowAction = ({
+  label,
+  onClick,
+  children,
+}: Readonly<{
+  label?: string
+  onClick: () => void
+  children: ReactNode
+}>) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    className="-my-1 inline-flex min-h-11 shrink-0 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
+  >
+    {children}
+  </button>
+)
+
+/** Un soin, ce qu'il dure et coûte, et de quoi le changer ou le retirer. */
+const ServiceRow = ({
+  item,
+  children,
+}: Readonly<{ item: ChosenService; children: ReactNode }>) => (
+  <div className="flex items-start justify-between gap-4 py-4">
+    <div className="min-w-0">
+      <p className="text-lg leading-snug font-medium wrap-anywhere">
+        {labelOf(item)}
+      </p>
+      <p className="mt-0.5 text-muted-foreground">{describeChosen(item)}</p>
+    </div>
+    {children}
+  </div>
+)
 
 const RealdealsCheckbox = ({
   serviceLabel,
@@ -69,6 +118,7 @@ export const VisitServices = ({
   minDate,
   durationMinutes,
   onAdd,
+  onChange,
   onRemove,
   onRealdealsChange,
 }: Readonly<{
@@ -78,6 +128,8 @@ export const VisitServices = ({
   durationMinutes?: number
   /** Absent quand rien ne peut s'ajouter. */
   onAdd?: () => void
+  /** Changer le soin, quand il est seul ; absent, le titre le nomme déjà. */
+  onChange?: () => void
   onRemove: (serviceId: string) => void
   onRealdealsChange: (serviceId: string, checked: boolean) => void
 }>) => {
@@ -98,30 +150,27 @@ export const VisitServices = ({
     if (!several)
       return (
         <div key={service.id}>
+          {onChange ? (
+            <ServiceRow item={item}>
+              <RowAction label={`Changer : ${label}`} onClick={onChange}>
+                Changer
+              </RowAction>
+            </ServiceRow>
+          ) : null}
           <ServiceDetails service={service} className="mb-5 border-b" />
           {checkbox}
         </div>
       )
     return (
       <li key={service.id}>
-        <div className="flex items-start justify-between gap-4 py-4">
-          <div className="min-w-0">
-            <p className="text-lg leading-snug font-medium wrap-anywhere">
-              {label}
-            </p>
-            <p className="mt-0.5 text-muted-foreground">
-              {describeChosen(item)}
-            </p>
-          </div>
-          <button
-            type="button"
+        <ServiceRow item={item}>
+          <RowAction
+            label={`Retirer : ${label}`}
             onClick={() => onRemove(service.id)}
-            aria-label={`Retirer : ${label}`}
-            className="-my-1 inline-flex min-h-11 shrink-0 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
           >
             Retirer
-          </button>
-        </div>
+          </RowAction>
+        </ServiceRow>
         <ServiceDetails service={service} className="mb-3 border-t-0 pt-0" />
         {checkbox}
       </li>
