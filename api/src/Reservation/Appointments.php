@@ -134,72 +134,102 @@ final readonly class Appointments
     }
 
     /**
-     * Un déplacement reste strictement dans les heures réservables : un
-     * rendez-vous acquis ne bascule jamais vers une simple demande.
+     * Toute la visite se déplace, quel que soit le soin désigné : `startsAt` est
+     * l'heure d'arrivée. Un déplacement reste strictement dans les heures
+     * réservables : un rendez-vous acquis ne bascule jamais vers une simple demande.
+     *
+     * @return non-empty-list<Appointment> avec `previousStartsAt`
      */
-    public function move(string $appointmentId, string $customerId, DateTimeImmutable $startsAt, DateTimeImmutable $now): Appointment
+    public function move(string $appointmentId, string $customerId, DateTimeImmutable $startsAt, DateTimeImmutable $now): array
     {
         $settings = BookingSettings::load($this->pdo);
 
-        return $this->guard(fn (): Appointment => Transaction::run($this->pdo, function (PDO $pdo) use ($appointmentId, $customerId, $startsAt, $now, $settings): Appointment {
+        return $this->guard(fn (): array => Transaction::run($this->pdo, function (PDO $pdo) use ($appointmentId, $customerId, $startsAt, $now, $settings): array {
             BookingLock::acquire($pdo);
-            $current = $this->ownedConfirmed($pdo, $appointmentId, $customerId, $now);
+            $members = self::changeable($pdo, $appointmentId, $customerId, $now, forUpdate: true);
+            if ($members === []) {
+                throw new ReservationException('APPOINTMENT_UNAVAILABLE');
+            }
 
             $dateKey = LocalTime::localDateKey($startsAt);
-            // Un rendez-vous pris avec un bon garde ses durées et l'échéance de son bon.
-            $request = $current->hasRealdeals
-                ? new WindowRequest($current->serviceId, $dateKey, $dateKey, [$current->id], $current->timingsFromSnapshot(), validUntil: $current->realdealsValidUntil)
-                : new WindowRequest($current->serviceId, $dateKey, $dateKey, [$current->id]);
-            $slots = (new Availability(new PdoWindowLoader($pdo)))->slotsForDay($request, $now, $settings);
-            if (!AppointmentWriter::offers($slots, $startsAt)) {
+            $request = Visit::moveRequest($pdo, $members, $dateKey, $dateKey);
+            if ($request === null || !AppointmentWriter::offers((new Availability(new PdoWindowLoader($pdo)))->slotsForDay($request, $now, $settings), $startsAt)) {
                 throw new ReservationException('SLOT_UNAVAILABLE');
             }
 
-            $bounds = AppointmentWriter::bounds($startsAt, $current->durationMinutes, $current->preparationMinutes, $current->cleanupMinutes);
-            Sql::run($pdo, 'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ? WHERE id = ?', [...array_values($bounds), $current->id]);
-            Milestones::syncForAppointment($pdo, $current->id);
+            $visit = VisitMover::apply($pdo, $members, $startsAt);
+            foreach ($visit as $index => $moved) {
+                $activityId = AppointmentWriter::recordActivity($pdo, 'RESCHEDULED', $moved, $moved->previousStartsAt);
+                Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $moved->id, 'RESCHEDULED', $moved->serviceName,
+                    before: self::auditValues($members[$index]),
+                    after: [...self::auditValues($moved), 'activityId' => $activityId],
+                );
+            }
 
-            $moved = (Appointment::find($pdo, $current->id) ?? throw new \LogicException('Rendez-vous introuvable.'))->withPreviousStartsAt($current->startsAt);
-            $activityId = AppointmentWriter::recordActivity($pdo, 'RESCHEDULED', $moved, $current->startsAt);
-            Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $moved->id, 'RESCHEDULED', $moved->serviceName,
-                before: self::auditValues($current),
-                after: [...self::auditValues($moved), 'activityId' => $activityId],
-            );
-
-            return $moved;
+            return $visit;
         }));
     }
 
-    /** Une séance de forfait annulée attend la décision d'Arzu : rendue ou décomptée. */
-    public function cancel(string $appointmentId, string $customerId, DateTimeImmutable $now): Appointment
+    /**
+     * Le soin désigné, ou toute sa visite ; les autres gardent leur heure. Une
+     * séance de forfait annulée attend la décision d'Arzu : rendue ou décomptée.
+     *
+     * @return array{cancelled: non-empty-list<Appointment>, kept: list<Appointment>}
+     */
+    public function cancel(string $appointmentId, string $customerId, DateTimeImmutable $now, bool $wholeVisit = false): array
     {
-        return $this->guard(fn (): Appointment => Transaction::run($this->pdo, function (PDO $pdo) use ($appointmentId, $customerId, $now): Appointment {
-            $current = $this->ownedConfirmed($pdo, $appointmentId, $customerId, $now);
+        return $this->guard(fn (): array => Transaction::run($this->pdo, function (PDO $pdo) use ($appointmentId, $customerId, $now, $wholeVisit): array {
+            // Deux soins d'une visite annulés en même temps se suivent au lieu de se croiser.
+            BookingLock::acquire($pdo);
+            $cancelled = [];
+            $kept = [];
+            foreach (self::changeable($pdo, $appointmentId, $customerId, $now, forUpdate: true) as $member) {
+                if ($wholeVisit || $member->id === $appointmentId) {
+                    $cancelled[] = $this->cancelOne($pdo, $member, $customerId, $now);
+                } else {
+                    $kept[] = $member;
+                }
+            }
+            if ($cancelled === []) {
+                throw new ReservationException('APPOINTMENT_UNAVAILABLE');
+            }
 
-            Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $current->id]);
-            Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$current->id]);
-            Milestones::syncForAppointment($pdo, $current->id);
-
-            $cancelled = Appointment::find($pdo, $current->id) ?? throw new \LogicException('Rendez-vous introuvable.');
-            $activityId = AppointmentWriter::recordActivity($pdo, 'CANCELLED', $cancelled);
-            Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $cancelled->id, 'CANCELLED', $cancelled->serviceName,
-                before: [...self::auditValues($current), 'status' => $current->status],
-                after: [...self::auditValues($cancelled), 'activityId' => $activityId, 'status' => $cancelled->status],
-            );
-
-            return $cancelled;
+            return ['cancelled' => $cancelled, 'kept' => $kept];
         }));
     }
 
-    private function ownedConfirmed(PDO $pdo, string $appointmentId, string $customerId, DateTimeImmutable $now): Appointment
+    private function cancelOne(PDO $pdo, Appointment $current, string $customerId, DateTimeImmutable $now): Appointment
     {
-        $appointment = Appointment::find($pdo, $appointmentId, forUpdate: true);
-        if ($appointment === null || $appointment->customerId !== $customerId || $appointment->status !== 'CONFIRMED'
-            || !LocalTime::canCustomerChangeAppointment($appointment->startsAt, $now)) {
-            throw new ReservationException('APPOINTMENT_UNAVAILABLE');
+        Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $current->id]);
+        Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$current->id]);
+        Milestones::syncForAppointment($pdo, $current->id);
+
+        $cancelled = Appointment::find($pdo, $current->id) ?? throw new \LogicException('Rendez-vous introuvable.');
+        $activityId = AppointmentWriter::recordActivity($pdo, 'CANCELLED', $cancelled);
+        Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $cancelled->id, 'CANCELLED', $cancelled->serviceName,
+            before: [...self::auditValues($current), 'status' => $current->status],
+            after: [...self::auditValues($cancelled), 'activityId' => $activityId, 'status' => $cancelled->status],
+        );
+
+        return $cancelled;
+    }
+
+    /**
+     * Les soins que ce client peut encore déplacer ou annuler avec celui-ci,
+     * par heure ; aucun s'il n'est pas à lui, plus confirmé, ou trop proche. Le
+     * délai se compte depuis le premier soin.
+     *
+     * @return list<Appointment>
+     */
+    public static function changeable(PDO $pdo, string $appointmentId, string $customerId, DateTimeImmutable $now, bool $forUpdate = false): array
+    {
+        $appointment = Appointment::find($pdo, $appointmentId, $forUpdate);
+        if ($appointment === null || $appointment->customerId !== $customerId || $appointment->status !== 'CONFIRMED') {
+            return [];
         }
+        $members = Visit::ownMembers($pdo, $appointment, $forUpdate);
 
-        return $appointment;
+        return $members !== [] && LocalTime::canCustomerChangeAppointment($members[0]->startsAt, $now) ? $members : [];
     }
 
     /** @return array<string, scalar> */

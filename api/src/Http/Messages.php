@@ -31,6 +31,7 @@ final class Messages
     public const string MOVE_INVALID = 'Cette nouvelle heure n’est pas valable. Choisissez-en une autre dans le calendrier.';
     public const string MOVE_TAKEN = 'Cette heure vient d’être prise. Choisissez-en une autre, s’il vous plaît.';
     public const string MOVE_UNAVAILABLE = 'Ce rendez-vous ne peut plus être déplacé.';
+    public const string SERVICE_CANCELLED = 'Votre soin a bien été annulé. Le reste de votre rendez-vous est maintenu.';
     public const string CANCEL_INVALID = 'Ce rendez-vous n’a pas pu être identifié. Rechargez « Mes rendez-vous », puis recommencez.';
     public const string CANCEL_UNAVAILABLE = 'Ce rendez-vous ne peut plus être modifié : il a déjà été annulé, ou il est passé.';
     public const string WITHDRAW_UNAVAILABLE = 'Cette demande a déjà reçu une réponse. Rechargez la page pour la voir.';

@@ -7,6 +7,7 @@ namespace Arbeaute\Reservation;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Reservation\Availability\ServiceTimings;
+use Arbeaute\Reservation\Availability\WindowRequest;
 use Arbeaute\Support\French;
 use DateTimeImmutable;
 use PDO;
@@ -139,6 +140,50 @@ final class Visit
         );
 
         return array_map(Appointment::fromRow(...), $rows);
+    }
+
+    /**
+     * Les membres qui appartiennent au même client : Arzu peut avoir réattribué
+     * un soin de la visite à quelqu'un d'autre.
+     *
+     * @return list<Appointment>
+     */
+    public static function ownMembers(PDO $pdo, Appointment $appointment, bool $forUpdate = false): array
+    {
+        return array_values(array_filter(
+            self::members($pdo, $appointment, $forUpdate),
+            static fn (Appointment $member): bool => $member->customerId === $appointment->customerId,
+        ));
+    }
+
+    /**
+     * Les heures où déplacer une visite ; `null` si un soin n'est plus
+     * réservable. Un soin seul sans bon suit les durées du catalogue ; sinon
+     * comptent les durées enregistrées et l'échéance la plus proche des bons.
+     *
+     * @param non-empty-list<Appointment> $members par heure
+     */
+    public static function moveRequest(PDO $pdo, array $members, string $from, string $to): ?WindowRequest
+    {
+        $first = $members[0];
+        $ids = array_column($members, 'id');
+        if (count($members) === 1 && !$first->hasRealdeals) {
+            return new WindowRequest($first->serviceId, $from, $to, $ids);
+        }
+
+        $validUntil = [];
+        foreach ($members as $member) {
+            // Fournir les durées fait sauter le contrôle du chargeur : il se refait ici.
+            if (!$member->hasRealdeals && BookableService::find($pdo, $member->serviceId, false) === null) {
+                return null;
+            }
+            if ($member->hasRealdeals && $member->realdealsValidUntil !== null) {
+                $validUntil[] = $member->realdealsValidUntil;
+            }
+        }
+        $timings = self::timings(array_map(static fn (Appointment $member): ServiceTimings => $member->timingsFromSnapshot(), $members));
+
+        return new WindowRequest($first->serviceId, $from, $to, $ids, $timings, validUntil: $validUntil === [] ? null : min($validUntil));
     }
 
     /**

@@ -89,6 +89,7 @@ final class CustomerApiTest extends ApiTestCase
         self::assertTrue(self::at($moved, 'ok'));
         self::assertSame('lea@example.ch', self::at($moved, 'notifiedEmail'));
         self::assertSame('2026-08-10T12:00:00.000Z', self::at($this->dashboard(), 'upcoming.0.startsAt'));
+        self::assertSame(['confirmed:simple', 'rescheduled'], $this->notifier->sent);
 
         $invalid = $this->call('POST', "/api/me/appointments/{$id}/move", ['startsAt' => 'demain']);
         self::assertSame(422, $invalid->getStatusCode());
@@ -108,6 +109,7 @@ final class CustomerApiTest extends ApiTestCase
         $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         self::assertTrue(self::at(self::json($this->call('POST', "/api/me/appointments/{$id}/cancel")), 'ok'));
         self::assertSame('CANCELLED', self::at($this->dashboard(), 'history.0.state'));
+        self::assertSame(['confirmed:simple', 'cancelled'], $this->notifier->sent);
     }
 
     public function testCannotTouchSomeoneElsesAppointment(): void
@@ -159,6 +161,86 @@ final class CustomerApiTest extends ApiTestCase
         $this->cookies[Sessions::CUSTOMER_COOKIE] = SessionToken::create('customer', 'cus', 1, 900, self::SECRET, LocalTime::toMilliseconds($this->clock->now()));
 
         self::assertSame(200, $this->call('GET', '/api/me')->getStatusCode());
+    }
+
+    /** @return list<string> les soins de 08:00 et 08:30, réservés en une visite */
+    private function bookVisit(): array
+    {
+        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Épilation']);
+        $body = self::bookingBody(['visits' => [['startsAt' => '2026-08-10T06:00:00.000Z', 'services' => [['serviceId' => 'svc'], ['serviceId' => 'svc2']]]]]);
+        unset($body['serviceId'], $body['startsAt']);
+        self::assertSame(201, $this->call('POST', '/api/bookings', $body)->getStatusCode());
+        $this->notifier->sent = [];
+        $dashboard = $this->dashboard();
+
+        return [self::str($dashboard, 'upcoming.0.id'), self::str($dashboard, 'upcoming.1.id')];
+    }
+
+    public function testDescribesTheWholeVisitOnEachOfItsServices(): void
+    {
+        $this->bookVisit();
+
+        $dashboard = $this->dashboard();
+        self::assertNotNull(self::at($dashboard, 'upcoming.0.visitId'));
+        foreach (['visitId', 'changeDeadlineLabel', 'calendar'] as $field) {
+            self::assertSame(self::at($dashboard, "upcoming.0.{$field}"), self::at($dashboard, "upcoming.1.{$field}"), $field);
+        }
+        self::assertStringContainsString("DTSTART:20260810T060000Z\r\nDTEND:20260810T070000Z", self::str($dashboard, 'upcoming.1.calendar'));
+
+        // 23 h 45 avant le premier soin, 24 h 15 avant le second.
+        $this->clock->now = new DateTimeImmutable('2026-08-09T06:15:00.000Z');
+        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
+        $late = $this->dashboard();
+        self::assertSame([false, false], [self::at($late, 'upcoming.0.canChange'), self::at($late, 'upcoming.1.canChange')]);
+    }
+
+    public function testMovesAWholeVisitFromAnyOfItsServices(): void
+    {
+        [, $second] = $this->bookVisit();
+
+        $slots = self::arrayAt(self::json($this->call('GET', "/api/me/appointments/{$second}/availability?from=2026-08-10")), 'days.2026-08-10.slots');
+        // La visite dure une heure et la matinée finit à 11:30.
+        self::assertContains('10:30', array_column($slots, 'label'));
+        self::assertNotContains('10:45', array_column($slots, 'label'));
+
+        $moved = self::json($this->call('POST', "/api/me/appointments/{$second}/move", ['startsAt' => '2026-08-10T06:15:00.000Z']));
+        self::assertTrue(self::at($moved, 'ok'));
+        self::assertStringContainsString("DTSTART:20260810T061500Z\r\nDTEND:20260810T071500Z", self::str($moved, 'calendar'));
+        self::assertSame(['visit-rescheduled:2'], $this->notifier->sent);
+    }
+
+    public function testCancelsOneServiceThenTheRest(): void
+    {
+        [$first, $second] = $this->bookVisit();
+
+        $one = self::json($this->call('POST', "/api/me/appointments/{$first}/cancel"));
+        self::assertSame('Votre soin a bien été annulé. Le reste de votre rendez-vous est maintenu.', self::at($one, 'message'));
+        self::assertSame(['visit-cancelled:1/1'], $this->notifier->sent);
+
+        $rest = self::json($this->call('POST', "/api/me/appointments/{$second}/cancel"));
+        self::assertSame('Votre rendez-vous a bien été annulé.', self::at($rest, 'message'));
+        self::assertSame(['visit-cancelled:1/1', 'cancelled'], $this->notifier->sent);
+    }
+
+    public function testCancelsAWholeVisit(): void
+    {
+        [, $second] = $this->bookVisit();
+
+        self::assertTrue(self::at(self::json($this->call('POST', "/api/me/appointments/{$second}/cancel", ['scope' => 'visit'])), 'ok'));
+        self::assertSame(['visit-cancelled:2/0'], $this->notifier->sent);
+        self::assertSame([], self::at($this->dashboard(), 'upcoming'));
+    }
+
+    public function testCannotTouchSomeoneElsesVisit(): void
+    {
+        [$first] = $this->bookVisit();
+        $this->cookies = [];
+        $this->call('POST', '/api/bookings', ['email' => 'autre@example.ch', 'startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody());
+        $this->notifier->sent = [];
+
+        self::assertSame(409, $this->call('POST', "/api/me/appointments/{$first}/cancel", ['scope' => 'visit'])->getStatusCode());
+        self::assertSame(409, $this->call('POST', "/api/me/appointments/{$first}/move", ['startsAt' => '2026-08-10T08:00:00.000Z'])->getStatusCode());
+        self::assertSame([], $this->notifier->sent);
     }
 
     /** @return array<string, mixed> */
