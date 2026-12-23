@@ -8,7 +8,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/henchoznoe/ArbeauteV2.git"
+    "url": "git+https://github.com/henchoznoe/Arbeaute.git"
   },
   "packageManager": "pnpm@12.30.1",
   "engines": {

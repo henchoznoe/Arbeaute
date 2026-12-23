@@ -24,7 +24,7 @@ final readonly class Config
         public string $mediaRoot = '',
         /** Jeton GitHub de la publication automatique ; vide : rien n'est lancé. */
         public string $githubDispatchToken = '',
-        public string $githubRepository = 'henchoznoe/ArbeauteV2',
+        public string $githubRepository = 'henchoznoe/Arbeaute',
         public int $mailPort = 465,
         public string $mailUser = '',
         public string $mailPassword = '',
@@ -58,7 +58,7 @@ final readonly class Config
             mailHost: Env::get('MAIL_HOST') ?? '',
             mediaRoot: Env::get('MEDIA_ROOT') ?? '',
             githubDispatchToken: Env::get('GITHUB_DISPATCH_TOKEN') ?? '',
-            githubRepository: Env::get('GITHUB_REPOSITORY') ?? 'henchoznoe/ArbeauteV2',
+            githubRepository: Env::get('GITHUB_REPOSITORY') ?? 'henchoznoe/Arbeaute',
             mailPort: (int) (Env::get('MAIL_PORT') ?? '465'),
             mailUser: Env::get('MAIL_USER') ?? '',
             mailPassword: Env::get('MAIL_PASSWORD') ?? '',

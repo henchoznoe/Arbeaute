@@ -45,10 +45,10 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
    | `HOSTINGER_PORT`        | variable | `65002` (valeur par défaut)                          |
 
    ```bash
-   gh api -X PUT repos/henchoznoe/ArbeauteV2/environments/production \
+   gh api -X PUT repos/henchoznoe/Arbeaute/environments/production \
      -F 'deployment_branch_policy[protected_branches]=false' \
      -F 'deployment_branch_policy[custom_branch_policies]=true'
-   gh api -X POST repos/henchoznoe/ArbeauteV2/environments/production/deployment-branch-policies -f name=main
+   gh api -X POST repos/henchoznoe/Arbeaute/environments/production/deployment-branch-policies -f name=main
    gh secret set HOSTINGER_SSH_KEY --env production < ~/.ssh/arbeaute_deploy
    gh secret set HOSTINGER_KNOWN_HOSTS --env production --body "$(ssh-keygen -F '[<hôte>]:65002' | grep -v '^#')"
    gh secret set HOSTINGER_HOST --env production
