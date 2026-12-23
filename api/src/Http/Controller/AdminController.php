@@ -236,7 +236,8 @@ final readonly class AdminController
     public function changeStatus(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         try {
-            $target = Input::from($request)->string('targetStatus', 16);
+            $input = Input::from($request);
+            $target = $input->string('targetStatus', 16);
         } catch (InvalidInput) {
             $target = '';
         }
@@ -245,7 +246,7 @@ final readonly class AdminController
         }
 
         try {
-            $appointment = AppointmentStatus::change($this->services->pdo(), $args['id'] ?? '', $target);
+            $appointment = AppointmentStatus::change($this->services->pdo(), $args['id'] ?? '', $target, $input->value('scope') === 'visit');
         } catch (AdminException $exception) {
             return Json::write($response, ['ok' => false, 'message' => $exception->reason === AdminException::OVERLAP ? self::STATUS_OVERLAP : self::STATUS_STALE], 409);
         }

@@ -99,14 +99,15 @@ final readonly class Availability
      * de côté, et le quart d'heure reste la grille quelle que soit celle du
      * site public.
      *
+     * @param list<string> $excludeAppointmentIds
      * @return array<string, DayAvailability>
      */
-    public function adminAvailabilityByDate(?string $appointmentId, string $serviceId, ServiceTimings $timings, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
+    public function adminAvailabilityByDate(array $excludeAppointmentIds, string $serviceId, ServiceTimings $timings, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
     {
         if (!self::validRange($fromDateKey, $toDateKey)) {
             return [];
         }
-        $window = $this->loader->load(new WindowRequest($serviceId, $fromDateKey, $toDateKey, $appointmentId === null ? [] : [$appointmentId], $timings));
+        $window = $this->loader->load(new WindowRequest($serviceId, $fromDateKey, $toDateKey, $excludeAppointmentIds, $timings));
         if ($window === null) {
             return [];
         }

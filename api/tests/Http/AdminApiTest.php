@@ -121,6 +121,27 @@ final class AdminApiTest extends ApiTestCase
         self::assertStringContainsString('se superpose', self::str(self::json($response), 'message'));
     }
 
+    public function testNotesAnAbsenceForOneServiceOrTheWholeVisit(): void
+    {
+        foreach (['v' => '06', 'w' => '12'] as $visit => $hour) {
+            $this->appointment("{$visit}1", "2026-08-10 {$hour}:00:00", "2026-08-10 {$hour}:30:00", ['visitId' => $visit]);
+            $this->appointment("{$visit}2", "2026-08-10 {$hour}:30:00", "2026-08-10 {$hour}:45:00", ['visitId' => $visit]);
+        }
+        $this->appointment('w3', '2026-08-10 12:45:00', '2026-08-10 13:00:00', ['visitId' => 'w', 'status' => 'CANCELLED']);
+        $this->signIn();
+        $absent = fn (): array => array_column(\Arbeaute\Database\Sql::rows($this->pdo, "SELECT id FROM appointment WHERE status = 'NO_SHOW' ORDER BY id"), 'id');
+
+        $this->call('POST', '/api/admin/appointments/v1/status', ['targetStatus' => 'NO_SHOW']);
+        self::assertSame(['v1'], $absent());
+        $this->call('POST', '/api/admin/appointments/w2/status', ['targetStatus' => 'NO_SHOW', 'scope' => 'visit']);
+        self::assertSame(['v1', 'w1', 'w2'], $absent());
+        self::assertSame(3, $this->rowCount('audit_event', "entityType = 'APPOINTMENT' AND action = 'UPDATED'"));
+
+        // Rétablir reste soin par soin, quelle que soit la portée demandée.
+        $this->call('POST', '/api/admin/appointments/w1/status', ['targetStatus' => 'CONFIRMED', 'scope' => 'visit']);
+        self::assertSame(['v1', 'w2'], $absent());
+    }
+
     public function testANoShowOnAPackageSessionAsksForADecision(): void
     {
         $customer = $this->customer();

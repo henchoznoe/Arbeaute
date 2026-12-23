@@ -18,9 +18,10 @@ final class VisitMover
      * reprend son ancienne heure, seul.
      *
      * @param non-empty-list<Appointment> $members par heure
+     * @param bool $clearOverlap lève la marque des superpositions voulues par Arzu
      * @return non-empty-list<Appointment> avec `previousStartsAt`
      */
-    public static function apply(PDO $pdo, array $members, DateTimeImmutable $startsAt): array
+    public static function apply(PDO $pdo, array $members, DateTimeImmutable $startsAt, bool $clearOverlap = false): array
     {
         $offsets = Visit::offsets(array_map(static fn (Appointment $member) => $member->timingsFromSnapshot(), $members));
         $moves = [];
@@ -30,7 +31,14 @@ final class VisitMover
         foreach (Visit::writeOrder($moves) as $index) {
             $member = $members[$index];
             $bounds = AppointmentWriter::bounds($moves[$index]['to'], $member->durationMinutes, $member->preparationMinutes, $member->cleanupMinutes);
-            Sql::run($pdo, 'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ? WHERE id = ?', [...array_values($bounds), $member->id]);
+            Sql::run($pdo, 'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?, allowsOverlap = IF(?, 1, allowsOverlap) WHERE id = ?', [...array_values($bounds), $clearOverlap ? 1 : 0, $member->id]);
+        }
+        if ($clearOverlap) {
+            // Des soins superposés peuvent se croiser en se déplaçant : le trigger
+            // les contrôle ici, une fois tous à leur nouvelle place.
+            foreach ($members as $member) {
+                Sql::run($pdo, 'UPDATE appointment SET allowsOverlap = 0 WHERE id = ?', [$member->id]);
+            }
         }
         if ($members[0]->visitId !== null) {
             Sql::run($pdo, "UPDATE appointment SET visitId = NULL WHERE visitId = ? AND status <> 'CONFIRMED'", [$members[0]->visitId]);

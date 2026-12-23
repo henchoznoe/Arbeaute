@@ -22,6 +22,7 @@ use Arbeaute\Reservation\Identity;
 use Arbeaute\Reservation\LateRequestException;
 use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Visit;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PDO;
@@ -146,13 +147,15 @@ final readonly class AdminAgendaController
     public function cancel(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         try {
-            $cancelled = AdminAppointments::cancel($this->services->pdo(), $args['id'] ?? '', $this->services->clock->now());
+            ['cancelled' => $cancelled, 'kept' => $kept] = AdminAppointments::cancel($this->services->pdo(), $args['id'] ?? '', $this->services->clock->now(), Input::from($request)->value('scope') === 'visit');
         } catch (AdminException) {
             return Json::write($response, ['ok' => false, 'message' => 'Ce rendez-vous ne peut plus être modifié : il a déjà été annulé, ou il est passé.'], 409);
         }
-        $recipient = $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentCancelled($cancelled));
+        $recipient = $this->notifySafely(fn (): ?string => count($cancelled) === 1 && $kept === []
+            ? $this->services->notifier->appointmentCancelled($cancelled[0])
+            : $this->services->notifier->visitCancelled($cancelled, $kept));
 
-        return Json::write($response, ['ok' => true, 'message' => 'Le rendez-vous a été annulé.' . self::notification($recipient, true)]);
+        return Json::write($response, ['ok' => true, 'message' => ($kept === [] ? 'Le rendez-vous a été annulé.' : 'Le soin a été annulé. Le reste du rendez-vous est maintenu.') . self::notification($recipient, true)]);
     }
 
     public function previewSeries(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -228,6 +231,7 @@ final readonly class AdminAgendaController
     /**
      * L'écran « Déplacer » : sept jours d'heures à partir de `?date=` (le jour
      * du rendez-vous, jamais avant aujourd'hui), et les superpositions actuelles.
+     * `?scope=visit` : pour toute la visite, d'après son heure d'arrivée.
      *
      * @param array<string, string> $args
      */
@@ -242,42 +246,16 @@ final readonly class AdminAgendaController
         if ($appointment->status !== 'CONFIRMED') {
             return Json::write($response, ['ok' => true, 'confirmed' => false]);
         }
+        $query = $request->getQueryParams();
+        $members = ($query['scope'] ?? null) === 'visit' ? Visit::ownMembers($pdo, $appointment) : [$appointment];
+        if ($members === []) {
+            return Json::write($response, ['ok' => true, 'confirmed' => false]);
+        }
         $today = LocalTime::localDateKey($now);
-        $current = LocalTime::localDateKey($appointment->startsAt);
-        $requested = $request->getQueryParams()['date'] ?? null;
+        $current = LocalTime::localDateKey($members[0]->startsAt);
+        $requested = $query['date'] ?? null;
         $from = is_string($requested) && LocalTime::isDateKey($requested) ? max($requested, $today) : max($current, $today);
-        $days = AdminAppointments::rescheduleDays($pdo, $appointment, $from, LocalTime::addLocalDays($from, 6), $now);
-
-        $row = Sql::rows($pdo, 'SELECT occupiedStartsAt, occupiedEndsAt FROM appointment WHERE id = ?', [$appointment->id])[0] ?? [];
-        $neighbors = Sql::rows(
-            $pdo,
-            "SELECT id, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, status, customerFirstName, customerLastName FROM appointment
-              WHERE id <> ? AND status = 'CONFIRMED' AND occupiedStartsAt < ? AND occupiedEndsAt > ?",
-            [$appointment->id, Row::string($row, 'occupiedEndsAt'), Row::string($row, 'occupiedStartsAt')],
-        );
-        $intervals = array_map(static fn (array $r): array => [
-            'id' => Row::string($r, 'id'),
-            'startsAt' => LocalTime::fromDatabase(Row::string($r, 'startsAt')),
-            'endsAt' => LocalTime::fromDatabase(Row::string($r, 'endsAt')),
-            'occupiedStartsAt' => LocalTime::fromDatabase(Row::string($r, 'occupiedStartsAt')),
-            'occupiedEndsAt' => LocalTime::fromDatabase(Row::string($r, 'occupiedEndsAt')),
-            'status' => Row::string($r, 'status'),
-        ], [['id' => $appointment->id, 'startsAt' => LocalTime::toDatabase($appointment->startsAt), 'endsAt' => LocalTime::toDatabase($appointment->endsAt), 'status' => 'CONFIRMED', ...$row], ...$neighbors]);
-        $names = [];
-        foreach ($neighbors as $neighbor) {
-            $names[Row::string($neighbor, 'id')] = [
-                'name' => trim((Row::nullableString($neighbor, 'customerFirstName') ?? '') . ' ' . Row::string($neighbor, 'customerLastName')),
-                'startsAt' => self::iso($neighbor, 'startsAt'),
-                'endsAt' => self::iso($neighbor, 'endsAt'),
-            ];
-        }
-        $conflicts = [];
-        foreach (Conflicts::find($intervals) as $conflict) {
-            $otherId = $conflict['firstId'] === $appointment->id ? $conflict['secondId'] : ($conflict['secondId'] === $appointment->id ? $conflict['firstId'] : null);
-            if ($otherId !== null && isset($names[$otherId])) {
-                $conflicts[] = [...$names[$otherId], 'buffersOnly' => $conflict['buffersOnly']];
-            }
-        }
+        $days = AdminAppointments::rescheduleDays($pdo, $members, $from, LocalTime::addLocalDays($from, 6), $now);
 
         return Json::write($response, [
             'ok' => true,
@@ -297,9 +275,57 @@ final readonly class AdminAgendaController
                 'servicePriceCents' => $appointment->priceCents,
                 'hasRealdeals' => $appointment->hasRealdeals,
             ],
-            'conflicts' => $conflicts,
+            'visitStartsAt' => LocalTime::toIso($members[0]->startsAt),
+            'conflicts' => self::conflictsWith($pdo, array_column($members, 'id')),
             'days' => $days,
         ]);
+    }
+
+    /**
+     * Les rendez-vous qui se superposent à ces soins, chacun une fois ; entre
+     * soins d'une même visite, rien n'est signalé.
+     *
+     * @param non-empty-list<string> $ids
+     * @return list<array{name: string, startsAt: string, endsAt: string, buffersOnly: bool}>
+     */
+    private static function conflictsWith(PDO $pdo, array $ids): array
+    {
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $rows = Sql::rows(
+            $pdo,
+            "SELECT id, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, status, customerFirstName, customerLastName FROM appointment a
+              WHERE status = 'CONFIRMED' AND EXISTS (
+                SELECT 1 FROM appointment m WHERE m.id IN ({$marks}) AND a.occupiedStartsAt < m.occupiedEndsAt AND a.occupiedEndsAt > m.occupiedStartsAt)",
+            $ids,
+        );
+        $intervals = [];
+        $names = [];
+        foreach ($rows as $row) {
+            $id = Row::string($row, 'id');
+            $intervals[] = [
+                'id' => $id,
+                'startsAt' => LocalTime::fromDatabase(Row::string($row, 'startsAt')),
+                'endsAt' => LocalTime::fromDatabase(Row::string($row, 'endsAt')),
+                'occupiedStartsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedStartsAt')),
+                'occupiedEndsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedEndsAt')),
+                'status' => Row::string($row, 'status'),
+            ];
+            $names[$id] = [
+                'name' => trim((Row::nullableString($row, 'customerFirstName') ?? '') . ' ' . Row::string($row, 'customerLastName')),
+                'startsAt' => self::iso($row, 'startsAt'),
+                'endsAt' => self::iso($row, 'endsAt'),
+            ];
+        }
+        $conflicts = [];
+        foreach (Conflicts::find($intervals) as $conflict) {
+            $others = array_values(array_diff([$conflict['firstId'], $conflict['secondId']], $ids));
+            if (count($others) === 1) {
+                $buffersOnly = $conflict['buffersOnly'] && ($conflicts[$others[0]]['buffersOnly'] ?? true);
+                $conflicts[$others[0]] = [...$names[$others[0]], 'buffersOnly' => $buffersOnly];
+            }
+        }
+
+        return array_values($conflicts);
     }
 
     /** @param array<string, string> $args */
@@ -313,7 +339,7 @@ final readonly class AdminAgendaController
             return Json::write($response, ['ok' => false, 'message' => 'Choisissez une des heures proposées, puis réessayez.'], 400);
         }
         try {
-            $moved = AdminAppointments::reschedule($this->services->pdo(), $args['id'] ?? '', $expected, $startsAt, $this->services->clock->now());
+            $moved = AdminAppointments::reschedule($this->services->pdo(), $args['id'] ?? '', $expected, $startsAt, $this->services->clock->now(), $input->value('scope') === 'visit');
         } catch (AdminException $exception) {
             return Json::write($response, [
                 'ok' => false,
@@ -322,7 +348,7 @@ final readonly class AdminAgendaController
                     : 'Cette heure n’est plus disponible. Les propositions ont été actualisées : choisissez une autre heure.',
             ], 409);
         }
-        $recipient = $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentRescheduled($moved));
+        $recipient = $this->notifySafely(fn (): ?string => count($moved) === 1 ? $this->services->notifier->appointmentRescheduled($moved[0]) : $this->services->notifier->visitRescheduled($moved));
 
         return Json::write($response, [
             'ok' => true,
