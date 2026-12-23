@@ -40,16 +40,16 @@ Commandes utilisées partout :
 
 ## Fichiers
 
-| Fichier | Rôle |
-| --- | --- |
-| `api/migrations/0004_visits.sql` (créé) | Les deux colonnes et leurs index |
-| `api/src/Reservation/Visit.php` (créé) | Durées, heures, ordre d'écriture, membres, prix, demande de créneaux |
-| `api/src/Reservation/VisitMover.php` (créé) | Déplacement d'une visite, partagé par le client et l'admin |
-| `api/src/Http/Controller/VisitInput.php` (créé) | Lecture et limites des visites reçues |
-| `src/lib/reservation/visits.ts` (créé) | État pur du parcours : soins, dates, regroupements |
-| `src/components/reservation/use-visit-calendar.ts` (créé) | Calendrier du parcours, sorti de `reservation-wizard.tsx` (1001 lignes) |
-| `src/components/reservation/visit-services.tsx`, `chosen-visits.tsx` (créés) | Soins de la date en cours ; dates déjà choisies |
-| Fichiers existants | Listés par tâche |
+| Fichier                                                                      | Rôle                                                                    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `api/migrations/0004_visits.sql` (créé)                                      | Les deux colonnes et leurs index                                        |
+| `api/src/Reservation/Visit.php` (créé)                                       | Durées, heures, ordre d'écriture, membres, prix, demande de créneaux    |
+| `api/src/Reservation/VisitMover.php` (créé)                                  | Déplacement d'une visite, partagé par le client et l'admin              |
+| `api/src/Http/Controller/VisitInput.php` (créé)                              | Lecture et limites des visites reçues                                   |
+| `src/lib/reservation/visits.ts` (créé)                                       | État pur du parcours : soins, dates, regroupements                      |
+| `src/components/reservation/use-visit-calendar.ts` (créé)                    | Calendrier du parcours, sorti de `reservation-wizard.tsx` (1001 lignes) |
+| `src/components/reservation/visit-services.tsx`, `chosen-visits.tsx` (créés) | Soins de la date en cours ; dates déjà choisies                         |
+| Fichiers existants                                                           | Listés par tâche                                                        |
 
 ---
 
@@ -135,6 +135,7 @@ ALTER TABLE appointment
 **Files :** Create `api/src/Http/Controller/VisitInput.php`. Modify `api/src/Reservation/Availability/WindowRequest.php`, `PdoWindowLoader.php`, `Availability.php`, `api/src/Reservation/Visit.php`, `api/src/Http/Controller/PublicController.php`, et tous les appels qui passent `excludeAppointmentId` (`Appointments`, `CustomerController`, `AvailabilityTest`, `PdoWindowLoaderTest`). Test `api/tests/Http/PublicApiTest.php`.
 
 **Interfaces**
+
 - Consumes : `Visit::timings`, `Visit::offsets`.
 - Produces :
 
@@ -196,6 +197,7 @@ Ajouter `testNeverOffersOnRequestHoursForSeveralServicesOrDates` (réglage `late
 **Files :** Modify `api/src/Mail/Templates.php`, `api/src/Reservation/Calendar.php`, `api/src/Notifications/{Notifier,MailNotifier,SilentNotifier}.php`, `api/tests/Support/RecordingNotifier.php`, `api/src/Admin/AdminEmails.php`. Test `TemplatesTest`, `OutboxTest`, `AdminEmailsApiTest`.
 
 **Interfaces**
+
 - Consumes : `Visit::members`, `Visit::priceLabel`.
 - Produces :
 
@@ -234,6 +236,7 @@ public static function visits(array $visits, DateTimeImmutable $now): string;
 **Files :** Modify `api/src/Reservation/Appointments.php`, `ReservationException.php`. Test `api/tests/Reservation/AppointmentsTest.php`, `api/tests/Database/ConcurrencyTest.php`.
 
 **Interfaces**
+
 - Consumes : `Visit::services|timings|offsets|validUntil`, `insertConfirmed` (tâche 1), `WindowRequest` (tâche 2).
 - Produces :
 
@@ -268,6 +271,7 @@ public function book(array $input, DateTimeImmutable $now): array;
 **Files :** Modify `api/src/Http/Controller/BookingController.php`, `VisitInput.php`, `api/src/Http/Input.php`, `Messages.php`, `docs/api.md`. Test `api/tests/Http/BookingApiTest.php`.
 
 **Interfaces**
+
 - Consumes : `Appointments::book`, `Notifier::bookingConfirmed`, `Calendar::visits`.
 - Produces — nouvelle forme, l'ancienne et sa réponse `appointment` restant identiques :
 
@@ -356,6 +360,7 @@ public function cancel(string $appointmentId, string $customerId, DateTimeImmuta
 **Files :** Modify `AdminAppointments.php`, `AppointmentStatus.php`, `AdminAgendaController.php`, `AdminController.php`, `docs/api.md`. Test `AdminAgendaApiTest`, `AdminApiTest`.
 
 **Interfaces**
+
 - Consumes : `VisitMover::apply`, `Visit::members`, `Notifier::visit*`.
 - Produces : champ `scope: "visit" | "service"` dans `/cancel`, `/status`, `/move` et `?scope=` pour `GET /reschedule`. Absent = `service`. `AdminAppointments::cancel` rend `array{cancelled, kept}`, `reschedule` une liste, tous deux avec un paramètre final `bool $wholeVisit = false`.
 

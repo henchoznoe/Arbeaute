@@ -48,23 +48,23 @@ Déduit, à corriger au besoin : les soins peuvent changer d'une date à l'autre
 
 ## Approches
 
-| Approche | Pour | Contre |
-| --- | --- | --- |
-| A. Bouton « ajouter un soin juste après » une fois la réservation faite | Très peu de travail | L'heure suivante peut être prise ; e-mails et rappels en double |
-| **B. Plusieurs rendez-vous liés par une visite** | Prix, forfaits, statistiques et contrôle des superpositions restent par soin | Écrans et e-mails doivent regrouper |
-| C. Un rendez-vous contenant plusieurs soins | Modèle le plus naturel | Reprend forfaits, statistiques, exports, historique et triggers |
-| D. Une liste de rendez-vous ordinaires confirmés ensemble | Bien moins de travail, couvre la demande | Pas de déplacement en bloc ; un rappel par soin |
+| Approche                                                                | Pour                                                                         | Contre                                                          |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| A. Bouton « ajouter un soin juste après » une fois la réservation faite | Très peu de travail                                                          | L'heure suivante peut être prise ; e-mails et rappels en double |
+| **B. Plusieurs rendez-vous liés par une visite**                        | Prix, forfaits, statistiques et contrôle des superpositions restent par soin | Écrans et e-mails doivent regrouper                             |
+| C. Un rendez-vous contenant plusieurs soins                             | Modèle le plus naturel                                                       | Reprend forfaits, statistiques, exports, historique et triggers |
+| D. Une liste de rendez-vous ordinaires confirmés ensemble               | Bien moins de travail, couvre la demande                                     | Pas de déplacement en bloc ; un rappel par soin                 |
 
 **B est choisie par Noé** (« le design complet »), D lui ayant été proposée comme
 première étape.
 
 Pour choisir plusieurs dates :
 
-| Approche | Pour | Contre |
-| --- | --- | --- |
-| **1. Une date après l'autre** | Même calendrier, soins modifiables à chaque date | Un passage par date |
-| 2. Cocher plusieurs heures dans le calendrier | Rapide pour un même soin | Un appui de trop réserve une date ; impossible de changer de soin |
-| 3. Répéter toutes les x semaines | Un seul réglage | L'heure n'est pas toujours libre, on ne choisit pas vraiment |
+| Approche                                      | Pour                                             | Contre                                                            |
+| --------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
+| **1. Une date après l'autre**                 | Même calendrier, soins modifiables à chaque date | Un passage par date                                               |
+| 2. Cocher plusieurs heures dans le calendrier | Rapide pour un même soin                         | Un appui de trop réserve une date ; impossible de changer de soin |
+| 3. Répéter toutes les x semaines              | Un seul réglage                                  | L'heure n'est pas toujours libre, on ne choisit pas vraiment      |
 
 **1 est retenue** : elle fait partie du design complet choisi par Noé.
 
