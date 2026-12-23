@@ -13,6 +13,31 @@ use DateTimeImmutable;
 final class VisitInput
 {
     /**
+     * La nouvelle forme de `POST /api/bookings`.
+     *
+     * @return non-empty-list<array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>}> 1 à 4
+     */
+    public static function visits(mixed $visits): array
+    {
+        if (!is_array($visits) || !array_is_list($visits) || $visits === [] || count($visits) > Visit::MAX_VISITS) {
+            throw new InvalidInput('visits');
+        }
+
+        return array_map(static function (mixed $visit): array {
+            if (!is_array($visit) || !is_array($visit['services'] ?? null)) {
+                throw new InvalidInput('visits');
+            }
+            $startsAt = Input::parseInstant($visit['startsAt'] ?? null, 'visits');
+            // Hors de ces années, le calcul des jours échoue au lieu de refuser.
+            if ($startsAt->format('Y') < '2000' || $startsAt->format('Y') > '2999') {
+                throw new InvalidInput('visits');
+            }
+
+            return ['startsAt' => $startsAt, 'services' => self::choices($visit['services'])];
+        }, $visits);
+    }
+
+    /**
      * @param array<mixed> $services
      * @return non-empty-list<array{serviceId: string, hasRealdeals: bool}> 1 à 3, sans doublon
      */

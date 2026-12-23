@@ -32,6 +32,12 @@ final readonly class Input
         return new self($values);
     }
 
+    /** La valeur telle que reçue, pour une structure que l'appelant valide lui-même. */
+    public function value(string $field): mixed
+    {
+        return $this->values[$field] ?? null;
+    }
+
     /** Une chaîne vide ou absente vaut `null` ; au-delà de `max` caractères, refus. */
     public function optionalString(string $field, int $max): ?string
     {

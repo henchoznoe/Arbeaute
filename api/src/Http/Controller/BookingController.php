@@ -24,6 +24,7 @@ use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\Realdeals;
 use Arbeaute\Reservation\ReservationException;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\French;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
@@ -44,78 +45,183 @@ final readonly class BookingController
     {
     }
 
+    /**
+     * Deux formes : `visits` (plusieurs soins et dates), ou `serviceId` et
+     * `startsAt`, que gardent les onglets ouverts pendant un déploiement.
+     */
     public function book(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $failure = ['ok' => false, 'reason' => 'UNKNOWN', 'message' => Messages::BOOKING_FAILED];
         $input = Input::from($request);
         $pdo = $this->services->pdo();
+        $single = $input->value('visits') === null;
         try {
-            $withRealdeals = $input->bool('hasRealdeals');
-            $serviceId = $input->string('serviceId', 191);
-            $startsAt = $input->instant('startsAt');
+            $requested = $single
+                ? [[
+                    'services' => [['hasRealdeals' => $input->bool('hasRealdeals'), 'serviceId' => $input->string('serviceId', 191)]],
+                    'startsAt' => $input->instant('startsAt'),
+                ]]
+                : VisitInput::visits($input->value('visits'));
             $details = CustomerDetails::read($input, $pdo);
         } catch (InvalidInput $invalid) {
             return Json::write($response, self::invalid($invalid, $failure), 422);
         }
 
         $now = $this->services->clock->now();
+        // Une réservation entière compte pour une seule tentative.
         if (!$this->allowed($request, 'public-booking', $details->email, 5, self::HOUR, $now)) {
             return Json::write($response, $failure, 429);
         }
 
-        try {
-            // Un soin compris dans un forfait encore actif ne se paie pas une
-            // seconde fois : on redirige vers la réservation d'une séance.
-            if ($details->knownCustomerId !== null && $details->knownIdentityVersion !== null && !$withRealdeals) {
-                foreach (CustomerPackages::bookable($pdo, $details->knownCustomerId, $now) as $package) {
-                    $covers = array_filter($package['services'], static fn (array $service): bool => $service['id'] === $serviceId) !== [];
-                    if ($covers && ($package['expiresAt'] === null || new DateTimeImmutable($package['expiresAt']) >= $startsAt)) {
-                        $redirect = '/reservation?' . http_build_query(['type' => 'mon-forfait', 'utiliserForfait' => $package['id'], 'serviceId' => $serviceId, 'startsAt' => LocalTime::toIso($startsAt)], '', '&', PHP_QUERY_RFC3986);
+        // Un soin compris dans un forfait encore actif ne se paie pas une
+        // seconde fois : on redirige vers la réservation d'une séance.
+        if ($details->knownCustomerId !== null && $details->knownIdentityVersion !== null) {
+            $covered = $this->coveredByPackage($details->knownCustomerId, $requested, $now);
+            if ($covered !== null) {
+                $alone = count($requested) === 1 && count($requested[0]['services']) === 1;
 
-                        return $this->services->sessions()->withCustomer(
-                            Json::write($response, ['ok' => false, 'reason' => 'PACKAGE_AVAILABLE', 'message' => Messages::PACKAGE_AVAILABLE, 'redirectPath' => $redirect], 409),
-                            $details->knownCustomerId,
-                            $details->knownIdentityVersion,
-                        );
-                    }
-                }
+                return $this->services->sessions()->withCustomer(
+                    Json::write($response, [
+                        'ok' => false,
+                        'reason' => 'PACKAGE_AVAILABLE',
+                        'message' => $alone ? Messages::PACKAGE_AVAILABLE : sprintf(Messages::SERVICE_IN_PACKAGE, $covered['serviceLabel']),
+                        'redirectPath' => $covered['redirectPath'],
+                    ] + ($single ? [] : ['visitIndex' => $covered['visitIndex'], 'serviceId' => $covered['serviceId']]), 409),
+                    $details->knownCustomerId,
+                    $details->knownIdentityVersion,
+                );
             }
-
-            $result = (new Appointments($pdo))->create([
-                'serviceId' => $serviceId,
-                'startsAt' => $startsAt,
-                'hasRealdeals' => $withRealdeals,
-                'firstName' => $details->firstName,
-                'lastName' => $details->lastName,
-                'email' => $details->email,
-                'phone' => $details->phone,
-                'comment' => $details->comment,
-            ], $now);
-        } catch (ReservationException $exception) {
-            return Json::write($response, $exception->reason === 'REALDEALS_UNAVAILABLE'
-                ? ['ok' => false, 'message' => Realdeals::UNAVAILABLE]
-                : ['ok' => false, 'reason' => 'SLOT_CONFLICT', 'message' => Messages::SLOT_TAKEN], 409);
         }
 
-        $appointment = $result['appointment'];
-        $notified = $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentConfirmed($appointment));
-        $label = French::serviceLabel($appointment->serviceName, $appointment->categoryName);
+        $contact = [
+            'firstName' => $details->firstName,
+            'lastName' => $details->lastName,
+            'email' => $details->email,
+            'phone' => $details->phone,
+            'comment' => $details->comment,
+        ];
+        $appointments = new Appointments($pdo);
+        try {
+            if ($single) {
+                $created = $appointments->create($requested[0]['services'][0] + ['startsAt' => $requested[0]['startsAt']] + $contact, $now);
+                $booked = ['visits' => [[$created['appointment']]], 'customer' => $created['customer']];
+            } else {
+                $booked = $appointments->book(['visits' => $requested] + $contact, $now);
+            }
+        } catch (ReservationException $exception) {
+            return Json::write($response, self::refusal($exception, $requested, $single), 409);
+        }
+
+        $visits = $booked['visits'];
+        $first = $visits[0][0];
+        $notified = $this->notifySafely(fn (): ?string => $single
+            ? $this->services->notifier->appointmentConfirmed($first)
+            : $this->services->notifier->bookingConfirmed($visits));
 
         // La personne vient de saisir son adresse : « Mes rendez-vous » s'ouvre
         // sans la lui redemander, pour quinze minutes.
         return $this->services->sessions()->withCustomer(Json::write($response, [
             'ok' => true,
-            'message' => 'Votre rendez-vous est confirmé.',
-            'appointment' => [
-                'serviceLabel' => $label,
-                'dateLabel' => French::appointmentDate($appointment->startsAt),
-                'priceLabel' => self::priceLabel($appointment),
-                'startsAt' => LocalTime::toIso($appointment->startsAt),
-                'endsAt' => LocalTime::toIso($appointment->endsAt),
-                'calendar' => Calendar::appointment($appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $now),
+            'message' => count($visits) === 1 ? 'Votre rendez-vous est confirmé.' : sprintf('Vos %d rendez-vous sont confirmés.', count($visits)),
+        ] + ($single
+            ? ['appointment' => self::confirmedAppointment($first, $notified, $now)]
+            : ['booking' => [
+                'visits' => array_map(self::confirmedVisit(...), $visits),
+                'calendar' => Calendar::visits($visits, $now),
                 'confirmationEmailTo' => $notified,
-            ],
-        ], 201), $result['customer']->id, $result['customer']->identityVersion);
+            ]]), 201), $booked['customer']->id, $booked['customer']->identityVersion);
+    }
+
+    /**
+     * Le premier soin, sans bon, qu'un forfait encore actif couvre.
+     *
+     * @param non-empty-list<array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>}> $visits
+     * @return array{visitIndex: int, serviceId: string, serviceLabel: string, redirectPath: string}|null
+     */
+    private function coveredByPackage(string $customerId, array $visits, DateTimeImmutable $now): ?array
+    {
+        $packages = CustomerPackages::bookable($this->services->pdo(), $customerId, $now);
+        foreach ($visits as $visitIndex => $visit) {
+            foreach ($visit['services'] as $choice) {
+                if ($choice['hasRealdeals']) {
+                    continue;
+                }
+                foreach ($packages as $package) {
+                    if ($package['expiresAt'] !== null && new DateTimeImmutable($package['expiresAt']) < $visit['startsAt']) {
+                        continue;
+                    }
+                    foreach ($package['services'] as $service) {
+                        if ($service['id'] === $choice['serviceId']) {
+                            return [
+                                'visitIndex' => $visitIndex,
+                                'serviceId' => $choice['serviceId'],
+                                'serviceLabel' => French::serviceLabel($service['name'], $service['categoryName']),
+                                'redirectPath' => '/reservation?' . http_build_query(['type' => 'mon-forfait', 'utiliserForfait' => $package['id'], 'serviceId' => $choice['serviceId'], 'startsAt' => LocalTime::toIso($visit['startsAt'])], '', '&', PHP_QUERY_RFC3986),
+                            ];
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * La nouvelle forme nomme la date en cause, pour que l'écran la rouvre.
+     *
+     * @param non-empty-list<array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>}> $visits
+     * @return array<string, mixed>
+     */
+    private static function refusal(ReservationException $exception, array $visits, bool $single): array
+    {
+        $index = $single ? null : $exception->visitIndex;
+        $voucher = $exception->reason === 'REALDEALS_UNAVAILABLE';
+        $message = match (true) {
+            $voucher => Realdeals::UNAVAILABLE,
+            $index !== null && count($visits) > 1 => sprintf(Messages::DATE_TAKEN, ucfirst(French::weekdayDate($visits[$index]['startsAt'])) . ' à ' . LocalTime::formatSlotTime($visits[$index]['startsAt'])),
+            default => Messages::SLOT_TAKEN,
+        };
+
+        return ['ok' => false, 'message' => $message]
+            + ($single && $voucher ? [] : ['reason' => 'SLOT_CONFLICT'])
+            + ($index === null ? [] : ['visitIndex' => $index]);
+    }
+
+    /** @return array<string, mixed> */
+    private static function confirmedAppointment(Appointment $appointment, ?string $notified, DateTimeImmutable $now): array
+    {
+        $label = French::serviceLabel($appointment->serviceName, $appointment->categoryName);
+
+        return [
+            'serviceLabel' => $label,
+            'dateLabel' => French::appointmentDate($appointment->startsAt),
+            'priceLabel' => self::priceLabel($appointment),
+            'startsAt' => LocalTime::toIso($appointment->startsAt),
+            'endsAt' => LocalTime::toIso($appointment->endsAt),
+            'calendar' => Calendar::appointment($appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $now),
+            'confirmationEmailTo' => $notified,
+        ];
+    }
+
+    /**
+     * @param non-empty-list<Appointment> $members
+     * @return array<string, mixed>
+     */
+    private static function confirmedVisit(array $members): array
+    {
+        return [
+            'dateLabel' => French::appointmentDate($members[0]->startsAt),
+            'startsAt' => LocalTime::toIso($members[0]->startsAt),
+            'endsAt' => LocalTime::toIso($members[count($members) - 1]->endsAt),
+            'priceLabel' => Visit::priceLabel($members),
+            'services' => array_map(static fn (Appointment $member): array => [
+                'serviceId' => $member->serviceId,
+                'serviceLabel' => French::serviceLabel($member->serviceName, $member->categoryName),
+                'timeLabel' => LocalTime::formatSlotTime($member->startsAt),
+                'priceLabel' => self::priceLabel($member),
+            ], $members),
+        ];
     }
 
     /** Une demande n'est pas un rendez-vous : rien n'est réservé, et tout le dit. */

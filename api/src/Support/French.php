@@ -30,15 +30,19 @@ final class French
     /** « 17 août 2026 ». */
     public static function dayDate(DateTimeImmutable $instant): string
     {
-        $local = $instant->setTimezone(LocalTime::zone());
+        return self::dayMonth($instant) . ' ' . $instant->setTimezone(LocalTime::zone())->format('Y');
+    }
 
-        return sprintf('%d %s %s', (int) $local->format('j'), self::MONTHS[(int) $local->format('n') - 1], $local->format('Y'));
+    /** « lundi 17 août ». */
+    public static function weekdayDate(DateTimeImmutable $instant): string
+    {
+        return self::WEEKDAYS[(int) $instant->setTimezone(LocalTime::zone())->format('w')] . ' ' . self::dayMonth($instant);
     }
 
     /** « lundi 17 août 2026 ». */
     public static function longDate(DateTimeImmutable $instant): string
     {
-        return self::WEEKDAYS[(int) $instant->setTimezone(LocalTime::zone())->format('w')] . ' ' . self::dayDate($instant);
+        return self::weekdayDate($instant) . ' ' . $instant->setTimezone(LocalTime::zone())->format('Y');
     }
 
     /** « lundi 17 août 2026 à 14:00 ». */
@@ -54,5 +58,12 @@ final class French
     public static function serviceLabel(string $serviceName, ?string $categoryName): string
     {
         return $categoryName !== null && $categoryName !== '' ? "{$categoryName} — {$serviceName}" : $serviceName;
+    }
+
+    private static function dayMonth(DateTimeImmutable $instant): string
+    {
+        $local = $instant->setTimezone(LocalTime::zone());
+
+        return (int) $local->format('j') . ' ' . self::MONTHS[(int) $local->format('n') - 1];
     }
 }

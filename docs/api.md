@@ -27,7 +27,7 @@ production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
 | `GET /api/availability/next?serviceId=&from=[&realdeals=1]`      | `{ next: { dateKey, slot } \| null }` : le prochain créneau réservable tout de suite                                                                                                                                                                                                                                                |
 | `GET /api/availability[/next]?services=&from=[&vouchers=][&busy=]` | Un à trois soins à la suite : `services=id1,id2` dans l'ordre, `vouchers=` ceux pris avec un bon, `busy=<instant>~id1.id2,…` les dates déjà choisies (trois au plus). `/availability` ajoute `visit: { offsets, durationMinutes }`. Requête illisible : `days` vide ou `next: null` |
 | `POST /api/customers/lookup` `{ email }`                         | `{ known }` seulement ; « inconnu » au moindre doute                                                                                                                                                                                                                                                                                |
-| `POST /api/bookings`                                             | Réserver. Corps : `serviceId`, `startsAt` (ISO avec fuseau), `hasRealdeals?`, `email`, `firstName?`, `lastName?`, `phone?`, `comment?`, `consent: true`, `website: ""`. Nom et téléphone sont repris de la fiche si l'adresse est connue. `reason` : `INVALID_CUSTOMER`, `SLOT_CONFLICT`, `PACKAGE_AVAILABLE` (avec `redirectPath`) |
+| `POST /api/bookings`                                             | Réserver, voir [ci-dessous](#réserver) |
 | `POST /api/late-requests`                                        | Demande de dernière minute, mêmes champs. `reason` : `INVALID_CUSTOMER`, `SLOT_TAKEN`, `TOO_MANY`                                                                                                                                                                                                                                   |
 | `POST /api/package-purchases`                                    | Forfait et première séance : `packageId`, `serviceId`, `startsAt`, `installmentCount` (1, 2 ou 3) et les coordonnées                                                                                                                                                                                                                |
 | `POST /api/session` `{ email, website: "" }`                     | Ouvre « Mes rendez-vous » pour quinze minutes ; 401 si l'adresse est inconnue                                                                                                                                                                                                                                                       |
@@ -36,6 +36,35 @@ production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
 
 Les réservations, demandes et ventes réussies ouvrent aussi la session client,
 comme dans la version Next.js.
+
+### Réserver
+
+`POST /api/bookings` prend les coordonnées (`email`, `firstName?`, `lastName?`,
+`phone?`, `comment?`, `consent: true`, `website: ""`) ; nom et téléphone sont
+repris de la fiche si l'adresse est connue. S'y ajoute une à quatre dates, de un
+à trois soins sans doublon, enchaînés dans l'ordre donné. Tout est réservé, ou
+rien, et la demande compte pour une seule tentative.
+
+```jsonc
+{ "visits": [{ "startsAt": "…Z", "services": [{ "serviceId": "svc", "hasRealdeals": false }] }] }
+// 201, dates triées par heure
+{ "ok": true, "message": "Votre rendez-vous est confirmé.", "booking": {
+  "visits": [{ "dateLabel": "…", "startsAt": "…", "endsAt": "…", "priceLabel": "180 CHF",
+               "services": [{ "serviceId": "svc", "serviceLabel": "…", "timeLabel": "08:00", "priceLabel": "90 CHF" }] }],
+  "calendar": "BEGIN:VCALENDAR…", "confirmationEmailTo": "…" } }
+// 409 : `visitIndex` est la place de la date dans la requête ; absent si elle n'est pas connue
+{ "ok": false, "reason": "SLOT_CONFLICT", "visitIndex": 1, "message": "…" }
+{ "ok": false, "reason": "PACKAGE_AVAILABLE", "visitIndex": 0, "serviceId": "svc", "redirectPath": "…", "message": "…" }
+```
+
+`SLOT_CONFLICT` couvre aussi un bon Realdeals inutilisable à cette date.
+`redirectPath` mène à la séance de forfait pour ce soin, à l'heure de la date.
+
+L'ancienne forme, `serviceId`, `startsAt` (ISO avec fuseau) et `hasRealdeals?`
+à la place de `visits`, reste acceptée : la réussite renvoie `appointment` au
+lieu de `booking`, les refus n'ont pas de `visitIndex`, et celui du bon n'a pas
+de `reason`. `reason` : `INVALID_CUSTOMER`, `SLOT_CONFLICT`,
+`PACKAGE_AVAILABLE`.
 
 ## Avec la session client
 

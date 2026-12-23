@@ -17,6 +17,10 @@ final class Messages
     public const string INVALID_CUSTOMER = 'Certaines coordonnées ne sont pas valides. Vérifiez votre adresse e-mail et votre numéro de téléphone.';
     public const string SLOT_TAKEN = 'Ce créneau vient d’être réservé. Choisissez-en un autre, s’il vous plaît.';
     public const string PACKAGE_AVAILABLE = 'Ce soin est compris dans un forfait encore actif. Nous vous redirigeons pour utiliser une séance, sans compter le prix normal.';
+    /** `%s` : « Mardi 5 janvier à 14:00 ». */
+    public const string DATE_TAKEN = '%s vient d’être pris. Choisissez une autre heure, le reste est gardé.';
+    /** `%s` : le soin. */
+    public const string SERVICE_IN_PACKAGE = '« %s » est compris dans votre forfait. Retirez-le ici, puis réservez-le avec votre forfait.';
     public const string LATE_REQUEST_FAILED = 'La demande n’a pas pu être envoyée. Vérifiez vos informations et l’heure choisie, puis réessayez.';
     public const string LATE_REQUEST_TAKEN = 'Cette heure n’est plus proposée. Choisissez-en une autre, s’il vous plaît.';
     public const string LATE_REQUEST_TOO_MANY = 'Vous avez déjà deux demandes en attente. Attendez une réponse, ou appelez l’institut.';
