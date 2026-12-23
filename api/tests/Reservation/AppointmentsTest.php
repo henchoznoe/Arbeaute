@@ -6,6 +6,7 @@ namespace Arbeaute\Tests\Reservation;
 
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\Appointments;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\ReservationException;
@@ -42,13 +43,47 @@ final class AppointmentsTest extends DatabaseTestCase
         return ['serviceId' => 'svc', 'startsAt' => self::at($startsAt), 'hasRealdeals' => $hasRealdeals, 'firstName' => 'Léa', 'lastName' => 'Müller', 'email' => 'lea@example.ch', 'phone' => '079 123 45 67', 'comment' => null];
     }
 
-    private function expectReservationError(string $reason, callable $work): void
+    /**
+     * @param non-empty-list<array{string, non-empty-list<string>}> $visits heure de début, puis soins
+     * @param list<string> $vouchers soins pris avec un bon, à toutes les dates
+     * @return array{visits: non-empty-list<array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>}>, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string}
+     */
+    private static function booking(array $visits, array $vouchers = []): array
+    {
+        return [
+            'visits' => array_map(static fn (array $visit): array => [
+                'startsAt' => self::at($visit[0]),
+                'services' => array_map(static fn (string $id): array => ['serviceId' => $id, 'hasRealdeals' => in_array($id, $vouchers, true)], $visit[1]),
+            ], $visits),
+            'firstName' => 'Léa', 'lastName' => 'Müller', 'email' => 'lea@example.ch', 'phone' => '079 123 45 67', 'comment' => 'Peau sensible',
+        ];
+    }
+
+    /** Une heure avec dix minutes de préparation : enchaîné à `svc`, il commence 40 minutes après lui. */
+    private function browService(): void
+    {
+        $this->service('sourcils', ['categoryId' => 'cat', 'durationMinutes' => 60, 'preparationMinutes' => 10]);
+    }
+
+    /**
+     * @param list<Appointment> $visit
+     * @return list<string>
+     */
+    private static function hours(array $visit): array
+    {
+        return array_map(static fn (Appointment $appointment): string => LocalTime::toIso($appointment->startsAt), $visit);
+    }
+
+    private function expectReservationError(string $reason, callable $work, ?int $visitIndex = null): void
     {
         try {
             $work();
             self::fail("{$reason} attendu.");
         } catch (ReservationException $exception) {
             self::assertSame($reason, $exception->reason);
+            if ($visitIndex !== null) {
+                self::assertSame($visitIndex, $exception->visitIndex);
+            }
         }
     }
 
@@ -147,5 +182,109 @@ final class AppointmentsTest extends DatabaseTestCase
         self::assertSame(1, $this->rowCount('appointment_activity', "type = 'CANCELLED'"));
         // L'heure redevient libre.
         $this->appointments->create(['email' => 'autre@example.ch'] + self::input(), self::earlySunday());
+    }
+
+    public function testBooksServicesInARowAsOneVisit(): void
+    {
+        $this->browService();
+
+        $result = $this->appointments->book(self::booking([[self::MONDAY_8, ['svc', 'sourcils']]]), self::earlySunday());
+
+        self::assertCount(1, $result['visits']);
+        $visit = $result['visits'][0];
+        self::assertSame([self::MONDAY_8, '2026-08-10T06:40:00.000Z'], self::hours($visit));
+        self::assertSame(['svc', 'sourcils'], array_column($visit, 'serviceId'));
+        self::assertNotNull($visit[0]->visitId);
+        self::assertSame([$visit[0]->visitId, $visit[0]->visitId], array_column($visit, 'visitId'));
+        self::assertSame([null, null], array_column($visit, 'bookingId'));
+        self::assertSame(['Peau sensible', 'Peau sensible'], array_column($visit, 'comment'));
+        self::assertSame([$result['customer']->id, $result['customer']->id], array_column($visit, 'customerId'));
+        self::assertSame(2, $this->rowCount('appointment_activity', "type = 'CREATED'"));
+        self::assertSame(2, $this->rowCount('audit_event', "entityType = 'APPOINTMENT' AND action = 'CREATED'"));
+    }
+
+    public function testBooksSeveralDatesTogether(): void
+    {
+        $this->browService();
+
+        $visits = $this->appointments->book(self::booking([['2026-08-17T06:00:00.000Z', ['svc', 'sourcils']], [self::MONDAY_8, ['svc']]]), self::earlySunday())['visits'];
+
+        // Reçues dans le désordre, rendues par heure.
+        self::assertSame([[self::MONDAY_8], ['2026-08-17T06:00:00.000Z', '2026-08-17T06:40:00.000Z']], array_map(self::hours(...), $visits));
+        self::assertNull($visits[0][0]->visitId);
+        self::assertNotNull($visits[1][0]->visitId);
+        self::assertNotNull($visits[0][0]->bookingId);
+        self::assertSame(3, $this->rowCount('appointment', "bookingId = '{$visits[0][0]->bookingId}'"));
+    }
+
+    public function testASingleServiceKeepsNoLink(): void
+    {
+        $visits = $this->appointments->book(self::booking([[self::MONDAY_8, ['svc']]]), self::earlySunday())['visits'];
+
+        self::assertNull($visits[0][0]->visitId);
+        self::assertNull($visits[0][0]->bookingId);
+    }
+
+    public function testRecordsNothingWhenOneDateIsTaken(): void
+    {
+        $this->appointment('taken', '2026-08-10 06:00:00', '2026-08-10 07:00:00');
+
+        // La date prise est la première dans le temps, mais la seconde reçue.
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([['2026-08-17T06:00:00.000Z', ['svc']], [self::MONDAY_8, ['svc']]]), self::earlySunday()), 1);
+
+        self::assertSame(0, $this->rowCount('appointment', "id <> 'taken'"));
+        self::assertSame(0, $this->rowCount('customer'));
+        self::assertSame(0, $this->rowCount('appointment_activity'));
+        self::assertSame(0, $this->rowCount('audit_event'));
+    }
+
+    public function testRefusesTwoDatesThatOverlap(): void
+    {
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([[self::MONDAY_8, ['svc']], ['2026-08-10T06:15:00.000Z', ['svc']]]), self::earlySunday()), 1);
+
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testAcceptsTwoVisitsOnTheSameDay(): void
+    {
+        $visits = $this->appointments->book(self::booking([[self::MONDAY_8, ['svc']], ['2026-08-10T12:00:00.000Z', ['svc']]]), self::earlySunday())['visits'];
+
+        self::assertSame([[self::MONDAY_8], ['2026-08-10T12:00:00.000Z']], array_map(self::hours(...), $visits));
+    }
+
+    public function testRefusesAVisitAcrossTheMiddayBreak(): void
+    {
+        $this->browService();
+
+        // 10 h – 11 h 40, alors que la matinée finit à 11 h 30.
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([['2026-08-10T08:00:00.000Z', ['svc', 'sourcils']]]), self::earlySunday()), 0);
+
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testAVoucherLimitsOnlyItsVisit(): void
+    {
+        $this->browService();
+        $this->pdo->exec("UPDATE service SET realdealsValidUntil = '2026-08-10' WHERE id = 'svc'");
+        $late = '2026-08-17T06:00:00.000Z';
+
+        $this->expectReservationError('REALDEALS_UNAVAILABLE', fn () => $this->appointments->book(self::booking([['2026-08-10T07:00:00.000Z', ['sourcils']], [$late, ['sourcils', 'svc']]], ['svc']), self::earlySunday()), 1);
+        self::assertSame(0, $this->rowCount('appointment'));
+
+        $input = self::booking([[self::MONDAY_8, ['svc', 'sourcils']]], ['svc']);
+        $input['visits'][] = self::booking([[$late, ['svc']]])['visits'][0];
+        $visits = $this->appointments->book($input, self::earlySunday())['visits'];
+
+        self::assertSame([[true, false], [false]], array_map(static fn (array $visit): array => array_column($visit, 'hasRealdeals'), $visits));
+        self::assertSame([['2026-08-10', null], [null]], array_map(static fn (array $visit): array => array_column($visit, 'realdealsValidUntil'), $visits));
+    }
+
+    public function testNamesTheVoucherOnlyWhenItsServiceIsTheOneMissing(): void
+    {
+        $this->browService();
+        $this->pdo->exec("UPDATE service SET realdealsValidUntil = '2026-08-10' WHERE id = 'svc'");
+        $this->pdo->exec("UPDATE service SET isBookable = 0 WHERE id = 'sourcils'");
+
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([[self::MONDAY_8, ['svc', 'sourcils']]], ['svc']), self::earlySunday()), 0);
     }
 }

@@ -12,7 +12,9 @@ use Arbeaute\Database\Transaction;
 use Arbeaute\Packages\Milestones;
 use Arbeaute\Reservation\Availability\Availability;
 use Arbeaute\Reservation\Availability\PdoWindowLoader;
+use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Reservation\Availability\WindowRequest;
+use Arbeaute\Support\Id;
 use DateTimeImmutable;
 use PDO;
 use PDOException;
@@ -35,52 +37,100 @@ final readonly class Appointments
      */
     public function create(array $input, DateTimeImmutable $now): array
     {
+        $visit = ['startsAt' => $input['startsAt'], 'services' => [['serviceId' => $input['serviceId'], 'hasRealdeals' => $input['hasRealdeals'] ?? false]]];
+        $booked = $this->book(['visits' => [$visit]] + $input, $now);
+
+        return ['appointment' => $booked['visits'][0][0], 'customer' => $booked['customer']];
+    }
+
+    /**
+     * Toutes les dates, ou aucune.
+     *
+     * @param array{visits: non-empty-list<array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>}>, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string} $input
+     * @return array{visits: non-empty-list<non-empty-list<Appointment>>, customer: Customer} visites triées par heure
+     */
+    public function book(array $input, DateTimeImmutable $now): array
+    {
         $settings = BookingSettings::load($this->pdo);
-        $withRealdeals = $input['hasRealdeals'] ?? false;
 
-        return $this->guard(fn (): array => Transaction::run($this->pdo, function (PDO $pdo) use ($input, $now, $settings, $withRealdeals): array {
+        return $this->guard(fn (): array => Transaction::run($this->pdo, function (PDO $pdo) use ($input, $now, $settings): array {
             BookingLock::acquire($pdo);
-            $service = BookableService::find($pdo, $input['serviceId'], $withRealdeals)
-                ?? throw new ReservationException($withRealdeals ? 'REALDEALS_UNAVAILABLE' : 'SLOT_UNAVAILABLE');
-            $dateKey = LocalTime::localDateKey($input['startsAt']);
-            if ($withRealdeals && !Realdeals::acceptsOn($service->realdealsValidUntil, $dateKey)) {
-                throw new ReservationException('REALDEALS_UNAVAILABLE');
-            }
-
-            $slots = (new Availability(new PdoWindowLoader($pdo)))->slotsForDay(new WindowRequest($service->id, $dateKey, $dateKey, timings: $service->timings()), $now, $settings);
-            if (!AppointmentWriter::offers($slots, $input['startsAt'])) {
-                throw new ReservationException('SLOT_UNAVAILABLE');
-            }
-
             $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone']);
-            $id = AppointmentWriter::insertConfirmed($pdo, [
-                'serviceId' => $service->id,
+            $contact = [
                 'customerId' => $customer->id,
-                'serviceName' => $service->name,
-                'priceCents' => $service->priceCents,
-                'durationMinutes' => $service->durationMinutes,
-                'preparationMinutes' => $service->preparationMinutes,
-                'cleanupMinutes' => $service->cleanupMinutes,
-                'startsAt' => $input['startsAt'],
                 'firstName' => $input['firstName'],
                 'lastName' => $input['lastName'],
                 'email' => $input['email'],
                 'phone' => $input['phone'],
                 'comment' => $input['comment'],
+                'bookingId' => count($input['visits']) > 1 ? Id::generate() : null,
+            ];
+
+            // Chaque date s'écrit avant le calcul de la suivante, qui la voit donc occupée.
+            $visits = [];
+            foreach ($input['visits'] as $index => $visit) {
+                $visits[] = $this->bookVisit($pdo, $index, $visit, $contact, $now, $settings);
+            }
+            usort($visits, static fn (array $a, array $b): int => $a[0]->startsAt <=> $b[0]->startsAt);
+
+            return ['visits' => $visits, 'customer' => $customer];
+        }));
+    }
+
+    /**
+     * @param array{startsAt: DateTimeImmutable, services: non-empty-list<array{serviceId: string, hasRealdeals: bool}>} $visit
+     * @param array{customerId: string, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, bookingId: ?string} $contact
+     * @return non-empty-list<Appointment>
+     */
+    private function bookVisit(PDO $pdo, int $index, array $visit, array $contact, DateTimeImmutable $now, BookingSettings $settings): array
+    {
+        $dateKey = LocalTime::localDateKey($visit['startsAt']);
+        $services = [];
+        foreach ($visit['services'] as $choice) {
+            // Un par un, pour ne mettre en cause le bon que si c'est lui qui manque.
+            $service = Visit::services($pdo, [$choice])[0]
+                ?? throw new ReservationException($choice['hasRealdeals'] ? 'REALDEALS_UNAVAILABLE' : 'SLOT_UNAVAILABLE', $index);
+            if ($choice['hasRealdeals'] && !Realdeals::acceptsOn($service->realdealsValidUntil, $dateKey)) {
+                throw new ReservationException('REALDEALS_UNAVAILABLE', $index);
+            }
+            $services[] = $service;
+        }
+
+        $timings = array_map(static fn (BookableService $service): ServiceTimings => $service->timings(), $services);
+        $slots = (new Availability(new PdoWindowLoader($pdo)))->slotsForDay(new WindowRequest($services[0]->id, $dateKey, $dateKey, timings: Visit::timings($timings)), $now, $settings);
+        if (!AppointmentWriter::offers($slots, $visit['startsAt'])) {
+            throw new ReservationException('SLOT_UNAVAILABLE', $index);
+        }
+
+        $visitId = count($services) > 1 ? Id::generate() : null;
+        $offsets = Visit::offsets($timings);
+        $appointments = [];
+        foreach ($services as $position => $service) {
+            $withRealdeals = $visit['services'][$position]['hasRealdeals'];
+            $id = $this->guard(fn (): string => AppointmentWriter::insertConfirmed($pdo, $contact + [
+                'serviceId' => $service->id,
+                'serviceName' => $service->name,
+                'priceCents' => $service->priceCents,
+                'durationMinutes' => $service->durationMinutes,
+                'preparationMinutes' => $service->preparationMinutes,
+                'cleanupMinutes' => $service->cleanupMinutes,
+                'startsAt' => $visit['startsAt']->modify("+{$offsets[$position]} minutes"),
                 'hasRealdeals' => $withRealdeals,
                 'realdealsValidUntil' => $withRealdeals ? $service->realdealsValidUntil : null,
-            ]);
+                'visitId' => $visitId,
+            ]), $index);
             $appointment = Appointment::find($pdo, $id) ?? throw new \LogicException('Rendez-vous introuvable après écriture.');
             $activityId = AppointmentWriter::recordActivity($pdo, 'CREATED', $appointment);
-            Audit::write($pdo, 'CUSTOMER', $customer->id, 'APPOINTMENT', $id, 'CREATED', $appointment->serviceName, after: [
+            Audit::write($pdo, 'CUSTOMER', $contact['customerId'], 'APPOINTMENT', $id, 'CREATED', $appointment->serviceName, after: [
                 'serviceId' => $appointment->serviceId,
                 ...self::auditValues($appointment),
                 'activityId' => $activityId,
                 'status' => $appointment->status,
             ]);
+            $appointments[] = $appointment;
+        }
 
-            return ['appointment' => $appointment, 'customer' => $customer];
-        }));
+        return $appointments;
     }
 
     /**
@@ -166,13 +216,13 @@ final readonly class Appointments
      * @param callable(): T $work
      * @return T
      */
-    private function guard(callable $work): mixed
+    private function guard(callable $work, ?int $visitIndex = null): mixed
     {
         try {
             return $work();
         } catch (PDOException $exception) {
             if (DatabaseSignal::is($exception, 'appointment_overlap')) {
-                throw new ReservationException('SLOT_UNAVAILABLE');
+                throw new ReservationException('SLOT_UNAVAILABLE', $visitIndex);
             }
             throw $exception;
         }
