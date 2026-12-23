@@ -151,13 +151,22 @@ export const moveCustomerAppointment = async (
 
 export const cancelCustomerAppointment = async (
   input: unknown,
-): Promise<MutationResult> =>
-  (await apiSend<MutationResult>(
-    `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
-  )) ??
-  offline(
-    'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+): Promise<MutationResult> => {
+  const wholeVisit =
+    typeof input === 'object' &&
+    input !== null &&
+    'scope' in input &&
+    input.scope === 'visit'
+  return (
+    (await apiSend<MutationResult>(
+      `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
+      wholeVisit ? { scope: 'visit' } : undefined,
+    )) ??
+    offline(
+      'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+    )
   )
+}
 
 /**
  * Ouvre « Mes rendez-vous » avec l'adresse seule. Comme l'action serveur, on

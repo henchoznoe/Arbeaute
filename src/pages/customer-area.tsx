@@ -22,6 +22,7 @@ import { apiGet } from '@/lib/api/client'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import type { CustomerAppointmentState } from '@/lib/reservation/customer-appointments'
+import { groupByVisit } from '@/lib/reservation/visits'
 
 export const meta = () =>
   createPageMetadata({
@@ -35,9 +36,13 @@ export const meta = () =>
 /** Ce que renvoie `GET /api/me` : tout l'écran, libellés compris. */
 interface AppointmentView {
   id: string
+  /** Absent d'une API pas encore à jour, pendant le déploiement. */
+  visitId?: string | null
   serviceLabel: string
   dateLabel: string
   dateKey: string
+  startsAt: string
+  endsAt: string
   priceLabel: string
   state: CustomerAppointmentState
   canChange: boolean
@@ -232,17 +237,12 @@ const CustomerAppointmentsPage = () => {
             </h2>
             {upcoming.length > 0 ? (
               <div className="space-y-4">
-                {upcoming.map(appointment => (
+                {groupByVisit(upcoming).map(services => (
                   <CustomerAppointmentCard
-                    key={appointment.id}
-                    id={appointment.id}
-                    serviceLabel={appointment.serviceLabel}
-                    dateLabel={appointment.dateLabel}
-                    priceLabel={appointment.priceLabel}
-                    canChange={appointment.canChange}
-                    changeDeadlineLabel={appointment.changeDeadlineLabel}
-                    calendar={appointment.calendar ?? ''}
-                    dateKey={appointment.dateKey}
+                    // Un soin annulé repart d'une carte neuve : les heures
+                    // gardées en mémoire valaient pour l'ancienne durée.
+                    key={services.map(service => service.id).join()}
+                    services={services}
                     minDate={booking.min}
                     maxDate={booking.max}
                     onChanged={setNotice}

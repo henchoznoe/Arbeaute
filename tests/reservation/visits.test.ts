@@ -4,6 +4,8 @@ import {
   addService,
   availabilityParams,
   consentForms,
+  gapAfterCancelling,
+  groupByVisit,
   nextVisit,
   pickVisit,
   removeService,
@@ -207,5 +209,46 @@ describe('formatVisitPrice', () => {
       '90\u00a0CHF et bon Realdeals',
     )
     expect(formatVisitPrice([voucher, voucher])).toBe('bons Realdeals')
+  })
+})
+
+describe('groupByVisit', () => {
+  it('réunit les soins d’une même visite et garde l’ordre', () => {
+    const items = [
+      { id: 'a', visitId: 'v' },
+      { id: 'b', visitId: null },
+      { id: 'c', visitId: 'v' },
+    ]
+    expect(
+      groupByVisit(items).map(group => group.map(item => item.id)),
+    ).toEqual([['a', 'c'], ['b']])
+  })
+
+  it('laisse chaque rendez-vous seul sans `visitId`', () => {
+    expect(
+      groupByVisit([{ id: 'a' }, { id: 'b', visitId: null }, { id: 'c' }]),
+    ).toHaveLength(3)
+  })
+})
+
+describe('gapAfterCancelling', () => {
+  const at = (id: string, from: string, to: string) => ({
+    id,
+    startsAt: `2026-08-10T${from}:00.000Z`,
+    endsAt: `2026-08-10T${to}:00.000Z`,
+  })
+  const services = [
+    at('a', '06:00', '07:00'),
+    at('b', '07:00', '08:00'),
+    at('c', '08:00', '08:30'),
+  ]
+
+  it('rend l’attente laissée par le soin du milieu', () => {
+    expect(gapAfterCancelling(services, 'b')).toBe(60)
+  })
+
+  it('ne laisse rien en retirant le premier ou le dernier', () => {
+    expect(gapAfterCancelling(services, 'a')).toBe(0)
+    expect(gapAfterCancelling(services, 'c')).toBe(0)
   })
 })

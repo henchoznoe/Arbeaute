@@ -136,3 +136,29 @@ export const availabilityParams = (
     ...(busy && { busy }),
   }
 }
+
+/** Une carte par visite, dans l'ordre reçu. Sans `visitId`, chacun reste seul. */
+export const groupByVisit = <T extends { id: string; visitId?: string | null }>(
+  items: T[],
+): T[][] => {
+  // Sans `Map.groupBy` : trop récent pour les navigateurs visés.
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const key = item.visitId ?? item.id
+    groups.set(key, [...(groups.get(key) ?? []), item])
+  }
+  return [...groups.values()]
+}
+
+/** Minutes d'attente laissées en retirant un soin ; `services` par heure. */
+export const gapAfterCancelling = (
+  services: { id: string; startsAt: string; endsAt: string }[],
+  id: string,
+): number => {
+  const index = services.findIndex(service => service.id === id)
+  const before = services[index - 1]
+  const after = services[index + 1]
+  return before && after
+    ? (Date.parse(after.startsAt) - Date.parse(before.endsAt)) / 60_000
+    : 0
+}
