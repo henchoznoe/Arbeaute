@@ -39,7 +39,7 @@ Les étapes sont dans l'ordre. Celles marquées **Noé** demandent un accès que
 
 ## D. Tâches planifiées et publication automatique (Noé)
 
-13. Jeton GitHub « fine-grained » : dépôt `henchoznoe/ArbeauteV2` seulement, permission « Actions : Read and write ». Le mettre dans `GITHUB_DISPATCH_TOKEN` de `api/.env`.
+13. Jeton GitHub « fine-grained » : dépôt `henchoznoe/Arbeaute` seulement, permission « Actions : Read and write ». Le mettre dans `GITHUB_DISPATCH_TOKEN` de `api/.env`.
 14. Les cinq crons de `docs/migration-hostinger.md` (« Crons à créer dans hPanel »), avec le chemin du domaine temporaire.
 
 ## E. Parcours à vérifier

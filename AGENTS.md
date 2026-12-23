@@ -6,10 +6,10 @@ this repository. `CLAUDE.md` is a symlink to this file.
 ## Fast start
 
 - Website and booking system for **Arbeauté**, a beauty salon in Bulle
-  (Switzerland). This repository **replaces** the Next.js version in
-  `henchoznoe/Arbeaute`, which still serves production on Vercel until the
-  cutover. Read [docs/migration-hostinger.md](docs/migration-hostinger.md)
-  first: it holds every decision and the phase we are in.
+  (Switzerland). In production since 22.12.2026. It replaced the
+  Next.js version, archived in `henchoznoe/Arbeaute-legacy`; the decisions
+  behind the move are in
+  [docs/migration-hostinger.md](docs/migration-hostinger.md).
 - Production is **Hostinger Premium shared hosting** owned by the salon:
   Apache + PHP 8.5 + MariaDB, **no Node.js at runtime**, deployed over SSH.
 - All user-facing copy is in **French (fr-CH)**, and so are code comments.

@@ -1,6 +1,6 @@
-# Arbeauté V2
+# Arbeauté
 
-Site et système de réservation d'**Arbeauté**, institut de beauté à Bulle. Cette version remplace la version Next.js hébergée sur Vercel (dépôt `henchoznoe/Arbeaute`) par une version qui tourne entièrement sur l'hébergement Hostinger d'Arzu :
+Site et système de réservation d'**Arbeauté**, institut de beauté à Bulle. En ligne depuis le 22 décembre 2026 sur l'hébergement Hostinger d'Arzu, à la place de la version Next.js de Vercel (dépôt archivé `henchoznoe/Arbeaute-legacy`) :
 
 - **React Router + Vite** pour les pages publiques, prérendues pour le référencement, et pour les écrans de réservation et d'administration ;
 - une **API PHP 8.5 (Slim 4)** avec une base **MariaDB** ;

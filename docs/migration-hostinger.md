@@ -14,7 +14,7 @@ Ce qui est décidé :
 - le code part dans un **nouveau dépôt** sur le GitHub de Noé, qui reste mainteneur. Tout ce qui est hébergé (Hostinger, boîte mail, base) passe au nom d'Arzu ;
 - le plan est **Hostinger Premium** : le SSH, indispensable au déploiement automatique, n'existe qu'à partir de Premium (vérifié par Noé dans hPanel).
 
-L'ancien dépôt `Arbeaute` et la prod Vercel restent en ligne sans changement jusqu'à la bascule.
+La bascule a eu lieu le 22 décembre 2026. L'ancien dépôt est archivé sous `henchoznoe/Arbeaute-legacy`.
 
 ## Limites du plan Premium (doc Hostinger v6) et leurs conséquences
 
@@ -91,7 +91,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 ### Rebuild automatique après modification du catalogue
 
 1. Les mutations du catalogue, des forfaits, des horaires et des réglages publics posent `publish_requested_at` (ligne singleton).
-2. `cron.php publish` déclenche une seule fois `POST /repos/henchoznoe/ArbeauteV2/actions/workflows/ci.yml/dispatches` (ref `main`) si la demande est plus récente que le dernier envoi. Cela regroupe une rafale de modifications en un seul build. Le jeton GitHub est **fine-grained**, limité à ce dépôt et à « Actions: write », et stocké dans `api/.env` sur le serveur.
+2. `cron.php publish` déclenche une seule fois `POST /repos/henchoznoe/Arbeaute/actions/workflows/ci.yml/dispatches` (ref `main`) si la demande est plus récente que le dernier envoi. Cela regroupe une rafale de modifications en un seul build. Le jeton GitHub est **fine-grained**, limité à ce dépôt et à « Actions: write », et stocké dans `api/.env` sur le serveur.
 3. Le job de déploiement a déjà `concurrency: hostinger-production`. Le build lit `https://arbeaute-bulle.ch/api/public/catalog`.
 4. Dans l'admin, une ligne discrète indique « Mise en ligne en cours… / Site à jour », lue depuis la ligne singleton. Le libellé suit `docs/vocabulaire.md`.
 
