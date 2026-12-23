@@ -40,33 +40,41 @@ const appointmentTone = (appointment: Appointment, past: boolean): string => {
 
 const AppointmentBlock = ({
   appointment,
+  next,
   past,
   top,
   left,
   width,
 }: Readonly<{
   appointment: Appointment
+  /** Le soin suivant de la même visite. */
+  next?: Appointment
   past: boolean
   top: number
   left: number
   width: number
 }>) => {
+  const { visitLink } = appointment
   const height = Math.max(
     20,
-    (appointment.endMinute - appointment.startMinute) * PIXELS_PER_MINUTE - 1,
+    (appointment.endMinute - appointment.startMinute) * PIXELS_PER_MINUTE -
+      (next ? 0 : 1),
   )
   const time = formatTimelineMinute(appointment.startMinute)
   const absent = appointment.status === 'NO_SHOW'
   return (
     <Link
       href={`/admin/appointments/${appointment.id}`}
-      aria-label={`${time}, ${appointment.customerName}, ${appointment.serviceLabel}${absent ? ', absence' : ''}${appointment.hasVisualOverlap ? ', en même temps qu’un autre rendez-vous' : ''}`}
+      aria-label={`${time}, ${appointment.customerName}, ${appointment.serviceLabel}${absent ? ', absence' : ''}${appointment.hasVisualOverlap ? ', en même temps qu’un autre rendez-vous' : ''}${next ? `, suivi de ${next.serviceLabel} à ${formatTimelineMinute(next.startMinute)}` : ''}`}
       className={cn(
         // Un soin court ne montre que sa première ligne ; au survol et au
         // clavier, le bloc reprend sa hauteur et passe devant les suivants.
         'absolute z-20 h-(--block-height) overflow-hidden rounded-md px-2 text-sm leading-tight transition-colors hover:z-30 hover:h-auto hover:min-h-(--block-height) focus-visible:z-30 focus-visible:h-auto focus-visible:min-h-(--block-height)',
         height < 34 ? 'py-px' : height < 50 ? 'py-1' : 'py-1.5',
         appointmentTone(appointment, past),
+        next && 'rounded-b-none',
+        (visitLink === 'middle' || visitLink === 'end') &&
+          'rounded-t-none border-t border-background',
       )}
       style={{
         top,
@@ -333,6 +341,9 @@ export const AdminWeekGrid = ({
                   {day.appointments.map((appointment, index) => {
                     const lane = lanes[index] ?? { lane: 0, laneCount: 1 }
                     const width = 100 / lane.laneCount
+                    const next = day.appointments.find(
+                      item => item.id === appointment.nextInVisitId,
+                    )
                     const left = lane.lane * width
                     const hasMargins =
                       appointment.occupiedStartMinute <
@@ -357,6 +368,7 @@ export const AdminWeekGrid = ({
                         ) : null}
                         <AppointmentBlock
                           appointment={appointment}
+                          next={next}
                           past={
                             past ||
                             (day.isToday &&
@@ -366,6 +378,21 @@ export const AdminWeekGrid = ({
                           left={left}
                           width={width}
                         />
+                        {/* Le fil relie les soins d'une visite, trou compris. */}
+                        {appointment.visitLink === 'none' ? null : (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute z-30 w-[3px] bg-primary"
+                            style={{
+                              top: offset(appointment.startMinute),
+                              height:
+                                ((next?.startMinute ?? appointment.endMinute) -
+                                  appointment.startMinute) *
+                                PIXELS_PER_MINUTE,
+                              left: `calc(${left}% + 2px)`,
+                            }}
+                          />
+                        )}
                       </div>
                     )
                   })}

@@ -1,3 +1,4 @@
+import type { VisitScope } from '@/lib/admin/types'
 import { adminGet } from '@/lib/api/admin'
 import { apiSend, query } from '@/lib/api/client'
 import type { DayAvailability } from '@/lib/reservation/availability'
@@ -78,12 +79,15 @@ export const saveAdminAppointment = async ({
     ),
   )
 
+/** Sans portée, l'API n'annule que ce soin. */
 export const cancelAdminAppointment = async (
   appointmentId: string,
+  scope?: VisitScope,
 ): Promise<AdminAppointmentResult> =>
   orNetworkError(
     await apiSend<AdminAppointmentResult>(
       `/api/admin/appointments/${encodeURIComponent(appointmentId)}/cancel`,
+      { scope },
     ),
   )
 
@@ -118,11 +122,16 @@ export const moveAdminAppointment = async (input: {
   appointmentId: string
   expectedStartsAt: string
   startsAt: string
+  scope?: VisitScope
 }): Promise<{ ok: boolean; message: string }> =>
   orNetworkError(
     await apiSend<{ ok: boolean; message: string }>(
       `/api/admin/appointments/${encodeURIComponent(input.appointmentId)}/move`,
-      { expectedStartsAt: input.expectedStartsAt, startsAt: input.startsAt },
+      {
+        expectedStartsAt: input.expectedStartsAt,
+        startsAt: input.startsAt,
+        scope: input.scope,
+      },
     ),
   )
 

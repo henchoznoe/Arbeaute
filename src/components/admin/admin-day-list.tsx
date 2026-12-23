@@ -11,6 +11,13 @@ import {
 import { formatAppointmentCountdown } from '@/lib/admin/next-appointment'
 import { cn } from '@/lib/utils/cn'
 
+/** Le fil plein qui relie les soins d'une même visite. */
+const VisitThread = ({ className }: Readonly<{ className: string }>) => (
+  <span
+    className={cn('absolute left-1/2 border-l-2 border-primary', className)}
+  />
+)
+
 /**
  * La journée en une liste, pour le téléphone entre deux soins : qui vient, à
  * quelle heure, et ce qui reste libre. Une ligne ouvre le rendez-vous, le
@@ -65,10 +72,22 @@ export const AdminDayList = ({
     })),
   ].sort((first, second) => first.startMinute - second.startMinute)
 
+  const nextInVisit = (appointment: (typeof day.appointments)[number]) =>
+    day.appointments.find(item => item.id === appointment.nextInVisitId)
+
   return (
     <ol>
-      {rows.map(row => {
+      {rows.map((row, index) => {
         const time = formatTimelineMinute(row.startMinute)
+        // Entre deux soins d'une visite, le fil continue par-dessus le trou.
+        const insideVisit = day.appointments.some(appointment => {
+          const following = nextInVisit(appointment)
+          return (
+            following &&
+            appointment.startMinute < row.startMinute &&
+            row.startMinute < following.startMinute
+          )
+        })
         if (row.kind === 'free')
           return (
             <li key={`free-${time}`} className="flex gap-3">
@@ -78,7 +97,9 @@ export const AdminDayList = ({
               <span
                 aria-hidden="true"
                 className="relative w-3 shrink-0 before:absolute before:inset-y-0 before:left-1/2 before:border-l before:border-dashed before:border-brand-line"
-              />
+              >
+                {insideVisit ? <VisitThread className="inset-y-0" /> : null}
+              </span>
               <Link
                 href={`${addHref}&time=${time}`}
                 className="my-1 flex min-h-12 flex-1 items-center justify-between gap-3 rounded-lg px-3 text-muted-foreground transition-colors hover:bg-brand-subtle"
@@ -92,6 +113,14 @@ export const AdminDayList = ({
           )
 
         const { appointment } = row
+        const following = nextInVisit(appointment)
+        const before = rows[index - 1]
+        const after = rows[index + 1]
+        const joinsNext =
+          after?.kind === 'appointment' && after.appointment === following
+        const joinsPrevious =
+          before?.kind === 'appointment' &&
+          before.appointment.nextInVisitId === appointment.id
         const absent = appointment.status === 'NO_SHOW'
         const past =
           isPast || (day.isToday && appointment.endMinute <= currentMinute)
@@ -104,6 +133,17 @@ export const AdminDayList = ({
               aria-hidden="true"
               className="relative w-3 shrink-0 before:absolute before:inset-y-0 before:left-1/2 before:border-l-2 before:border-brand-line"
             >
+              {insideVisit || appointment.visitLink !== 'none' ? (
+                <VisitThread
+                  className={
+                    appointment.visitLink === 'start'
+                      ? 'top-5 bottom-0'
+                      : appointment.visitLink === 'end'
+                        ? 'top-0 h-5'
+                        : 'inset-y-0'
+                  }
+                />
+              ) : null}
               <span
                 className={cn(
                   'absolute top-4 left-1/2 size-3 -translate-x-[calc(50%-1px)] rounded-full border-2 border-primary',
@@ -121,6 +161,9 @@ export const AdminDayList = ({
                     : past
                       ? 'bg-brand-subtle'
                       : 'bg-brand-soft',
+                joinsNext && 'mb-0 rounded-b-none',
+                joinsPrevious &&
+                  'mt-0 rounded-t-none border-t border-background',
               )}
             >
               <Link
@@ -139,6 +182,12 @@ export const AdminDayList = ({
                   {appointment.serviceLabel}, jusqu’à{' '}
                   {formatTimelineMinute(appointment.endMinute)}
                 </span>
+                {following ? (
+                  <span className="sr-only">
+                    Suivi de {following.serviceLabel} à{' '}
+                    {formatTimelineMinute(following.startMinute)}
+                  </span>
+                ) : null}
                 {appointment === next ? (
                   <span className="mt-1 block font-medium text-primary">
                     {formatAppointmentCountdown(

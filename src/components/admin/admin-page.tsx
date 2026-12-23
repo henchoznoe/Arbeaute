@@ -155,14 +155,16 @@ export const Notice = ({
   />
 )
 
-/** Une case à cocher avec ce qu'elle change, dite en une phrase. */
+/** Une case (ou un choix) à cocher avec ce qu'elle change, dit en une phrase. */
 export const CheckRow = ({
   label,
   help,
   helpId,
   className,
+  type = 'checkbox',
   ...props
 }: Omit<ComponentProps<'input'>, 'type'> & {
+  type?: 'checkbox' | 'radio'
   label: ReactNode
   help?: ReactNode
   helpId?: string
@@ -174,7 +176,7 @@ export const CheckRow = ({
     )}
   >
     <input
-      type="checkbox"
+      type={type}
       aria-describedby={helpId}
       className="mt-0.5 size-5 shrink-0 accent-primary"
       {...props}

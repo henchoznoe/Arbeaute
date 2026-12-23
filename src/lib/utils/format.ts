@@ -48,3 +48,9 @@ export const formatDuration = (minutes: number): string => {
 const counts = new Intl.NumberFormat('fr-CH')
 
 export const formatCount = (value: number): string => counts.format(value)
+
+/** « a », « a et b », « a, b et c ». */
+export const enumerate = (items: string[]): string =>
+  [items.slice(0, -1).join(', '), ...items.slice(-1)]
+    .filter(Boolean)
+    .join(' et ')

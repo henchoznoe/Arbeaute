@@ -30,7 +30,7 @@ import {
   mergeAvailability,
   weekDateKeys,
 } from '@/lib/reservation/week-cache'
-import { capitalizeFirst, formatDuration } from '@/lib/utils/format'
+import { capitalizeFirst, enumerate, formatDuration } from '@/lib/utils/format'
 import { openCalendar } from './calendar-download'
 import { CancellationPolicy } from './cancellation-policy'
 
@@ -67,11 +67,6 @@ const timeOf = (service: CardService) =>
 
 const nameAndTime = (service: CardService) =>
   `${service.serviceLabel} à ${timeOf(service)}`
-
-const enumerate = (items: string[]) =>
-  [items.slice(0, -1).join(', '), ...items.slice(-1)]
-    .filter(Boolean)
-    .join(' et ')
 
 /** Ce qui reste, et ce que ça change, une fois ce soin retiré. */
 const describeRemaining = (services: CardService[], id: string): string => {

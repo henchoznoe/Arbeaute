@@ -8,6 +8,7 @@ import {
   AdminSection,
   actionRowClass,
   CheckRow,
+  LinkRow,
   Notice,
   rowListClass,
 } from '@/components/admin/admin-page'
@@ -26,12 +27,12 @@ import { formatInstallmentChoice } from '@/lib/packages/domain'
 import { RESERVATION_TIME_ZONE } from '@/lib/reservation/constants'
 import { REALDEALS_NAME } from '@/lib/reservation/realdeals'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
-import { formatAppointmentDate } from '@/lib/reservation/time'
+import { formatAppointmentDate, formatSlotTime } from '@/lib/reservation/time'
 import { capitalizeFirst, formatPrice } from '@/lib/utils/format'
 import type { AppointmentResponse } from '@/pages/admin/appointment'
 
 const AppointmentScreen = () => {
-  const { appointment, services, emailDeliveries } =
+  const { appointment, visit, services, emailDeliveries } =
     useLoaderData<AppointmentResponse>()
   const router = useRefresh()
   const [pending, startTransition] = useTransition()
@@ -49,6 +50,13 @@ const AppointmentScreen = () => {
   const customerPackage = appointment.package
   const status = unusualStatus[appointment.status]
   const confirmed = appointment.status === 'CONFIRMED'
+  /** Ce qu'un geste sur toute la visite touche, celui-ci compris. */
+  const visitServices = [
+    { id: appointment.id, serviceLabel, startsAt: appointment.startsAt },
+    ...visit.filter(service => service.status === 'CONFIRMED'),
+  ].sort(
+    (first, second) => Date.parse(first.startsAt) - Date.parse(second.startsAt),
+  )
 
   return (
     <AdminPage>
@@ -115,8 +123,35 @@ const AppointmentScreen = () => {
         />
       </div>
 
+      {visit.length ? (
+        <AdminSection title="Dans la même visite">
+          <ul className={rowListClass}>
+            {visit.map(service => {
+              const unusual = unusualStatus[service.status]
+              return (
+                <li key={service.id}>
+                  <LinkRow
+                    href={`/admin/appointments/${service.id}`}
+                    title={service.serviceLabel}
+                    detail={formatSlotTime(new Date(service.startsAt))}
+                    aside={
+                      unusual ? (
+                        <StatusBadge variant={unusual.variant}>
+                          {unusual.label}
+                        </StatusBadge>
+                      ) : null
+                    }
+                  />
+                </li>
+              )
+            })}
+          </ul>
+        </AdminSection>
+      ) : null}
+
       <AdminSection title="Autres actions">
-        <ul className={rowListClass}>
+        {/* D'un soin à l'autre de la visite, rien ne reste déplié ni en erreur. */}
+        <ul key={appointment.id} className={rowListClass}>
           {appointment.customerId ? (
             <li>
               <Link
@@ -150,6 +185,7 @@ const AppointmentScreen = () => {
                 <AppointmentEditForm
                   key={`${appointment.id}-${appointment.startsAt}`}
                   services={services}
+                  inVisit={visitServices.length > 1}
                   appointment={{
                     id: appointment.id,
                     serviceId: appointment.serviceId,
@@ -201,6 +237,8 @@ const AppointmentScreen = () => {
             appointmentId={appointment.id}
             status={appointment.status}
             startsAt={startsAt}
+            visitServices={visitServices}
+            hasEmail={appointment.customerEmail !== null}
           />
         </ul>
       </AdminSection>

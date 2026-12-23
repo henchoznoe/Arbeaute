@@ -6,3 +6,6 @@ export type AppointmentStatus =
   'CONFIRMED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW'
 
 export type AvailabilityExceptionType = 'AVAILABLE' | 'UNAVAILABLE'
+
+/** Ce qu'un geste touche : toute la visite, ou un seul de ses soins. */
+export type VisitScope = 'visit' | 'service'

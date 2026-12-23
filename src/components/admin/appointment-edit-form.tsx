@@ -1,4 +1,5 @@
 import { useState, useTransition } from 'react'
+import { Notice } from '@/components/admin/admin-page'
 import {
   CommentField,
   DateTimeFields,
@@ -32,6 +33,7 @@ import { formatServiceLabel } from '@/lib/reservation/service-label'
 export const AppointmentEditForm = ({
   appointment,
   services,
+  inVisit,
 }: Readonly<{
   appointment: {
     id: string
@@ -46,6 +48,8 @@ export const AppointmentEditForm = ({
     comment: string
   }
   services: AdminServiceOption[]
+  /** D'autres soins confirmés suivent ou précèdent celui-ci. */
+  inVisit: boolean
 }>) => {
   const router = useRefresh()
   const [serviceId, setServiceId] = useState(appointment.serviceId)
@@ -102,6 +106,12 @@ export const AppointmentEditForm = ({
       onChange={() => setOverride(null)}
       className="space-y-6 pt-2 pb-6"
     >
+      {inVisit ? (
+        <Notice>
+          Les coordonnées changent pour tous les soins de la visite ; changer la
+          date ou l’heure ici fait sortir ce soin de la visite.
+        </Notice>
+      ) : null}
       {choosingService ? (
         <ServicePicker
           services={services}

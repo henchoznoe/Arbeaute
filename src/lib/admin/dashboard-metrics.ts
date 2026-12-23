@@ -15,6 +15,7 @@ interface Interval {
 }
 
 interface DashboardAppointment {
+  visitId?: string | null
   startsAt: Date
   occupiedStartsAt: Date
   occupiedEndsAt: Date
@@ -87,6 +88,13 @@ const clippedInterval = (
   const end = interval.end > bounds.end ? bounds.end : interval.end
   return start < end ? { start, end } : null
 }
+
+/** Les soins d'une même visite comptent pour un rendez-vous. */
+export const countVisits = (
+  appointments: { visitId?: string | null }[],
+): number =>
+  new Set(appointments.map(appointment => appointment.visitId ?? appointment))
+    .size
 
 const sumMinutes = (intervals: Interval[]): number =>
   Math.round(
@@ -172,9 +180,9 @@ export const buildDashboardMetrics = ({
   const occupiedMinutes = sumMinutes(occupiedIntervals)
 
   return {
-    appointmentCount: appointments.filter(
-      appointment => appointment.status !== 'NO_SHOW',
-    ).length,
+    appointmentCount: countVisits(
+      appointments.filter(appointment => appointment.status !== 'NO_SHOW'),
+    ),
     bookedMinutes: appointments.reduce(
       (total, appointment) => total + appointment.serviceDurationMinutes,
       0,
@@ -193,8 +201,8 @@ export const buildDashboardMetrics = ({
       openMinutes > 0
         ? Math.min(100, Math.round((occupiedMinutes / openMinutes) * 100))
         : null,
-    noShowCount: appointments.filter(
-      appointment => appointment.status === 'NO_SHOW',
-    ).length,
+    noShowCount: countVisits(
+      appointments.filter(appointment => appointment.status === 'NO_SHOW'),
+    ),
   }
 }

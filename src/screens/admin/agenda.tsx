@@ -46,6 +46,7 @@ const AgendaScreen = () => {
       exceptions,
       appointments: appointments.map(appointment => ({
         id: appointment.id,
+        visitId: appointment.visitId,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,
         occupiedStartsAt: appointment.occupiedStartsAt,
