@@ -1,5 +1,4 @@
 import { useState, useTransition } from 'react'
-import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { withdrawLateRequest } from '@/lib/actions/late-requests'
@@ -30,15 +29,15 @@ export const PendingRequestCard = ({
 }: Readonly<PendingRequestCardProps>) => {
   const router = useRefresh()
   const [pending, startTransition] = useTransition()
-  const [error, setError] = useState<string | null>(null)
+  // Referme le dialogue après un refus : le message est en haut de page.
+  const [refusals, setRefusals] = useState(0)
 
   const withdraw = () => {
     startTransition(async () => {
-      setError(null)
       const result = await withdrawLateRequest(requestId)
       if (result.ok) onChanged(result.message)
       else {
-        setError(result.message)
+        setRefusals(count => count + 1)
         onFailed(result.message)
       }
       router.refresh()
@@ -56,10 +55,9 @@ export const PendingRequestCard = ({
       <p className="mt-4 leading-relaxed">
         Ce n’est pas encore un rendez-vous. Vous recevrez sa réponse par e-mail.
       </p>
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <ConfirmDialog
-          key={error}
+          key={refusals}
           title="Retirer cette demande ?"
           description={`${capitalizeFirst(dateLabel)}, ${serviceLabel}. Vous pourrez en faire une autre quand vous voulez.`}
           confirmLabel="Oui, la retirer"

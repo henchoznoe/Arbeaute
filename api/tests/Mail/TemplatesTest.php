@@ -187,11 +187,11 @@ final class TemplatesTest extends TestCase
         [$first, $second] = self::visit('2026-08-10', null)['services'];
         $partial = Templates::visitCancelled([$first], [$second], self::SITE);
         self::assertSame('Rendez-vous annulé : lundi 10 août à 08:00', $partial['subject']);
-        self::assertBothSay('Votre Visage — Sourcils à 08:30 est maintenu', $partial);
+        self::assertBothSay('Vous gardez : Visage — Sourcils à 08:30.', $partial);
         $whole = Templates::visitCancelled([$first, $second], [], self::SITE);
         self::assertBothSay('08:00 Visage — Soin éclat', $whole);
         self::assertBothSay('08:30 Visage — Sourcils', $whole);
-        self::assertStringNotContainsString('maintenu', $whole['text'] . $whole['html']);
+        self::assertStringNotContainsString('Vous gardez', $whole['text'] . $whole['html']);
     }
 
     /** @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string} */

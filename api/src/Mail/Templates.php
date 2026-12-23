@@ -121,7 +121,9 @@ final class Templates
     {
         $first = $cancelled[0];
         $lines = count($cancelled) === 1 ? [$first['serviceLabel']] : array_map(self::timedLabel(...), $cancelled);
-        $notes = array_map(static fn (array $data): string => "Votre {$data['serviceLabel']} à " . LocalTime::formatSlotTime($data['startsAt']) . ' est maintenu.', $kept);
+        // Sans accord à faire : les soins sont masculins ou féminins.
+        $keptLabels = array_map(static fn (array $data): string => "{$data['serviceLabel']} à " . LocalTime::formatSlotTime($data['startsAt']), $kept);
+        $notes = $kept === [] ? [] : ['Vous gardez : ' . implode(', ', $keptLabels) . '.'];
         if (array_filter($cancelled, static fn (array $data): bool => isset($data['package'])) !== []) {
             $notes[] = 'Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».';
         }

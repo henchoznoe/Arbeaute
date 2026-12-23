@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
-import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
@@ -44,6 +43,8 @@ interface CardService {
   dateLabel: string
   /** Jour du rendez-vous en cours : le calendrier s'y ouvre. */
   dateKey: string
+  /** Des heures à resserrer ; absent d'une API pas encore à jour. */
+  canTighten?: boolean
   // Ces trois-là valent pour tout le rendez-vous : on lit ceux du premier soin.
   canChange: boolean
   changeDeadlineLabel: string
@@ -75,12 +76,10 @@ const enumerate = (items: string[]) =>
 /** Ce qui reste, et ce que ça change, une fois ce soin retiré. */
 const describeRemaining = (services: CardService[], id: string): string => {
   const kept = services.filter(service => service.id !== id)
-  const names = enumerate(kept.map(nameAndTime))
   const gap = gapAfterCancelling(services, id)
   return [
-    kept.length > 1
-      ? `Vos soins ${names} sont maintenus.`
-      : `Votre ${names} est maintenu.`,
+    // Sans accord à faire : les soins sont masculins ou féminins.
+    `Vous gardez : ${kept.map(nameAndTime).join(', ')}.`,
     services[0].id === id &&
       `Vous arriverez à ${timeOf(kept[0])} au lieu de ${timeOf(services[0])}.`,
     gap > 0 &&
@@ -109,16 +108,7 @@ export const CustomerAppointmentCard = ({
   } = first
   const calendar = first.calendar ?? ''
   const several = services.length > 1
-  const longestWait = Math.max(
-    0,
-    ...services
-      .slice(1)
-      .map(
-        (service, index) =>
-          (Date.parse(service.startsAt) - Date.parse(services[index].endsAt)) /
-          60_000,
-      ),
-  )
+  const canTighten = several && first.canTighten === true
   const router = useRefresh()
   const [choosing, setChoosing] = useState(false)
   const chooseHeadingRef = useRef<HTMLHeadingElement>(null)
@@ -136,7 +126,8 @@ export const CustomerAppointmentCard = ({
   const [calendarAnnouncement, setCalendarAnnouncement] = useState('')
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [calendarNotice, setCalendarNotice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // Referme le dialogue après un refus : le message est en haut de page.
+  const [refusals, setRefusals] = useState(0)
   const moveHeadingRef = useRef<HTMLHeadingElement>(null)
   const [loadingWeek, startWeekTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
@@ -202,7 +193,7 @@ export const CustomerAppointmentCard = ({
   }
 
   const fail = (message: string) => {
-    setError(message)
+    setRefusals(count => count + 1)
     onFailed(message)
     router.refresh()
   }
@@ -214,7 +205,6 @@ export const CustomerAppointmentCard = ({
     setDate(anchor)
     setViewStart(anchor)
     setStartsAt('')
-    setError(null)
     setNextSlotNotice(null)
     setMoving(true)
   }
@@ -275,7 +265,6 @@ export const CustomerAppointmentCard = ({
   }
 
   const move = () => {
-    setError(null)
     startMutationTransition(async () => {
       const response = await moveCustomerAppointment({
         appointmentId: id,
@@ -287,7 +276,6 @@ export const CustomerAppointmentCard = ({
   }
 
   const cancel = (appointmentId: string, scope?: 'visit') => {
-    setError(null)
     startMutationTransition(async () => {
       const response = await cancelCustomerAppointment({ appointmentId, scope })
       if (response.ok) succeed(response)
@@ -309,7 +297,7 @@ export const CustomerAppointmentCard = ({
   const sameArrival =
     several && Date.parse(startsAt) === Date.parse(first.startsAt)
   const arrival = `Arrivée à ${timeOf(first)}`
-  const nothingToMove = sameArrival && longestWait === 0
+  const nothingToMove = sameArrival && !canTighten
 
   const choiceClass = 'h-auto justify-start py-3 text-left whitespace-normal'
   const cancelChoices = several
@@ -401,15 +389,15 @@ export const CustomerAppointmentCard = ({
               <div>
                 <dt className="text-sm">Avant</dt>
                 <dd className="mt-0.5 line-through decoration-foreground/40">
-                  {sameArrival && longestWait > 0
-                    ? `${arrival}, avec ${formatDuration(longestWait)} entre vos soins`
+                  {sameArrival
+                    ? `${arrival}, avec une attente entre vos soins`
                     : capitalizeFirst(dateLabel)}
                 </dd>
               </div>
               <div>
                 <dt className="text-sm">Après</dt>
                 <dd className="mt-0.5 font-medium">
-                  {sameArrival && longestWait > 0
+                  {sameArrival
                     ? `${arrival}, vos soins se suivent`
                     : capitalizeFirst(
                         formatAppointmentDate(new Date(startsAt)),
@@ -418,7 +406,6 @@ export const CustomerAppointmentCard = ({
               </div>
             </dl>
           ) : null}
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
           <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:justify-end">
             <Button
               type="button"
@@ -450,7 +437,7 @@ export const CustomerAppointmentCard = ({
           <div className="flex flex-col gap-2">
             {cancelChoices.map(choice => (
               <ConfirmDialog
-                key={`${choice.key}${error}`}
+                key={`${choice.key}-${refusals}`}
                 title={choice.title}
                 description={choice.description}
                 confirmLabel="Oui, annuler"
@@ -471,7 +458,6 @@ export const CustomerAppointmentCard = ({
               />
             ))}
           </div>
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
           <Button
             type="button"
             variant="ghost"
@@ -505,18 +491,13 @@ export const CustomerAppointmentCard = ({
                 size="lg"
                 className="border-input"
                 disabled={mutating}
-                onClick={() => {
-                  setError(null)
-                  setChoosing(true)
-                }}
+                onClick={() => setChoosing(true)}
               >
                 Annuler
               </Button>
             ) : (
-              // La clé referme le dialogue après un échec : le message est
-              // dans la carte, derrière lui.
               <ConfirmDialog
-                key={error}
+                key={refusals}
                 title="Annuler ce rendez-vous ?"
                 description={`${capitalizeFirst(dateLabel)}, ${serviceLabel}. L’heure sera proposée à quelqu’un d’autre.`}
                 confirmLabel="Oui, annuler"
@@ -537,7 +518,6 @@ export const CustomerAppointmentCard = ({
               />
             )}
           </div>
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
           <CancellationPolicy
             className="mt-4"
             deadlineLabel={changeDeadlineLabel}

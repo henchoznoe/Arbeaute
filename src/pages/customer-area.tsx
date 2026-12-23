@@ -43,6 +43,7 @@ interface AppointmentView {
   dateKey: string
   startsAt: string
   endsAt: string
+  canTighten?: boolean
   priceLabel: string
   state: CustomerAppointmentState
   canChange: boolean
@@ -167,9 +168,12 @@ const IdentifyForm = ({
 const CustomerAppointmentsPage = () => {
   const dashboard = useLoaderData<typeof clientLoader>()
   const error = useSearchParams()[0].get('error')
-  const [notice, setNotice] = useState<string | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  // Un objet neuf à chaque fois : deux messages identiques de suite reprennent
+  // le focus. Le refus vit ici : la carte, elle, peut repartir neuve.
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
+  const [failure, setFailure] = useState<{ message: string } | null>(null)
   const noticeRef = useRef<HTMLParagraphElement>(null)
+  const failureRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (!notice) return
@@ -177,8 +181,28 @@ const CustomerAppointmentsPage = () => {
     noticeRef.current?.focus({ preventScroll: true })
   }, [notice])
 
+  useEffect(() => {
+    if (!failure) return
+    window.scrollTo({ top: 0 })
+    failureRef.current?.focus({ preventScroll: true })
+  }, [failure])
+
+  const succeed = (message: string) => {
+    setFailure(null)
+    setNotice({ message })
+  }
+  const fail = (message: string) => {
+    setNotice(null)
+    setFailure({ message })
+  }
+
   if (!dashboard)
-    return <IdentifyForm failed={Boolean(error)} message={failure} />
+    return (
+      <IdentifyForm
+        failed={Boolean(error)}
+        message={failure?.message ?? null}
+      />
+    )
 
   const { upcoming, history, pendingRequests, packages, booking } = dashboard
 
@@ -205,8 +229,11 @@ const CustomerAppointmentsPage = () => {
               className="mt-6 flex items-start gap-3 rounded-xl bg-success-soft p-4 text-lg leading-relaxed text-success-strong wrap-anywhere focus:outline-none"
             >
               <Check className="mt-1 size-5 shrink-0" aria-hidden="true" />
-              {notice}
+              {notice.message}
             </p>
+          ) : null}
+          {failure ? (
+            <ErrorNote ref={failureRef}>{failure.message}</ErrorNote>
           ) : null}
 
           {/* Une demande sans réponse est la question la plus pressante. */}
@@ -223,8 +250,8 @@ const CustomerAppointmentsPage = () => {
                     serviceLabel={request.serviceLabel}
                     dateLabel={request.dateLabel}
                     priceLabel={request.priceLabel}
-                    onChanged={setNotice}
-                    onFailed={setFailure}
+                    onChanged={succeed}
+                    onFailed={fail}
                   />
                 ))}
               </div>
@@ -245,8 +272,8 @@ const CustomerAppointmentsPage = () => {
                     services={services}
                     minDate={booking.min}
                     maxDate={booking.max}
-                    onChanged={setNotice}
-                    onFailed={setFailure}
+                    onChanged={succeed}
+                    onFailed={fail}
                   />
                 ))}
               </div>

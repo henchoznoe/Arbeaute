@@ -381,6 +381,10 @@ final readonly class CustomerController
         // Délai et agenda valent pour toute la visite ; un soin annulé n'en fait plus partie.
         $members = $appointment->status === 'CONFIRMED' ? Visit::ownMembers($this->services->pdo(), $appointment) : [];
         $members = $members === [] ? [$appointment] : $members;
+        // Des heures qui ne suivent plus l'enchaînement prévu : « Déplacer » les
+        // resserre. L'installation et le rangement n'en font pas partie.
+        $canTighten = array_map(static fn (Appointment $member): int => intdiv($member->startsAt->getTimestamp() - $members[0]->startsAt->getTimestamp(), 60), $members)
+            !== Visit::offsets(array_map(static fn (Appointment $member) => $member->timingsFromSnapshot(), $members));
         $packageId = Row::nullableString($row, 'customerPackageId');
         $packageName = Row::nullableString($row, 'packageNameSnapshot');
         $label = French::serviceLabel($appointment->serviceName, $appointment->categoryName);
@@ -414,6 +418,7 @@ final readonly class CustomerController
             'dateKey' => LocalTime::localDateKey($appointment->startsAt),
             'startsAt' => LocalTime::toIso($appointment->startsAt),
             'endsAt' => LocalTime::toIso($appointment->endsAt),
+            'canTighten' => $canTighten,
             'priceLabel' => $priceLabel,
             'state' => $state,
             'stateLabel' => ['UPCOMING' => 'Rendez-vous confirmé', 'IN_PROGRESS' => 'En cours', 'PAST' => 'Rendez-vous passé', 'CANCELLED' => 'Annulé', 'COMPLETED' => 'Terminé', 'NO_SHOW' => 'Absence'][$state],

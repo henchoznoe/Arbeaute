@@ -194,6 +194,24 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame([false, false], [self::at($late, 'upcoming.0.canChange'), self::at($late, 'upcoming.1.canChange')]);
     }
 
+    public function testSaysTheVisitCanBeTightenedOnlyWhenAServiceLeftAHole(): void
+    {
+        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'preparationMinutes' => 10, 'name' => 'Épilation']);
+        $this->service('svc3', ['categoryId' => 'cat', 'durationMinutes' => 30, 'cleanupMinutes' => 5, 'name' => 'Sourcils']);
+        $services = [['serviceId' => 'svc'], ['serviceId' => 'svc2'], ['serviceId' => 'svc3']];
+        $body = self::bookingBody(['visits' => [['startsAt' => '2026-08-10T06:00:00.000Z', 'services' => $services]]]);
+        unset($body['serviceId'], $body['startsAt']);
+        self::assertSame(201, $this->call('POST', '/api/bookings', $body)->getStatusCode());
+
+        $booked = $this->dashboard();
+        self::assertFalse(self::at($booked, 'upcoming.0.canTighten'));
+
+        $middle = self::str($booked, 'upcoming.1.id');
+        self::assertSame(200, $this->call('POST', "/api/me/appointments/{$middle}/cancel")->getStatusCode());
+        $holed = $this->dashboard();
+        self::assertSame([true, true], [self::at($holed, 'upcoming.0.canTighten'), self::at($holed, 'upcoming.1.canTighten')]);
+    }
+
     public function testMovesAWholeVisitFromAnyOfItsServices(): void
     {
         [, $second] = $this->bookVisit();
