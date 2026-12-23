@@ -10,11 +10,14 @@ import { cn } from '@/lib/utils/cn'
 export const StepThread = ({
   labels,
   current,
+  locked = false,
   onSelect,
 }: Readonly<{
   labels: readonly string[]
   /** Rang de l'étape en cours, à partir de 1. */
   current: number
+  /** Un envoi est en route : on ne revient pas en arrière. */
+  locked?: boolean
   onSelect: (step: number) => void
 }>) => (
   <>
@@ -39,7 +42,7 @@ export const StepThread = ({
             ) : null}
             <button
               type="button"
-              disabled={!done}
+              disabled={!done || locked}
               onClick={() => onSelect(step)}
               aria-current={active ? 'step' : undefined}
               className="group relative flex min-h-14 w-full flex-col items-center gap-1.5 rounded-lg"
@@ -166,10 +169,19 @@ export const ReviewRow = ({
   </div>
 )
 
-export const ErrorNote = ({ children }: Readonly<{ children: ReactNode }>) => (
+export const ErrorNote = ({
+  ref,
+  children,
+}: Readonly<{
+  /** Donné quand le message doit pouvoir recevoir le focus. */
+  ref?: Ref<HTMLParagraphElement>
+  children: ReactNode
+}>) => (
   <p
+    ref={ref}
+    tabIndex={ref ? -1 : undefined}
     role="alert"
-    className="my-5 rounded-lg bg-destructive/10 p-4 text-destructive"
+    className="my-5 rounded-lg bg-destructive/10 p-4 text-destructive focus:outline-none"
   >
     {children}
   </p>

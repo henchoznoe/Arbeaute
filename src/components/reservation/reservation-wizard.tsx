@@ -128,6 +128,9 @@ const visitFor = (serviceId: string | null): VisitDraft => ({
   offsets: [],
 })
 
+/** Hors du composant : une fonction stable ne reprend le focus qu'à l'apparition. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus()
+
 /**
  * L'ordre du parcours, nommé plutôt que numéroté.
  *
@@ -451,6 +454,8 @@ export const ReservationWizard = ({
   }
 
   const confirmBooking = () => {
+    // Le bouton garde le focus pendant l'envoi : il n'est donc pas `disabled`.
+    if (submitting) return
     const error = validateCustomerField('consent', customer)
     setConsentError(error)
     if (error) return
@@ -589,10 +594,14 @@ export const ReservationWizard = ({
     )
   }
 
+  // Une fois réservé, les formulaires suivent ce que le serveur a enregistré.
+  const bookedVisits: { services: { serviceId: string }[] }[] =
+    result?.booking?.visits ?? visits
   const forms = consentForms(
-    visits
-      .flatMap(booked => chosenServices(booked, services, minDate))
-      .map(({ service }) => ({
+    bookedVisits
+      .flatMap(booked => booked.services)
+      .flatMap(({ serviceId }) => services.filter(({ id }) => id === serviceId))
+      .map(service => ({
         label: formatServiceLabel(service.name, service.categoryName),
         consentFormUrl: service.consentFormUrl,
       })),
@@ -636,6 +645,7 @@ export const ReservationWizard = ({
       <StepThread
         labels={STEP_LABELS}
         current={step}
+        locked={submitting}
         onSelect={number =>
           number === STEPS.service
             ? editServices()
@@ -926,108 +936,115 @@ export const ReservationWizard = ({
 
         {step === STEPS.review && selectedService ? (
           <>
-            <BackButton onClick={() => goToStep(STEPS.details)} />
-            <StepHeading
-              ref={stepHeadingRef}
-              help={
-                isOnRequestSlot
-                  ? 'Vous envoyez une demande. Arzu vous répond par e-mail, et le rendez-vous n’existe que si elle accepte.'
-                  : undefined
-              }
-            >
-              Tout est juste ?
-            </StepHeading>
-            {severalDates ? (
-              <div className="mb-6">
-                <ChosenVisits
-                  visits={visits}
-                  services={services}
-                  minDate={minDate}
-                  onEdit={editDate}
-                  onRemove={dropDate}
-                />
-              </div>
-            ) : null}
-            <ReviewList>
-              {severalDates ? null : (
-                <>
-                  <ReviewRow label="Date" onEdit={() => goToStep(STEPS.slot)}>
-                    {selectedMoment}
-                  </ReviewRow>
-                  <ReviewRow
-                    label={several ? 'Soins' : 'Soin'}
-                    onEdit={editServices}
-                  >
-                    {several ? (
-                      <VisitServicesReview
-                        chosen={chosen}
-                        starts={serviceStarts(visit)}
-                      />
-                    ) : (
-                      <>
-                        {selectedLabel}
-                        <span className="block text-base text-muted-foreground">
-                          {formatDuration(selectedService.durationMinutes)}
-                        </span>
-                      </>
-                    )}
-                  </ReviewRow>
-                  <ReviewRow label="Prix">{selectedPrice}</ReviewRow>
-                </>
-              )}
-              <ReviewRow
-                label="Vous"
-                onEdit={() => {
-                  setDetailsStage('email')
-                  goToStep(STEPS.details)
-                }}
+            {/* Rien ne change ni ne se quitte pendant l'envoi : ce qui est parti
+                est ce qui sera réservé. */}
+            <div inert={submitting}>
+              <BackButton onClick={() => goToStep(STEPS.details)} />
+              <StepHeading
+                ref={stepHeadingRef}
+                help={
+                  isOnRequestSlot
+                    ? 'Vous envoyez une demande. Arzu vous répond par e-mail, et le rendez-vous n’existe que si elle accepte.'
+                    : undefined
+                }
               >
-                {/* Une personne déjà connue n'a donné que son adresse : son nom
-                    et son numéro ne sont jamais dans ce navigateur. */}
-                {customer.lastName ? (
+                Tout est juste ?
+              </StepHeading>
+              {severalDates ? (
+                <div className="mb-6">
+                  <ChosenVisits
+                    visits={visits}
+                    services={services}
+                    minDate={minDate}
+                    onEdit={editDate}
+                    onRemove={dropDate}
+                  />
+                </div>
+              ) : null}
+              <ReviewList>
+                {severalDates ? null : (
                   <>
-                    {customer.firstName} {customer.lastName}
-                    <span className="block text-base text-muted-foreground">
-                      {customer.phone}
-                    </span>
+                    <ReviewRow label="Date" onEdit={() => goToStep(STEPS.slot)}>
+                      {selectedMoment}
+                    </ReviewRow>
+                    <ReviewRow
+                      label={several ? 'Soins' : 'Soin'}
+                      onEdit={editServices}
+                    >
+                      {several ? (
+                        <VisitServicesReview
+                          chosen={chosen}
+                          starts={serviceStarts(visit)}
+                        />
+                      ) : (
+                        <>
+                          {selectedLabel}
+                          <span className="block text-base text-muted-foreground">
+                            {formatDuration(selectedService.durationMinutes)}
+                          </span>
+                        </>
+                      )}
+                    </ReviewRow>
+                    <ReviewRow label="Prix">{selectedPrice}</ReviewRow>
                   </>
-                ) : null}
-                <span
-                  className={
-                    customer.lastName
-                      ? 'block text-base text-muted-foreground'
-                      : 'block'
-                  }
+                )}
+                <ReviewRow
+                  label="Vous"
+                  onEdit={() => {
+                    setDetailsStage('email')
+                    goToStep(STEPS.details)
+                  }}
                 >
-                  {customer.email}
-                </span>
-              </ReviewRow>
-            </ReviewList>
-            <ReviewFields
-              customer={customer}
-              onCustomerChange={next => {
-                setCustomer(next)
-                if (next.consent) setConsentError(null)
-              }}
-              consentError={consentError}
-            >
-              {forms.map(form => (
-                <ConsentFormNotice key={form.url} {...form} />
-              ))}
-              <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
-            </ReviewFields>
+                  {/* Une personne déjà connue n'a donné que son adresse : son nom
+                    et son numéro ne sont jamais dans ce navigateur. */}
+                  {customer.lastName ? (
+                    <>
+                      {customer.firstName} {customer.lastName}
+                      <span className="block text-base text-muted-foreground">
+                        {customer.phone}
+                      </span>
+                    </>
+                  ) : null}
+                  <span
+                    className={
+                      customer.lastName
+                        ? 'block text-base text-muted-foreground'
+                        : 'block'
+                    }
+                  >
+                    {customer.email}
+                  </span>
+                </ReviewRow>
+              </ReviewList>
+              <ReviewFields
+                customer={customer}
+                onCustomerChange={next => {
+                  setCustomer(next)
+                  if (next.consent) setConsentError(null)
+                }}
+                consentError={consentError}
+              >
+                {forms.map(form => (
+                  <ConsentFormNotice key={form.url} {...form} />
+                ))}
+                <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
+              </ReviewFields>
+            </div>
             {result && !result.ok ? (
-              <ErrorNote>{result.message}</ErrorNote>
+              <ErrorNote ref={focusOnMount}>{result.message}</ErrorNote>
             ) : null}
             {requestResult && !requestResult.ok ? (
-              <ErrorNote>{requestResult.message}</ErrorNote>
+              <ErrorNote ref={focusOnMount}>{requestResult.message}</ErrorNote>
             ) : null}
+            <p className="sr-only" role="status">
+              {submitting ? 'Un instant…' : null}
+            </p>
             <Button
               type="button"
               size="lg"
               onClick={confirmBooking}
-              disabled={submitting}
-              className="mt-7 w-full sm:w-auto"
+              aria-disabled={submitting}
+              className="mt-7 w-full aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:w-auto"
             >
               {submitting
                 ? 'Un instant…'
