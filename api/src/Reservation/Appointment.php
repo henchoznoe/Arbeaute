@@ -34,6 +34,8 @@ final readonly class Appointment
         public string $status,
         /** L'horaire d'avant un déplacement, pour que l'e-mail puisse le rappeler. */
         public ?DateTimeImmutable $previousStartsAt = null,
+        public ?string $visitId = null,
+        public ?string $bookingId = null,
     ) {
     }
 
@@ -75,6 +77,8 @@ final readonly class Appointment
             Row::nullableString($row, 'realdealsValidUntil'),
             Row::string($row, 'status'),
             $previousStartsAt,
+            Row::nullableString($row, 'visitId'),
+            Row::nullableString($row, 'bookingId'),
         );
     }
 
@@ -85,6 +89,6 @@ final readonly class Appointment
 
     public function withPreviousStartsAt(DateTimeImmutable $previous): self
     {
-        return new self($this->id, $this->serviceId, $this->customerId, $this->serviceName, $this->categoryName, $this->priceCents, $this->durationMinutes, $this->preparationMinutes, $this->cleanupMinutes, $this->startsAt, $this->endsAt, $this->customerFirstName, $this->customerLastName, $this->customerEmail, $this->customerPhone, $this->comment, $this->hasRealdeals, $this->realdealsValidUntil, $this->status, $previous);
+        return clone($this, ['previousStartsAt' => $previous]);
     }
 }

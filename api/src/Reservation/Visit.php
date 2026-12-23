@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arbeaute\Reservation;
+
+use Arbeaute\Database\Sql;
+use Arbeaute\Reservation\Availability\ServiceTimings;
+use Arbeaute\Support\French;
+use DateTimeImmutable;
+use PDO;
+
+/** Une visite : les soins d'une même venue, enchaînés. */
+final class Visit
+{
+    public const int MAX_SERVICES = 3;
+    public const int MAX_VISITS = 4;
+
+    /**
+     * La visite vue comme un seul soin : la préparation du premier, le
+     * rangement du dernier, et tout le reste dans la durée.
+     *
+     * @param non-empty-list<ServiceTimings> $services
+     */
+    public static function timings(array $services): ServiceTimings
+    {
+        $offsets = self::offsets($services);
+        $last = $services[count($services) - 1];
+
+        return new ServiceTimings(
+            $offsets[count($offsets) - 1] + $last->durationMinutes,
+            $services[0]->preparationMinutes,
+            $last->cleanupMinutes,
+        );
+    }
+
+    /**
+     * Décalage du début de chaque soin, en minutes.
+     *
+     * @param list<ServiceTimings> $services
+     * @return list<int>
+     */
+    public static function offsets(array $services): array
+    {
+        $offsets = [];
+        $end = null;
+        $cleanup = 0;
+        foreach ($services as $service) {
+            $offset = $end === null ? 0 : $end + $cleanup + $service->preparationMinutes;
+            $offsets[] = $offset;
+            $end = $offset + $service->durationMinutes;
+            $cleanup = $service->cleanupMinutes;
+        }
+
+        return $offsets;
+    }
+
+    /**
+     * Le trigger contrôle chaque ligne écrite contre les autres : les soins qui
+     * avancent dans le temps s'écrivent du dernier au premier, puis les autres
+     * dans l'ordre, pour ne jamais passer sur un soin pas encore déplacé.
+     *
+     * @param list<array{from: DateTimeImmutable, to: DateTimeImmutable}> $moves par heure de départ
+     * @return list<int>
+     */
+    public static function writeOrder(array $moves): array
+    {
+        $later = [];
+        $others = [];
+        foreach ($moves as $index => $move) {
+            if ($move['to'] > $move['from']) {
+                array_unshift($later, $index);
+            } else {
+                $others[] = $index;
+            }
+        }
+
+        return [...$later, ...$others];
+    }
+
+    /**
+     * Soins confirmés de la même visite, par heure ; lui-même s'il est seul.
+     *
+     * @return list<Appointment>
+     */
+    public static function members(PDO $pdo, Appointment $appointment, bool $forUpdate = false): array
+    {
+        if ($appointment->visitId === null) {
+            return [$appointment];
+        }
+        $rows = Sql::rows(
+            $pdo,
+            "SELECT a.*, c.name AS categoryName FROM appointment a
+               JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category c ON c.id = s.categoryId
+              WHERE a.visitId = ? AND a.status = 'CONFIRMED'
+              ORDER BY a.startsAt" . ($forUpdate ? ' FOR UPDATE' : ''),
+            [$appointment->visitId],
+        );
+
+        return array_map(Appointment::fromRow(...), $rows);
+    }
+
+    /** @param non-empty-list<Appointment> $members */
+    public static function priceLabel(array $members): string
+    {
+        $paid = array_filter($members, static fn (Appointment $member): bool => !$member->hasRealdeals);
+        if ($paid === []) {
+            return Realdeals::INSTRUCTION;
+        }
+        $price = French::price(array_sum(array_column($paid, 'priceCents')));
+
+        return count($paid) === count($members) ? $price : "{$price}, et " . lcfirst(Realdeals::INSTRUCTION);
+    }
+}
