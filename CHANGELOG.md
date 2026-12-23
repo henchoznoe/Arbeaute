@@ -1,3 +1,9 @@
+## [1.3.1](https://github.com/henchoznoe/Arbeaute/compare/v1.3.0...v1.3.1) (2026-12-23)
+
+### Bug Fixes
+
+* suivre le nouveau nom du dépôt ([a276138](https://github.com/henchoznoe/Arbeaute/commit/a276138b35c4c6dda94606ee4c10ca55693b79aa))
+
 # [1.3.0](https://github.com/henchoznoe/ArbeauteV2/compare/v1.2.0...v1.3.0) (2026-12-22)
 
 ### Features
