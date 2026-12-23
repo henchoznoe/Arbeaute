@@ -44,7 +44,7 @@ final class AvailabilityTest extends TestCase
 
     private static function range(string $from, string $to, bool $withRealdeals = false, ?string $exclude = null): WindowRequest
     {
-        return new WindowRequest('service', $from, $to, $exclude, withRealdeals: $withRealdeals);
+        return new WindowRequest('service', $from, $to, $exclude === null ? [] : [$exclude], withRealdeals: $withRealdeals);
     }
 
     /**
@@ -292,7 +292,7 @@ final class AvailabilityTest extends TestCase
         $loader = new FakeWindowLoader();
         (new Availability($loader))->nextAvailable(self::range('2026-08-11', '2026-08-11', exclude: 'current-appointment'), self::earlySunday(), BookingSettings::defaults());
 
-        self::assertSame('current-appointment', $loader->requests[0]->excludeAppointmentId);
+        self::assertSame(['current-appointment'], $loader->requests[0]->excludeAppointmentIds);
     }
 
     public function testReturnsNothingWhenTheServiceIsNotBookable(): void
@@ -319,7 +319,7 @@ final class AvailabilityTest extends TestCase
 
         self::assertSame('08:00', $slots[0]->label);
         self::assertTrue(self::hasLabel($slots, '11:00'));
-        self::assertSame('appt', $loader->requests[0]->excludeAppointmentId);
+        self::assertSame(['appt'], $loader->requests[0]->excludeAppointmentIds);
         foreach ($slots as $slot) {
             self::assertFalse($slot->onRequest);
         }

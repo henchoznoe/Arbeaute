@@ -344,8 +344,8 @@ final readonly class CustomerController
     private static function moveRequest(Appointment $appointment, string $from, string $to): WindowRequest
     {
         return $appointment->hasRealdeals
-            ? new WindowRequest($appointment->serviceId, $from, $to, $appointment->id, $appointment->timingsFromSnapshot(), validUntil: $appointment->realdealsValidUntil)
-            : new WindowRequest($appointment->serviceId, $from, $to, $appointment->id);
+            ? new WindowRequest($appointment->serviceId, $from, $to, [$appointment->id], $appointment->timingsFromSnapshot(), validUntil: $appointment->realdealsValidUntil)
+            : new WindowRequest($appointment->serviceId, $from, $to, [$appointment->id]);
     }
 
     /**

@@ -76,7 +76,7 @@ final readonly class Availability
             return null;
         }
 
-        $request = new WindowRequest($request->serviceId, $request->fromDateKey, $max, $request->excludeAppointmentId, $request->timings, $request->withRealdeals, $request->validUntil);
+        $request = new WindowRequest($request->serviceId, $request->fromDateKey, $max, $request->excludeAppointmentIds, $request->timings, $request->withRealdeals, $request->validUntil, $request->busy);
         $window = $this->loader->load($request);
         if ($window === null) {
             return null;
@@ -106,7 +106,7 @@ final readonly class Availability
         if (!self::validRange($fromDateKey, $toDateKey)) {
             return [];
         }
-        $window = $this->loader->load(new WindowRequest($serviceId, $fromDateKey, $toDateKey, $appointmentId, $timings));
+        $window = $this->loader->load(new WindowRequest($serviceId, $fromDateKey, $toDateKey, $appointmentId === null ? [] : [$appointmentId], $timings));
         if ($window === null) {
             return [];
         }

@@ -98,8 +98,8 @@ final readonly class Appointments
             $dateKey = LocalTime::localDateKey($startsAt);
             // Un rendez-vous pris avec un bon garde ses durées et l'échéance de son bon.
             $request = $current->hasRealdeals
-                ? new WindowRequest($current->serviceId, $dateKey, $dateKey, $current->id, $current->timingsFromSnapshot(), validUntil: $current->realdealsValidUntil)
-                : new WindowRequest($current->serviceId, $dateKey, $dateKey, $current->id);
+                ? new WindowRequest($current->serviceId, $dateKey, $dateKey, [$current->id], $current->timingsFromSnapshot(), validUntil: $current->realdealsValidUntil)
+                : new WindowRequest($current->serviceId, $dateKey, $dateKey, [$current->id]);
             $slots = (new Availability(new PdoWindowLoader($pdo)))->slotsForDay($request, $now, $settings);
             if (!AppointmentWriter::offers($slots, $startsAt)) {
                 throw new ReservationException('SLOT_UNAVAILABLE');

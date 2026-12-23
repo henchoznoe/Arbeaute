@@ -56,7 +56,7 @@ final class PdoWindowLoaderTest extends DatabaseTestCase
         $this->appointment('far', '2026-08-15 07:00:00', '2026-08-15 08:00:00');
         $this->appointment('moving', '2026-08-10 12:00:00', '2026-08-10 13:00:00');
 
-        $window = $this->loader()->load(new WindowRequest('svc', '2026-08-10', '2026-08-10', excludeAppointmentId: 'moving'));
+        $window = $this->loader()->load(new WindowRequest('svc', '2026-08-10', '2026-08-10', excludeAppointmentIds: ['moving']));
 
         self::assertNotNull($window);
         self::assertCount(1, $window->weekly);

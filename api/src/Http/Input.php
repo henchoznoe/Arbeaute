@@ -106,7 +106,11 @@ final readonly class Input
     /** Un instant ISO 8601 avec fuseau explicite, comme `z.iso.datetime({ offset: true })`. */
     public function instant(string $field): DateTimeImmutable
     {
-        $value = $this->values[$field] ?? null;
+        return self::parseInstant($this->values[$field] ?? null, $field);
+    }
+
+    public static function parseInstant(mixed $value, string $field): DateTimeImmutable
+    {
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/', $value) !== 1) {
             throw new InvalidInput($field);
         }

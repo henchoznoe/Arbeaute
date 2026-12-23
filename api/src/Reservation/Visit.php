@@ -17,6 +17,45 @@ final class Visit
     public const int MAX_VISITS = 4;
 
     /**
+     * Les soins dans l'ordre des choix ; `null` dès que l'un n'est pas
+     * réservable, bon Realdeals compris.
+     *
+     * @param non-empty-list<array{serviceId: string, hasRealdeals: bool}> $choices
+     * @return non-empty-list<BookableService>|null
+     */
+    public static function services(PDO $pdo, array $choices): ?array
+    {
+        $services = [];
+        foreach ($choices as $choice) {
+            $service = BookableService::find($pdo, $choice['serviceId'], $choice['hasRealdeals']);
+            if ($service === null || ($choice['hasRealdeals'] && ($service->realdealsValidUntil ?? '') === '')) {
+                return null;
+            }
+            $services[] = $service;
+        }
+
+        return $services;
+    }
+
+    /**
+     * Échéance la plus proche parmi les soins pris avec un bon.
+     *
+     * @param list<BookableService> $services dans l'ordre des choix
+     * @param list<array{serviceId: string, hasRealdeals: bool}> $choices
+     */
+    public static function validUntil(array $services, array $choices): ?string
+    {
+        $dates = [];
+        foreach ($services as $index => $service) {
+            if ($choices[$index]['hasRealdeals'] && $service->realdealsValidUntil !== null) {
+                $dates[] = $service->realdealsValidUntil;
+            }
+        }
+
+        return $dates === [] ? null : min($dates);
+    }
+
+    /**
      * La visite vue comme un seul soin : la préparation du premier, le
      * rangement du dernier, et tout le reste dans la durée.
      *
