@@ -227,11 +227,11 @@ export const ReservationWizard = ({
     minDate,
     maxDate,
     startsAt,
-    onStartsAtChange: next =>
+    onStartsAtChange: (next, offsets) =>
       setVisit(current => ({
         ...current,
         startsAt: next,
-        offsets: (next && visitTimings?.offsets) || [],
+        offsets,
       })),
   })
   // Un soin réservable peut appartenir à une famille que la vitrine ne montre
@@ -300,6 +300,12 @@ export const ReservationWizard = ({
     [scrollToWizardTop],
   )
 
+  /** Un refus ne concerne que le choix qui l'a reçu. */
+  const clearRefusals = () => {
+    setResult(null)
+    setRequestResult(null)
+  }
+
   /** D'autres soins, ou un bon coché : l'heure et les refus ne valent plus. */
   const changeServices = (next: VisitDraft) => {
     // L'adresse ne porte que le premier soin, et sans passer par le routeur :
@@ -313,8 +319,7 @@ export const ReservationWizard = ({
       )
     setVisit(next)
     resetCalendar()
-    setResult(null)
-    setRequestResult(null)
+    clearRefusals()
   }
 
   const selectService = (service: ReservationService) => {
@@ -534,6 +539,10 @@ export const ReservationWizard = ({
   const selectedLabel = selectedService
     ? formatServiceLabel(selectedService.name, selectedService.categoryName)
     : ''
+  // Avec un seul soin, la page du forfait s'ouvre d'elle-même : retirer ce soin
+  // viderait le parcours.
+  const packageRefusal =
+    several && result?.reason === 'PACKAGE_AVAILABLE' ? result : null
   const selectedMoment = startsAt
     ? capitalizeFirst(formatAppointmentDate(new Date(startsAt)))
     : ''
@@ -673,14 +682,12 @@ export const ReservationWizard = ({
               Quand voulez-vous venir ?
             </StepHeading>
 
-            {result?.reason === 'PACKAGE_AVAILABLE' &&
-            result.redirectPath &&
-            result.serviceId ? (
+            {packageRefusal?.redirectPath ? (
               <PackageServiceNote
-                redirectPath={result.redirectPath}
-                onRemove={() => dropService(result.serviceId ?? '')}
+                redirectPath={packageRefusal.redirectPath}
+                onRemove={() => dropService(packageRefusal.serviceId ?? '')}
               >
-                {result.message}
+                {packageRefusal.message}
               </PackageServiceNote>
             ) : null}
             {result?.reason === 'SLOT_CONFLICT' ? (
@@ -729,14 +736,21 @@ export const ReservationWizard = ({
                 ) : null}
                 <WeekAvailabilityPicker
                   {...pickerProps}
+                  onChangeWeek={amount => {
+                    pickerProps.onChangeWeek(amount)
+                    clearRefusals()
+                  }}
+                  onFindNext={() => {
+                    pickerProps.onFindNext()
+                    clearRefusals()
+                  }}
                   onSelectDate={dateKey => {
                     pickerProps.onSelectDate(dateKey)
-                    setResult(null)
+                    clearRefusals()
                   }}
                   onSelectSlot={slot => {
                     pickerProps.onSelectSlot(slot)
-                    setResult(null)
-                    setRequestResult(null)
+                    clearRefusals()
                   }}
                 />
               </>
@@ -745,7 +759,9 @@ export const ReservationWizard = ({
               <Button
                 type="button"
                 size="lg"
-                disabled={!startsAt || result?.reason === 'PACKAGE_AVAILABLE'}
+                disabled={
+                  !startsAt || Boolean(needsRealdeals || packageRefusal)
+                }
                 onClick={() =>
                   goToStep(detailsDone ? STEPS.review : STEPS.details)
                 }

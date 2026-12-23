@@ -29,6 +29,18 @@ const nothingFreeNotice = ({ services }: Record<string, string>): string =>
     ? 'Rien d’assez long pour ces soins à la suite. Retirez un soin et prenez-le à une autre date, ou appelez Arzu.'
     : 'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.'
 
+interface CalendarCache {
+  key: string
+  days: Record<string, DayAvailability>
+  visit: VisitTimings | null
+}
+
+const emptyCache = (key: string): CalendarCache => ({
+  key,
+  days: {},
+  visit: null,
+})
+
 /** Le calendrier du parcours de réservation, pour les soins d'une date. */
 export const useVisitCalendar = ({
   params,
@@ -45,7 +57,8 @@ export const useVisitCalendar = ({
   minDate: string
   maxDate: string
   startsAt: string
-  onStartsAtChange: (startsAt: string) => void
+  /** `offsets` vient de la réponse qui a donné ou confirmé cette heure. */
+  onStartsAtChange: (startsAt: string, offsets: number[]) => void
 }) => {
   // `params` change d'identité à chaque rendu ; son texte, non.
   const availabilityKey = JSON.stringify(params)
@@ -56,10 +69,13 @@ export const useVisitCalendar = ({
   >({})
   const [visitTimings, setVisitTimings] = useState<VisitTimings | null>(null)
   // Les soins font partie de l'identité du cache : en changer change les
-  // durées, donc les créneaux. `cachedKeyRef` le vide sans attendre un rendu,
-  // pour qu'aucune image n'affiche les heures du choix précédent.
-  const cachedKeyRef = useRef('')
-  const availabilityRef = useRef<Record<string, DayAvailability>>({})
+  // durées, donc les créneaux. Le remplacer n'attend pas un rendu : aucune image
+  // n'affiche les heures du choix précédent, et une réponse partie avant ne
+  // retrouve plus son cache, même si l'on revient aux mêmes soins.
+  const cacheRef = useRef(emptyCache(''))
+  // Compté dans la clé pour que `reset` recharge toujours, même sans autre choix.
+  const [resetCount, setResetCount] = useState(0)
+  const cacheKey = `${resetCount}:${availabilityKey}`
   const [loadingSlots, startSlotsTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
@@ -81,13 +97,20 @@ export const useVisitCalendar = ({
     weekAvailability[date]?.slots.find(slot => slot.startsAt === startsAt)
       ?.state === 'ON_REQUEST'
 
-  /** Repartir du premier jour : d'autres soins, ou un bon coché ou décoché. */
+  /**
+   * Repartir du premier jour. À appeler chaque fois que les soins ou les bons
+   * changent : une recherche encore en route poserait sinon l'heure des soins
+   * d'avant.
+   */
   const reset = () => {
+    cacheRef.current = emptyCache('')
+    setResetCount(count => count + 1)
+    pendingSlotRef.current = null
     customerChoseDayRef.current = false
     autoSearchedKeyRef.current = null
     setDate(minDate)
     setViewStart(minDate)
-    onStartsAtChange('')
+    onStartsAtChange('', [])
     setNextSlotNotice(null)
   }
 
@@ -107,7 +130,7 @@ export const useVisitCalendar = ({
         dateKey => (weekAvailability[dateKey]?.slots.length ?? 0) > 0,
       ) ?? next,
     )
-    onStartsAtChange('')
+    onStartsAtChange('', [])
     setNextSlotNotice(null)
     setAnnouncement(
       `Période du ${formatCalendarPeriod(next, addLocalDays(next, 6))} affichée.`,
@@ -117,7 +140,7 @@ export const useVisitCalendar = ({
   const selectDate = (dateKey: string) => {
     customerChoseDayRef.current = true
     setDate(dateKey)
-    onStartsAtChange('')
+    onStartsAtChange('', [])
     setNextSlotNotice(null)
     const state = weekAvailability[dateKey]?.state
     setAnnouncement(
@@ -129,12 +152,17 @@ export const useVisitCalendar = ({
 
   // L'heure a pu changer pendant le chargement : c'est la dernière qui compte.
   const keepSlotIfFree = useEffectEvent(
-    (loaded: Record<string, DayAvailability>, pendingStartsAt?: string) => {
+    (
+      loaded: Record<string, DayAvailability>,
+      visit: VisitTimings | null,
+      pendingStartsAt?: string,
+    ) => {
       const candidate = pendingStartsAt ?? startsAt
       const stillAvailable = Object.values(loaded).some(day =>
         day.slots.some(slot => slot.startsAt === candidate),
       )
-      onStartsAtChange(stillAvailable ? candidate : '')
+      if (stillAvailable) onStartsAtChange(candidate, visit?.offsets ?? [])
+      else onStartsAtChange('', [])
     },
   )
 
@@ -144,37 +172,36 @@ export const useVisitCalendar = ({
   // lorsque la semaine demandée est réellement inconnue.
   useEffect(() => {
     if (!active) return
-    if (cachedKeyRef.current !== availabilityKey) {
-      cachedKeyRef.current = availabilityKey
-      availabilityRef.current = {}
+    if (cacheRef.current.key !== cacheKey) {
+      cacheRef.current = emptyCache(cacheKey)
       setWeekAvailability({})
       setVisitTimings(null)
     }
+    const cache = cacheRef.current
     const requested: Record<string, string> = JSON.parse(availabilityKey)
 
     // Le cache se lit dans une référence et non dans l'état : le remettre dans
     // les dépendances relancerait une requête à chaque réponse reçue.
-    const known = hasCompleteWeek(availabilityRef.current, viewStart)
+    const known = hasCompleteWeek(cache.days, viewStart)
     const run = async () => {
       const { days: loaded, visit } = await getPublicWeekAvailability(
         requested,
         viewStart,
       )
+      // Une réponse arrivée après un changement de soin ne doit rien écrire :
+      // elle décrit un autre choix.
+      if (cacheRef.current !== cache) return
       const pending = pendingSlotRef.current
       pendingSlotRef.current = null
 
-      // Une réponse arrivée après un changement de soin ne doit rien écrire :
-      // elle décrit un autre choix.
-      if (cachedKeyRef.current !== availabilityKey) return
-
-      availabilityRef.current = mergeAvailability(
-        availabilityRef.current,
-        loaded,
-      )
-      setWeekAvailability(availabilityRef.current)
+      cache.days = mergeAvailability(cache.days, loaded)
+      setWeekAvailability(cache.days)
       // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
-      if (visit) setVisitTimings(visit)
-      keepSlotIfFree(loaded, pending?.startsAt)
+      if (visit) {
+        cache.visit = visit
+        setVisitTimings(visit)
+      }
+      keepSlotIfFree(loaded, visit, pending?.startsAt)
 
       // Sans préférence de date, il ne faut pas avoir à chercher : le
       // tunnel s'ouvre sur le premier jour qui a des heures libres, au lieu de
@@ -197,7 +224,7 @@ export const useVisitCalendar = ({
       autoSearchedKeyRef.current = availabilityKey
 
       const found = await getNextPublicAvailableSlot(requested, viewStart)
-      if (cachedKeyRef.current !== availabilityKey) return
+      if (cacheRef.current !== cache) return
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(requested))
         return
@@ -215,13 +242,17 @@ export const useVisitCalendar = ({
     // signale l'attente.
     if (known) void run()
     else startSlotsTransition(run)
-  }, [active, availabilityKey, maxViewStart, viewStart])
+  }, [active, availabilityKey, cacheKey, maxViewStart, viewStart])
+
+  const selectSlot = (slot: string) =>
+    onStartsAtChange(slot, cacheRef.current.visit?.offsets ?? [])
 
   const findNextSlot = () => {
+    const cache = cacheRef.current
     setNextSlotNotice(null)
     startNextTransition(async () => {
       const found = await getNextPublicAvailableSlot(params, date)
-      if (cachedKeyRef.current !== availabilityKey) return
+      if (cacheRef.current !== cache) return
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(params))
         return
@@ -236,7 +267,7 @@ export const useVisitCalendar = ({
         found.dateKey >= viewStart &&
         found.dateKey <= addLocalDays(viewStart, 6)
       ) {
-        onStartsAtChange(found.slot.startsAt)
+        selectSlot(found.slot.startsAt)
         return
       }
 
@@ -265,7 +296,7 @@ export const useVisitCalendar = ({
       onChangeWeek: goToWeek,
       onFindNext: findNextSlot,
       onSelectDate: selectDate,
-      onSelectSlot: onStartsAtChange,
+      onSelectSlot: selectSlot,
       ready: hasCompleteWeek(weekAvailability, viewStart),
       startsAt,
       viewStart,

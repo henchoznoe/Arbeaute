@@ -74,6 +74,21 @@ describe('consentForms', () => {
     ])
   })
 
+  it('annonce chaque formulaire différent, avec son soin', () => {
+    expect(
+      consentForms([dos, { label: 'Microblading', consentFormUrl: '/mb.pdf' }]),
+    ).toEqual([
+      {
+        url: '/laser.pdf',
+        title: 'Un formulaire à apporter pour «\u00a0Laser — Dos\u00a0»',
+      },
+      {
+        url: '/mb.pdf',
+        title: 'Un formulaire à apporter pour «\u00a0Microblading\u00a0»',
+      },
+    ])
+  })
+
   it('n’annonce qu’une fois un formulaire commun, et dit pour quels soins', () => {
     expect(
       consentForms([
