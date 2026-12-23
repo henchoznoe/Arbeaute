@@ -24,6 +24,11 @@ import {
   weekDateKeys,
 } from '@/lib/reservation/week-cache'
 
+const nothingFreeNotice = ({ services }: Record<string, string>): string =>
+  services?.includes(',')
+    ? 'Rien d’assez long pour ces soins à la suite. Retirez un soin et prenez-le à une autre date, ou appelez Arzu.'
+    : 'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.'
+
 /** Le calendrier du parcours de réservation, pour les soins d'une date. */
 export const useVisitCalendar = ({
   params,
@@ -167,7 +172,8 @@ export const useVisitCalendar = ({
         loaded,
       )
       setWeekAvailability(availabilityRef.current)
-      setVisitTimings(visit)
+      // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
+      if (visit) setVisitTimings(visit)
       keepSlotIfFree(loaded, pending?.startsAt)
 
       // Sans préférence de date, il ne faut pas avoir à chercher : le
@@ -193,9 +199,7 @@ export const useVisitCalendar = ({
       const found = await getNextPublicAvailableSlot(requested, viewStart)
       if (cachedKeyRef.current !== availabilityKey) return
       if (!found) {
-        setNextSlotNotice(
-          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
-        )
+        setNextSlotNotice(nothingFreeNotice(requested))
         return
       }
 
@@ -219,9 +223,7 @@ export const useVisitCalendar = ({
       const found = await getNextPublicAvailableSlot(params, date)
       if (cachedKeyRef.current !== availabilityKey) return
       if (!found) {
-        setNextSlotNotice(
-          'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.',
-        )
+        setNextSlotNotice(nothingFreeNotice(params))
         return
       }
 

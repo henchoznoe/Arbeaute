@@ -1,19 +1,14 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
+  type ConfirmationAppointment,
   createAppointmentDetails,
   createGoogleCalendarUrl,
 } from '@/lib/reservation/confirmation'
 import { openCalendar } from './calendar-download'
 
 interface ConfirmationActionsProps {
-  appointment: {
-    serviceLabel: string
-    dateLabel: string
-    startsAt: string
-    endsAt: string
-    calendar: string
-  }
+  appointment: ConfirmationAppointment & { calendar: string }
 }
 
 const linkClass =

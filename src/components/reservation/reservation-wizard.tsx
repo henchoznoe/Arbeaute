@@ -12,7 +12,6 @@ import {
   CatalogEmptyState,
   CatalogSearch,
 } from '@/components/catalog/catalog-filters'
-import { ServiceDetails } from '@/components/catalog/service-details'
 import { BookingDone } from '@/components/reservation/booking-done'
 import { CancellationPolicy } from '@/components/reservation/cancellation-policy'
 import { ConsentFormNotice } from '@/components/reservation/consent-form-notice'
@@ -22,6 +21,13 @@ import {
   ReviewFields,
 } from '@/components/reservation/customer-fields'
 import { useVisitCalendar } from '@/components/reservation/use-visit-calendar'
+import {
+  type ChosenService,
+  PackageServiceNote,
+  VisitServices,
+  VisitServicesReview,
+  visitPrice,
+} from '@/components/reservation/visit-services'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
   BackButton,
@@ -66,7 +72,15 @@ import {
   formatServiceLabel,
 } from '@/lib/reservation/service-label'
 import { formatAppointmentDate } from '@/lib/reservation/time'
-import { availabilityParams, type VisitDraft } from '@/lib/reservation/visits'
+import {
+  addService,
+  availabilityParams,
+  consentForms,
+  MAX_VISIT_SERVICES,
+  removeService,
+  serviceStarts,
+  type VisitDraft,
+} from '@/lib/reservation/visits'
 import {
   capitalizeFirst,
   formatDuration,
@@ -145,6 +159,8 @@ export const ReservationWizard = ({
     initialServiceId ? STEPS.slot : STEPS.service,
   )
   const [visit, setVisit] = useState(() => visitFor(initialServiceId))
+  // La liste des soins sert aussi à en ajouter un à la date en cours.
+  const [adding, setAdding] = useState(false)
   const [submitting, startSubmitTransition] = useTransition()
   const [result, setResult] = useState<BookingResult | null>(null)
   // Une demande et une réservation ne rendent pas la même chose : les garder
@@ -173,34 +189,50 @@ export const ReservationWizard = ({
   const stepHeadingRef = useRef<HTMLHeadingElement>(null)
   const synchronizedDeepLinkRef = useRef(deepLinkSelectionKey)
   const { startsAt } = visit
-  const serviceId = visit.services[0]?.serviceId ?? ''
-  const selectedService = services.find(service => service.id === serviceId)
-  const realdealsValidUntil = selectedService?.realdealsValidUntil
-  const canUseRealdeals = acceptsRealdealsOn(realdealsValidUntil, minDate)
-  const hasRealdeals =
-    canUseRealdeals && Boolean(visit.services[0]?.hasRealdeals)
-  const needsRealdeals = Boolean(
-    selectedService?.realdealsOnly && !hasRealdeals,
-  )
-  const maxDate =
-    hasRealdeals && realdealsValidUntil && realdealsValidUntil < bookingMaxDate
-      ? realdealsValidUntil
-      : bookingMaxDate
   // Le bon tel qu'il vaut aujourd'hui, pas tel qu'il a été coché.
-  const chosenServices = [{ serviceId, hasRealdeals }]
+  const chosen = visit.services.flatMap((choice): ChosenService[] => {
+    const service = services.find(({ id }) => id === choice.serviceId)
+    if (!service) return []
+    const accepted = acceptsRealdealsOn(service.realdealsValidUntil, minDate)
+    return [{ service, hasRealdeals: accepted && choice.hasRealdeals }]
+  })
+  const several = chosen.length > 1
+  const selectedService = chosen[0]?.service
+  const needsRealdeals = chosen.find(
+    ({ service, hasRealdeals }) => service.realdealsOnly && !hasRealdeals,
+  )?.service
+  // Le bon qui finit le plus tôt borne le calendrier.
+  const maxDate = chosen.reduce(
+    (earliest, { service, hasRealdeals }) =>
+      hasRealdeals &&
+      service.realdealsValidUntil &&
+      service.realdealsValidUntil < earliest
+        ? service.realdealsValidUntil
+        : earliest,
+    bookingMaxDate,
+  )
+  const chosenServices = chosen.map(({ service, hasRealdeals }) => ({
+    serviceId: service.id,
+    hasRealdeals,
+  }))
   const {
     isOnRequestSlot,
     nextSlotNotice,
     pickerProps,
     reset: resetCalendar,
+    visitTimings,
   } = useVisitCalendar({
     params: availabilityParams({ ...visit, services: chosenServices }, []),
-    active: step === STEPS.slot && Boolean(serviceId) && !needsRealdeals,
+    active: step === STEPS.slot && chosen.length > 0 && !needsRealdeals,
     minDate,
     maxDate,
     startsAt,
     onStartsAtChange: next =>
-      setVisit(current => ({ ...current, startsAt: next })),
+      setVisit(current => ({
+        ...current,
+        startsAt: next,
+        offsets: (next && visitTimings?.offsets) || [],
+      })),
   })
   // Un soin réservable peut appartenir à une famille que la vitrine ne montre
   // pas (bon Realdeals seul) : elle s'ajoute alors à la fin.
@@ -215,7 +247,9 @@ export const ReservationWizard = ({
   ].map(category => ({
     ...category,
     services: services.filter(
-      service => service.categoryName === category.name,
+      service =>
+        service.categoryName === category.name &&
+        !(adding && chosen.some(item => item.service.id === service.id)),
     ),
   }))
   const visibleFamilies = filterCatalog(
@@ -258,6 +292,7 @@ export const ReservationWizard = ({
   const goToStep = useCallback(
     (nextStep: WizardStep) => {
       setStep(nextStep)
+      setAdding(false)
       setCatalogQuery('')
       setCatalogCategoryId(null)
       scrollToWizardTop()
@@ -265,17 +300,44 @@ export const ReservationWizard = ({
     [scrollToWizardTop],
   )
 
-  const selectService = (service: ReservationService) => {
-    window.history.replaceState(
-      window.history.state,
-      '',
-      buildServiceReservationPath(service.slug),
-    )
-    setVisit(visitFor(service.id))
+  /** D'autres soins, ou un bon coché : l'heure et les refus ne valent plus. */
+  const changeServices = (next: VisitDraft) => {
+    // L'adresse ne porte que le premier soin, et sans passer par le routeur :
+    // il recommencerait le parcours.
+    const first = services.find(({ id }) => id === next.services[0]?.serviceId)
+    if (first)
+      window.history.replaceState(
+        window.history.state,
+        '',
+        buildServiceReservationPath(first.slug),
+      )
+    setVisit(next)
     resetCalendar()
     setResult(null)
+    setRequestResult(null)
+  }
+
+  const selectService = (service: ReservationService) => {
+    changeServices(
+      adding ? addService(visit, service.id) : visitFor(service.id),
+    )
     goToStep(STEPS.slot)
   }
+
+  const openAddService = () => {
+    goToStep(STEPS.service)
+    setAdding(true)
+  }
+
+  const dropService = (serviceId: string) => {
+    changeServices(removeService(visit, serviceId))
+    // Le bouton pressé disparaît avec sa ligne.
+    stepHeadingRef.current?.focus()
+  }
+
+  // Plusieurs soins se changent au-dessus du calendrier : la liste, elle, les
+  // remplacerait tous.
+  const editServices = () => goToStep(several ? STEPS.slot : STEPS.service)
 
   // L'état React peut survivre à une navigation vers la même route.
   // On resynchronise donc le tunnel avec l'URL au lieu de ne lire le slug
@@ -335,8 +397,7 @@ export const ReservationWizard = ({
     setResult(null)
     startSubmitTransition(async () => {
       const response = await createLateRequest({
-        serviceId,
-        hasRealdeals,
+        ...chosenServices[0],
         startsAt,
         firstName: customer.firstName,
         lastName: customer.lastName,
@@ -380,7 +441,9 @@ export const ReservationWizard = ({
         return
       }
       if (response.reason === 'PACKAGE_AVAILABLE' && response.redirectPath) {
-        window.location.assign(response.redirectPath)
+        // Le renvoi ferait perdre les autres soins : la personne décide.
+        if (several) goToStep(STEPS.slot)
+        else window.location.assign(response.redirectPath)
       } else if (response.reason === 'SLOT_CONFLICT') {
         setVisit(current => ({ ...current, startsAt: '' }))
         goToStep(STEPS.slot)
@@ -444,27 +507,30 @@ export const ReservationWizard = ({
     )
   }
 
-  const bookedVisit = result?.booking?.visits[0]
-  if (result?.booking && bookedVisit)
+  const forms = consentForms(
+    chosen.map(({ service }) => ({
+      label: formatServiceLabel(service.name, service.categoryName),
+      consentFormUrl: service.consentFormUrl,
+    })),
+  )
+
+  if (result?.booking)
     return (
       <BookingDone
         sectionRef={wizardRef}
         headingRef={stepHeadingRef}
-        appointment={{
-          ...bookedVisit,
-          serviceLabel: bookedVisit.services[0]?.serviceLabel ?? '',
-          calendar: result.booking.calendar,
-          confirmationEmailTo: result.booking.confirmationEmailTo,
-        }}
-        consentFormUrl={selectedService?.consentFormUrl}
+        booking={result.booking}
+        consentForms={forms}
       />
     )
 
   const selectedPrice = !selectedService
     ? ''
-    : hasRealdeals || selectedService.realdealsOnly
-      ? REALDEALS_INSTRUCTION
-      : formatPrice(selectedService.priceCents)
+    : several
+      ? capitalizeFirst(visitPrice(chosen))
+      : chosen[0]?.hasRealdeals || selectedService.realdealsOnly
+        ? REALDEALS_INSTRUCTION
+        : formatPrice(selectedService.priceCents)
   const selectedLabel = selectedService
     ? formatServiceLabel(selectedService.name, selectedService.categoryName)
     : ''
@@ -477,12 +543,21 @@ export const ReservationWizard = ({
       <StepThread
         labels={STEP_LABELS}
         current={step}
-        onSelect={number => goToStep(number as WizardStep)}
+        onSelect={number =>
+          number === STEPS.service
+            ? editServices()
+            : goToStep(number as WizardStep)
+        }
       />
       <div className="mt-8 sm:mt-10">
         {step === STEPS.service ? (
           <>
-            {choosingFamily ? notice : null}
+            {choosingFamily && !adding ? notice : null}
+            {adding && (choosingFamily || catalogQuery) ? (
+              <BackButton onClick={() => goToStep(STEPS.slot)}>
+                Revenir au calendrier
+              </BackButton>
+            ) : null}
             {choosingFamily || catalogQuery ? null : (
               <BackButton onClick={() => setCatalogCategoryId(null)}>
                 Tous les soins
@@ -490,7 +565,9 @@ export const ReservationWizard = ({
             )}
             <StepHeading ref={stepHeadingRef}>
               {choosingFamily || catalogQuery
-                ? 'Quel soin souhaitez-vous ?'
+                ? adding
+                  ? 'Quel autre soin souhaitez-vous ?'
+                  : 'Quel soin souhaitez-vous ?'
                 : visibleFamilies[0]?.name}
             </StepHeading>
             {choosingFamily ? (
@@ -578,26 +655,34 @@ export const ReservationWizard = ({
                 Appelez Arzu
               </a>
             </p>
-            {choosingFamily ? packageLinks : null}
+            {choosingFamily && !adding ? packageLinks : null}
           </>
         ) : null}
 
         {step === STEPS.slot && selectedService ? (
           <>
-            <BackButton onClick={() => goToStep(STEPS.service)}>
-              Changer de soin
-            </BackButton>
+            {several ? null : (
+              <BackButton onClick={() => goToStep(STEPS.service)}>
+                Changer de soin
+              </BackButton>
+            )}
             <StepHeading
               ref={stepHeadingRef}
-              help={`${selectedLabel}, ${selectedPrice}`}
+              help={several ? undefined : `${selectedLabel}, ${selectedPrice}`}
             >
               Quand voulez-vous venir ?
             </StepHeading>
-            <ServiceDetails
-              service={selectedService}
-              className="mb-5 border-b"
-            />
 
+            {result?.reason === 'PACKAGE_AVAILABLE' &&
+            result.redirectPath &&
+            result.serviceId ? (
+              <PackageServiceNote
+                redirectPath={result.redirectPath}
+                onRemove={() => dropService(result.serviceId ?? '')}
+              >
+                {result.message}
+              </PackageServiceNote>
+            ) : null}
             {result?.reason === 'SLOT_CONFLICT' ? (
               <ErrorNote>{result.message}</ErrorNote>
             ) : null}
@@ -605,31 +690,35 @@ export const ReservationWizard = ({
               <ErrorNote>{requestResult.message}</ErrorNote>
             ) : null}
 
-            {canUseRealdeals ? (
-              <label className="mb-5 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-brand-subtle px-4 font-medium">
-                <input
-                  name="hasRealdeals"
-                  type="checkbox"
-                  className="size-6 accent-primary"
-                  checked={hasRealdeals}
-                  onChange={event => {
-                    setVisit({
-                      ...visit,
-                      services: [
-                        { serviceId, hasRealdeals: event.target.checked },
-                      ],
-                    })
-                    resetCalendar()
-                  }}
-                />
-                J’ai un bon Realdeals
-              </label>
-            ) : null}
+            <VisitServices
+              chosen={chosen}
+              minDate={minDate}
+              durationMinutes={
+                needsRealdeals ? undefined : visitTimings?.durationMinutes
+              }
+              onAdd={
+                chosen.length >= MAX_VISIT_SERVICES || isOnRequestSlot
+                  ? undefined
+                  : openAddService
+              }
+              onRemove={dropService}
+              onRealdealsChange={(serviceId, checked) =>
+                changeServices({
+                  ...visit,
+                  services: visit.services.map(choice =>
+                    choice.serviceId === serviceId
+                      ? { ...choice, hasRealdeals: checked }
+                      : choice,
+                  ),
+                })
+              }
+            />
 
             {needsRealdeals ? (
               <p className="text-lg leading-relaxed">
-                Ce soin se réserve avec un bon Realdeals. Cochez la case pour
-                voir les heures libres.
+                {several ? `«\u00a0${needsRealdeals.name}\u00a0»` : 'Ce soin'}{' '}
+                se réserve avec un bon Realdeals. Cochez la case pour voir les
+                heures libres.
               </p>
             ) : (
               <>
@@ -656,7 +745,7 @@ export const ReservationWizard = ({
               <Button
                 type="button"
                 size="lg"
-                disabled={!startsAt}
+                disabled={!startsAt || result?.reason === 'PACKAGE_AVAILABLE'}
                 onClick={() =>
                   goToStep(detailsDone ? STEPS.review : STEPS.details)
                 }
@@ -705,11 +794,23 @@ export const ReservationWizard = ({
               <ReviewRow label="Date" onEdit={() => goToStep(STEPS.slot)}>
                 {selectedMoment}
               </ReviewRow>
-              <ReviewRow label="Soin" onEdit={() => goToStep(STEPS.service)}>
-                {selectedLabel}
-                <span className="block text-base text-muted-foreground">
-                  {formatDuration(selectedService.durationMinutes)}
-                </span>
+              <ReviewRow
+                label={several ? 'Soins' : 'Soin'}
+                onEdit={editServices}
+              >
+                {several ? (
+                  <VisitServicesReview
+                    chosen={chosen}
+                    starts={serviceStarts(visit)}
+                  />
+                ) : (
+                  <>
+                    {selectedLabel}
+                    <span className="block text-base text-muted-foreground">
+                      {formatDuration(selectedService.durationMinutes)}
+                    </span>
+                  </>
+                )}
               </ReviewRow>
               <ReviewRow label="Prix">{selectedPrice}</ReviewRow>
               <ReviewRow
@@ -748,9 +849,9 @@ export const ReservationWizard = ({
               }}
               consentError={consentError}
             >
-              {selectedService.consentFormUrl ? (
-                <ConsentFormNotice url={selectedService.consentFormUrl} />
-              ) : null}
+              {forms.map(form => (
+                <ConsentFormNotice key={form.url} {...form} />
+              ))}
               <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
             </ReviewFields>
             {result && !result.ok ? (
