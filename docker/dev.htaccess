@@ -1,0 +1,4 @@
+# Développement seulement : le lien des e-mails est servi par l'API, comme le
+# fait `public/.htaccess` en production et dans l'aperçu.
+RewriteEngine On
+RewriteRule ^mes-rendez-vous/connexion$ api/index.php [QSA,END]
