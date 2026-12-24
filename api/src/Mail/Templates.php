@@ -700,7 +700,7 @@ final class Templates
             $block .= $p(self::e($line), $index === 0 ? 'padding-top:12px;font-weight:600' : '');
         }
         if ($kind === 'taken') {
-            $block .= $p('<a href="' . Contact::MAPS_URL . '" style="color:' . self::INK . '">' . self::e(Contact::ADDRESS) . '</a>', 'padding-top:12px');
+            $block .= $p('<a href="' . self::e(Contact::MAPS_URL) . '" style="color:' . self::INK . '">' . self::e(Contact::ADDRESS) . '</a>', 'padding-top:12px');
         }
         foreach ($card['rows'] ?? [] as [$label, $value]) {
             $block .= '<tr><td style="padding:12px 16px 12px 0;border-top:1px solid ' . self::LINE . ';color:' . self::MUTED . '">' . self::e($label) . '</td>'
@@ -723,7 +723,7 @@ final class Templates
         }
         $body = implode('', array_map(static fn (string $note): string => $p(nl2br(self::e($note)), 'padding-top:20px'), $notes));
         $knot = $kind === 'taken' ? '<img src="' . self::e($site) . '/images/fil-email.png" alt="" width="180" height="42" style="display:block;border:0;margin:0 0 14px" />' : '';
-        $footer = $forOwner ? self::e(Contact::NAME) : self::e(Contact::NAME) . ', <a href="' . Contact::MAPS_URL . '" style="color:' . self::MUTED . '">' . self::e(Contact::ADDRESS) . '</a><br />'
+        $footer = $forOwner ? self::e(Contact::NAME) : self::e(Contact::NAME) . ', <a href="' . self::e(Contact::MAPS_URL) . '" style="color:' . self::MUTED . '">' . self::e(Contact::ADDRESS) . '</a><br />'
             . '<a href="' . Contact::PHONE_LINK . '" style="color:' . self::MUTED . '">' . Contact::PHONE . '</a><br />Une question ? Répondez à cet e-mail.';
         // L'aperçu de la boîte de réception : le soin, que l'objet ne dit pas.
         $preview = self::e(implode(', ', array_merge($card['lines'], ...array_column($card['visits'] ?? [], 'lines'))));

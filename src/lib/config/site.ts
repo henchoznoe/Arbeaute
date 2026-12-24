@@ -17,12 +17,9 @@ export const siteConfig = {
   ogImage: '/og.jpg',
   themeColor: '#7a2444',
   backgroundColor: '#fefbfb',
-  /**
-   * Le bâtiment lui-même, tel que le lien Maps le situe. Les paramètres
-   * !2d / !3d de `mapsEmbed` donnent le centre de la carte, 200 m plus loin.
-   */
+  /** Le point de la fiche Google de l'institut (voir `contact.mapsUrl`). */
   geo: {
-    latitude: 46.6194939,
-    longitude: 7.0585277,
+    latitude: 46.619364,
+    longitude: 7.0584868,
   },
 } as const

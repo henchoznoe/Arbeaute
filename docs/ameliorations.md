@@ -214,22 +214,18 @@ premier sur son nom.
       pages presque vides. Créer `/prestations/epilation-laser`, etc., avec
       présentation, prix, questions fréquentes et liens. **Le plus gros gain
       possible, à condition d'écrire C2.**
-- [ ] **G7. « Bulle » dans les titres.** _Lu._ Taille P. « Épilation laser —
-      Visage | Arbeauté » deviendrait « Épilation laser visage à Bulle |
-      Arbeauté ». Même chose pour « Nos prestations » et « Forfaits de soins ».
-- [ ] **G8. Descriptions de page.** _Lu._ Taille P. Les 27 soins sans texte
-      partagent la même phrase vide. L'épilation diélectrique annonce « 1 min,
-      2 CHF / min ».
-- [ ] **G9. Lien vers la bonne fiche Maps.** _Lu._ Taille P. « Itinéraire », la
-      carte et les données de l'institut visent l'adresse « Rue du Marché 25 »,
-      sans nom ni avis. La fiche Arbeauté existe et porte désormais l'adresse
-      « Place du marché 25 » (identifiant `ChIJadVPbANjjkcRRCAGUiDOG2E`).
+- [x] **G7. « Bulle » dans les titres** : « Épilation laser visage à Bulle |
+      Arbeauté », de même pour les prestations, les forfaits, l'institut et le
+      contact.
+- [x] **G8. Descriptions de page** : un soin sans texte prend celui de son groupe,
+      et un soin à la minute n'annonce plus « 1 min ».
+- [x] **G9. Lien vers la bonne fiche Maps** : itinéraire, carte, e-mails et données
+      de l'institut visent la fiche Arbeauté et ses avis.
 - [ ] **G10. Adresses maladroites.** _Lu._ Taille M. `corps-copie` et
       `epilation-dielectrique-tarif` : l'adresse d'une copie ne suit pas son
       nouveau nom. Les corriger avec une redirection de l'ancienne.
-- [ ] **G11. Données structurées des soins.** _Lu._ Taille P. Ajouter le soin, son
-      prix et le fil d'Ariane. Ne pas baliser les avis de l'institut : Google
-      n'affiche pas les étoiles qu'un commerce se donne à lui-même.
+- [x] **G11. Données structurées des soins** : le soin, son prix et le fil d'Ariane.
+      Pas d'avis : Google n'affiche pas les étoiles qu'un commerce se donne.
 - [ ] **G12. Mesurer les visites.** _Lu._ Taille M. Aucune statistique : impossible
       de savoir ce qui amène des réservations. Un outil sans cookie suffit ; la
       politique de confidentialité est à adapter.

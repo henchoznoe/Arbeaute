@@ -12,7 +12,8 @@ export const formatServiceLabel = (
   categoryName?: string | null,
 ): string => (categoryName ? `${categoryName} — ${serviceName}` : serviceName)
 
-const PER_MINUTE = '/ min'
+/** La précision de prix des soins facturés à la minute. */
+export const PER_MINUTE = '/ min'
 
 /**
  * Ce que la vitrine écrit d'un soin. Une prestation facturée à la minute

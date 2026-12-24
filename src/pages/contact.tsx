@@ -9,7 +9,7 @@ import { summarizeOpeningHours } from '@/lib/reservation/opening-hours'
 
 export const meta = () =>
   createPageMetadata({
-    title: 'Contact et horaires',
+    title: 'Contact et horaires à Bulle',
     description:
       'Institut Arbeauté, Place du marché 25 à Bulle. Horaires d’ouverture, téléphone et accès. Uniquement sur rendez-vous.',
     path: '/contact',
@@ -50,7 +50,7 @@ const ContactPage = () => {
                 <h2 className="text-muted-foreground">Adresse</h2>
                 <p className="mt-1 text-xl">{contact.address}</p>
                 <a
-                  href={contact.mapsUrl}
+                  href={contact.mapsDirectionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"

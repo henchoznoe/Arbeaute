@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildServiceMetaDescription,
+  buildServiceTitle,
+  createServiceJsonLd,
   findServiceBySlug,
 } from '@/lib/catalog/service-page'
 
@@ -34,6 +36,7 @@ describe('findServiceBySlug', () => {
     expect(found?.category).toEqual({
       id: 'visage',
       name: 'Visage',
+      description: null,
       color: '#d99086',
     })
     expect(found?.siblings.map(item => item.id)).toEqual(['a'])
@@ -44,53 +47,113 @@ describe('findServiceBySlug', () => {
   })
 })
 
-describe('buildServiceMetaDescription', () => {
-  it('rend les soins homonymes distincts grâce à leur groupe', () => {
-    const description = 'Un soin ciblé pour votre peau.'
-    const base = {
-      serviceName: 'Visage',
-      description,
-      durationMinutes: 45,
-      priceCents: 10_000,
-      priceNote: null,
-    }
+const laser = {
+  name: 'Épilation laser',
+  description: 'Épilation laser pour différentes zones du visage et du corps.',
+}
+const soin = {
+  slug: 'epilation-laser-aisselles',
+  name: 'Aisselles',
+  description: null,
+  durationMinutes: 30,
+  priceCents: 12_000,
+  priceNote: null,
+  imageUrl: null,
+  isBookable: true,
+}
+const parMinute = {
+  ...soin,
+  slug: 'tarif',
+  name: 'Tarif',
+  durationMinutes: 1,
+  priceCents: 200,
+  priceNote: '/ min',
+  isBookable: false,
+}
 
+describe('buildServiceTitle', () => {
+  it.each([
+    ['Épilation laser', 'Visage', 'Épilation laser visage à Bulle'],
+    ['Épilation laser', 'Demi-jambes', 'Épilation laser demi-jambes à Bulle'],
+    ['Endosphères Therapy', 'LPG', 'Endosphères Therapy LPG à Bulle'],
+    // Ces groupes rangent, ils ne nomment pas le soin.
+    ['Soins visage', 'Peeling TCA', 'Peeling TCA à Bulle'],
+    ['Sourcils & Cils', 'Microblading', 'Microblading à Bulle'],
+  ])('%s, %s', (category, name, title) => {
     expect(
-      buildServiceMetaDescription({ ...base, categoryName: 'Laser Erbium' }),
-    ).not.toBe(
-      buildServiceMetaDescription({ ...base, categoryName: 'Endosphères' }),
+      buildServiceTitle({ ...soin, name }, { ...laser, name: category }),
+    ).toBe(title)
+  })
+
+  it('nomme un soin à la minute d’après son groupe, jamais « Tarif »', () => {
+    expect(
+      buildServiceTitle(parMinute, {
+        ...laser,
+        name: 'Épilation diélectrique',
+      }),
+    ).toBe('Épilation diélectrique à Bulle')
+  })
+})
+
+describe('buildServiceMetaDescription', () => {
+  it('prend le texte du groupe quand le soin n’en a pas', () => {
+    expect(buildServiceMetaDescription(soin, laser)).toBe(
+      'Épilation laser aisselles à Bulle, chez Arbeauté : 30\u00a0min, 120\u00a0CHF. Épilation laser pour différentes zones du visage et du corps. Réservation en ligne.',
     )
   })
 
-  it('mentionne Bulle, la durée et le tarif sans dépasser 160 caractères', () => {
-    const description = buildServiceMetaDescription({
-      serviceName: 'Visage et décolleté',
-      categoryName: 'Laser Erbium',
-      description:
-        'Une description volontairement très longue qui présente le soin avec assez de détails pour dépasser la taille utile dans les résultats de recherche Google.',
-      durationMinutes: 75,
-      priceCents: 38_000,
-      priceNote: null,
-    })
-
-    expect(description).toContain('Laser Erbium — Visage et décolleté')
-    expect(description).toContain('à Bulle')
-    expect(description).toContain('75 min')
-    expect(description).toContain('380\u00a0CHF')
-    expect(description.length).toBeLessThanOrEqual(160)
-    expect(description).toMatch(/…$/)
+  it('n’annonce pas « 1 min » pour un soin à la minute', () => {
+    expect(
+      buildServiceMetaDescription(parMinute, {
+        name: 'Épilation diélectrique',
+        description: null,
+      }),
+    ).toBe(
+      'Épilation diélectrique à Bulle, chez Arbeauté : 2\u00a0CHF la minute. Sur rendez-vous, par téléphone.',
+    )
   })
 
-  it('précise le tarif à la minute', () => {
-    expect(
-      buildServiceMetaDescription({
-        serviceName: 'Tarif',
-        categoryName: 'Épilation diélectrique',
-        description: null,
-        durationMinutes: 15,
-        priceCents: 200,
-        priceNote: '/ min',
-      }),
-    ).toContain('2\u00a0CHF / min')
+  it('tient en 160 caractères, sur une seule ligne', () => {
+    const description = buildServiceMetaDescription(
+      { ...soin, description: 'Première ligne.\n\nDeuxième ligne. '.repeat(9) },
+      laser,
+    )
+    expect(description.length).toBeLessThanOrEqual(160)
+    expect(description).toMatch(/Première ligne\. Deuxième ligne\..*…$/)
+  })
+})
+
+describe('createServiceJsonLd', () => {
+  it('donne le soin, son prix, l’institut et le fil d’Ariane', () => {
+    const [service, trail] = createServiceJsonLd(
+      { ...soin, imageUrl: '/media/laser.webp' },
+      laser,
+    )
+    expect(service).toMatchObject({
+      '@type': 'Service',
+      name: 'Épilation laser aisselles',
+      description: laser.description,
+      image: 'https://www.arbeaute-bulle.ch/media/laser.webp',
+      provider: { '@id': 'https://www.arbeaute-bulle.ch/#institut' },
+      offers: { price: '120.00', priceCurrency: 'CHF' },
+    })
+    expect(trail).toMatchObject({
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { position: 1, name: 'Accueil' },
+        { position: 2, item: 'https://www.arbeaute-bulle.ch/prestations' },
+        {
+          position: 3,
+          name: 'Épilation laser aisselles',
+          item: 'https://www.arbeaute-bulle.ch/prestations/epilation-laser-aisselles',
+        },
+      ],
+    })
+  })
+
+  it('dit qu’un prix vaut par minute', () => {
+    expect(createServiceJsonLd(parMinute, laser)[0]).toMatchObject({
+      offers: { priceSpecification: { price: '2.00', unitCode: 'MIN' } },
+    })
   })
 })

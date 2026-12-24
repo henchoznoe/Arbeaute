@@ -10,7 +10,7 @@ final class Contact
     public const string NAME = 'Arbeauté';
     public const string ADDRESS = 'Place du marché 25, 1630 Bulle';
     /** Google ne connaît pas l’adresse postale : le lien mène au bon bâtiment. */
-    public const string MAPS_URL = 'https://maps.app.goo.gl/CTmCBxPJNNqZ6wXx5';
+    public const string MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=Arbeaut%C3%A9%20Bulle&query_place_id=ChIJadVPbANjjkcRRCAGUiDOG2E';
     public const string PHONE = '+41 79 675 67 66';
     public const string PHONE_LINK = 'tel:+41796756766';
     public const string EMAIL = 'info@arbeaute.ch';

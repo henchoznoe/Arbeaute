@@ -1,7 +1,7 @@
 import type { CatalogCategory } from '@/lib/catalog/types'
+import { siteConfig } from '@/lib/config/site'
 import { contact } from '@/lib/constants/contact'
-import { formatServiceLabel } from '@/lib/reservation/service-label'
-import { formatPrice } from '@/lib/utils/format'
+import { describeService, PER_MINUTE } from '@/lib/reservation/service-label'
 
 /**
  * Une prestation retrouvée par son adresse, avec son groupe.
@@ -14,19 +14,47 @@ type CatalogService = CatalogCategory['services'][number]
 
 export interface ServicePageData {
   service: CatalogService
-  category: Pick<CatalogCategory, 'id' | 'name' | 'color'>
+  category: Pick<CatalogCategory, 'id' | 'name' | 'description' | 'color'>
   /** Les autres soins du même groupe, pour proposer une suite. */
   siblings: CatalogService[]
 }
 
-interface ServiceMetaDescriptionOptions {
-  readonly serviceName: string
-  readonly categoryName: string
-  readonly description: string | null
-  readonly durationMinutes: number
-  readonly priceCents: number
-  readonly priceNote: string | null
+type ServiceForSearch = Pick<
+  CatalogService,
+  | 'slug'
+  | 'name'
+  | 'description'
+  | 'durationMinutes'
+  | 'priceCents'
+  | 'priceNote'
+  | 'imageUrl'
+  | 'isBookable'
+>
+type CategoryForSearch = Pick<CatalogCategory, 'name' | 'description'>
+
+/**
+ * Le nom du soin comme on le cherche : « Épilation laser visage ». Un groupe
+ * qui range des soins différents (« Soins visage », « Sourcils & Cils ») n'y
+ * ajoute rien : « Microblading » se suffit.
+ */
+const searchName = (
+  service: Pick<ServiceForSearch, 'name' | 'priceNote'>,
+  category: Pick<CategoryForSearch, 'name'>,
+): string => {
+  if (service.priceNote === PER_MINUTE) return category.name
+  if (/^Soins\b|&/.test(category.name)) return service.name
+  // « Visage » perd sa majuscule, un sigle la garde.
+  const name = service.name.replace(/^\p{Lu}(?=\p{Ll})/u, letter =>
+    letter.toLowerCase(),
+  )
+  return `${category.name} ${name}`
 }
+
+/** « Épilation laser visage à Bulle » ; « | Arbeauté » s'ajoute ensuite. */
+export const buildServiceTitle = (
+  service: ServiceForSearch,
+  category: CategoryForSearch,
+): string => `${searchName(service, category)} à Bulle`
 
 const META_DESCRIPTION_MAX_LENGTH = 160
 
@@ -38,24 +66,94 @@ const truncateMetaDescription = (description: string): string => {
   return `${shortened.slice(0, lastSpace)}…`
 }
 
-/** Description propre à chaque soin, concise et utile dans un résultat Google. */
-export const buildServiceMetaDescription = ({
-  serviceName,
-  categoryName,
-  description,
-  durationMinutes,
-  priceCents,
-  priceNote,
-}: Readonly<ServiceMetaDescriptionOptions>): string => {
-  const label = formatServiceLabel(serviceName, categoryName)
-  const price = `${formatPrice(priceCents)}${priceNote === '/ min' ? ' / min' : ''}`
-  const details =
-    description?.trim() ||
-    'Découvrez le soin, ses informations utiles et les modalités de rendez-vous.'
+/**
+ * Description propre à chaque soin, concise et utile dans un résultat Google.
+ * Un soin sans texte prend celui de son groupe, jamais une phrase vide.
+ */
+export const buildServiceMetaDescription = (
+  service: ServiceForSearch,
+  category: CategoryForSearch,
+): string => {
+  const { duration, price } = describeService(service, category.name)
+  const facts = [duration, price].filter(Boolean).join(', ')
+  // Les retours à la ligne de la description ne valent que sur la page.
+  const details = (service.description?.trim() || category.description || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const description = [
+    `${buildServiceTitle(service, category)}, chez ${contact.name} : ${facts}.`,
+    details,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const invitation = service.isBookable
+    ? ' Réservation en ligne.'
+    : ' Sur rendez-vous, par téléphone.'
 
-  return truncateMetaDescription(
-    `${label} chez ${contact.name} à Bulle : ${durationMinutes} min, ${price}. ${details}`,
-  )
+  return description.length + invitation.length <= META_DESCRIPTION_MAX_LENGTH
+    ? description + invitation
+    : truncateMetaDescription(description)
+}
+
+/**
+ * Le soin, son prix et son fil d'Ariane pour les moteurs. Pas d'avis : Google
+ * n'affiche pas les étoiles qu'un commerce se donne à lui-même.
+ */
+export const createServiceJsonLd = (
+  service: ServiceForSearch,
+  category: CategoryForSearch,
+) => {
+  const url = `${siteConfig.url}/prestations/${service.slug}`
+  const name = searchName(service, category)
+  const price = (service.priceCents / 100).toFixed(2)
+  const description = service.description?.trim() || category.description
+
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      '@id': `${url}#soin`,
+      name,
+      serviceType: category.name,
+      url,
+      ...(description ? { description } : {}),
+      ...(service.imageUrl
+        ? { image: new URL(service.imageUrl, siteConfig.url).href }
+        : {}),
+      // La fiche complète de l'institut est sur chaque page (voir root.tsx).
+      provider: { '@id': `${siteConfig.url}/#institut` },
+      areaServed: { '@type': 'City', name: 'Bulle' },
+      offers: {
+        '@type': 'Offer',
+        url,
+        priceCurrency: 'CHF',
+        price,
+        ...(service.priceNote === PER_MINUTE
+          ? {
+              priceSpecification: {
+                '@type': 'UnitPriceSpecification',
+                price,
+                priceCurrency: 'CHF',
+                unitCode: 'MIN',
+              },
+            }
+          : {}),
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { name: 'Accueil', item: siteConfig.url },
+        { name: 'Prestations', item: `${siteConfig.url}/prestations` },
+        { name, item: url },
+      ].map((entry, index) => ({
+        '@type': 'ListItem',
+        position: index + 1,
+        ...entry,
+      })),
+    },
+  ]
 }
 
 export const findServiceBySlug = (
@@ -71,6 +169,7 @@ export const findServiceBySlug = (
       category: {
         id: category.id,
         name: category.name,
+        description: category.description,
         color: category.color,
       },
       siblings: category.services.filter(item => item.id !== service.id),
