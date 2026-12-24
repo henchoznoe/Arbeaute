@@ -175,17 +175,19 @@ final class OutboxTest extends DatabaseTestCase
         // Un octet invalide dans l'adresse du site empêche d'écrire le nouveau message.
         $broken = new Config('test', "https://\xff.test", 'test', mailHost: 'smtp.test');
 
-        try {
-            Outbox::drain($this->pdo, $this->mailer, $broken, $this->now);
-            self::fail('La remise en file aurait dû échouer.');
-        } catch (\JsonException) {
-        }
+        // Une confirmation derrière lui dans la file doit partir quand même.
+        Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', 'b@example.ch', self::MAIL);
+        $log = ini_set('error_log', '/dev/null');
+
+        self::assertSame(['sent' => 1, 'failed' => 1, 'deferred' => 0], Outbox::drain($this->pdo, $this->mailer, $broken, $this->now));
+        ini_set('error_log', (string) $log);
+        self::assertSame(['b@example.ch'], array_column($this->mailer->sent, 'to'));
         self::assertSame(1, $this->rowCount('email_delivery', "status = 'PENDING'"));
 
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
-        self::assertCount(1, $this->mailer->sent);
-        self::assertStringNotContainsString('10:30', $this->mailer->sent[0]['text']);
+        self::assertCount(2, $this->mailer->sent);
+        self::assertStringNotContainsString('10:30', $this->mailer->sent[1]['text']);
     }
 
     /** Même arrivée : le message refait part même à moins de deux heures du soin. */

@@ -113,15 +113,21 @@ final class Outbox
                 $valid = $visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now);
                 if (!$valid) {
                     // Supprimer et refaire vont ensemble : une panne entre les deux perdrait le rappel.
-                    Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
-                        // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
-                        $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
-                        // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
-                        $startsAt = Row::nullableString($row, 'appointmentStartsAt');
-                        if ($deleted === 1 && $visitId !== null) {
-                            ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
-                        }
-                    });
+                    try {
+                        Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
+                            // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
+                            $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
+                            // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
+                            $startsAt = Row::nullableString($row, 'appointmentStartsAt');
+                            if ($deleted === 1 && $visitId !== null) {
+                                ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
+                            }
+                        });
+                    } catch (Throwable $exception) {
+                        // Le rappel reste en file ; il ne doit pas retenir les confirmations.
+                        error_log('reminder.requeue_failed: ' . $exception::class);
+                        $report['failed']++;
+                    }
                     continue;
                 }
             }
