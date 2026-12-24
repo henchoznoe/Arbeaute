@@ -41,7 +41,8 @@ use Throwable;
 
 /**
  * « Mes rendez-vous » : l'adresse e-mail seule ouvre l'espace personnel, pour
- * quinze minutes. Le compromis est documenté dans `SECURITY.md` ; il repose sur
+ * quinze minutes. Le compromis est expliqué dans la politique de
+ * confidentialité (`src/pages/privacy.tsx`) ; il repose sur
  * la limite de tentatives, la durée courte de la session, et l'absence de
  * paiement ou de donnée de santé.
  */
@@ -142,8 +143,7 @@ final readonly class CustomerController
                 'requestedStartsAt' => LocalTime::toIso($lateRequest->requestedStartsAt),
                 'priceLabel' => $lateRequest->hasRealdeals ? Realdeals::INSTRUCTION : French::price($lateRequest->priceCents),
                 'comment' => $lateRequest->comment,
-                'isExpired' => $lateRequest->isExpired($now),
-            ], (new LateRequests($pdo))->pendingForCustomer($customer->id)),
+            ], (new LateRequests($pdo))->pendingForCustomer($customer->id, $now)),
             'upcoming' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: true), $upcoming),
             'history' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: false), $history),
         ]);
@@ -213,7 +213,11 @@ final readonly class CustomerController
         try {
             $moved = (new Appointments($this->services->pdo()))->move($args['id'], $customer->id, $startsAt, $now);
         } catch (ReservationException $exception) {
-            return Json::write($response, ['ok' => false, 'message' => $exception->reason === 'SLOT_UNAVAILABLE' ? Messages::MOVE_TAKEN : Messages::MOVE_UNAVAILABLE], 409);
+            return Json::write($response, ['ok' => false, 'message' => match ($exception->reason) {
+                'SLOT_UNAVAILABLE' => Messages::MOVE_TAKEN,
+                'PACKAGE_EXPIRED' => Messages::MOVE_PACKAGE_EXPIRED,
+                default => Messages::MOVE_UNAVAILABLE,
+            }], 409);
         }
 
         return Json::write($response, [

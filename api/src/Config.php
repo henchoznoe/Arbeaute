@@ -51,7 +51,7 @@ final readonly class Config
         return new self(
             environment: Env::get('APP_ENV') ?? 'production',
             siteOrigin: Env::get('SITE_ORIGIN') ?? 'https://www.arbeaute-bulle.ch',
-            version: Env::get('APP_VERSION') ?? 'dev',
+            version: Env::get('APP_VERSION') ?? self::publishedRelease(dirname(__DIR__, 2)),
             adminSessionSecret: Env::get('ADMIN_SESSION_SECRET') ?? '',
             customerSessionSecret: Env::get('CUSTOMER_SESSION_SECRET') ?? '',
             adminPassword: Env::get('ADMIN_PASSWORD') ?? '',
@@ -70,6 +70,14 @@ final readonly class Config
             backupDirectory: Env::get('BACKUP_DIRECTORY') ?? '',
             mailRedirectTo: Env::get('MAIL_REDIRECT_TO') ?? '',
         );
+    }
+
+    /** La release en ligne, écrite par `remote-release.sh` à la racine web ; `dev` sans déploiement. */
+    public static function publishedRelease(string $webRoot): string
+    {
+        $file = "{$webRoot}/deployment-version.txt";
+
+        return is_file($file) ? trim((string) file_get_contents($file)) : 'dev';
     }
 
     /** Par défaut `domains/<domaine>/backups`, à côté de `public_html` et hors de portée du web. */

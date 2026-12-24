@@ -464,4 +464,76 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame(200, $this->edit('a', ['serviceId' => 'long', 'acknowledgeOverlap' => true])->getStatusCode());
         self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
     }
+
+    /** Le prix annoncé à la réservation vaut promesse : corriger un nom n'y touche pas. */
+    public function testCorrectingDetailsKeepsTheBookedPriceAndDuration(): void
+    {
+        $id = self::str(self::json($this->call('POST', '/api/admin/appointments', self::form())), 'appointmentId');
+        // Plus long au catalogue, le soin mordrait sur le suivant.
+        $this->appointment('suivant', '2026-08-10 07:30:00', '2026-08-10 08:00:00');
+        $this->pdo->exec("UPDATE service SET priceCents = 12000, durationMinutes = 45, name = 'Soin éclat plus' WHERE id = 'svc'");
+
+        $corrected = $this->call('POST', "/api/admin/appointments/{$id}", self::form(['phone' => '079 765 43 21']));
+
+        self::assertSame(200, $corrected->getStatusCode(), (string) $corrected->getBody());
+        $booked = fn (): array => Sql::rows($this->pdo, 'SELECT serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, endsAt FROM appointment WHERE id = ?', [$id])[0] ?? [];
+        self::assertSame(['Soin éclat', '9000', '30', '2026-08-10 07:30:00.000'], array_map(strval(...), array_values(array_filter($booked(), is_scalar(...)))));
+
+        // Un autre soin prend son propre prix.
+        $this->service('autre', ['categoryId' => 'cat', 'durationMinutes' => 15, 'priceCents' => 5000]);
+        $this->call('POST', "/api/admin/appointments/{$id}", self::form(['serviceId' => 'autre']));
+        self::assertSame(['Soin autre', '5000', '15', '2026-08-10 07:15:00.000'], array_map(strval(...), array_values(array_filter($booked(), is_scalar(...)))));
+    }
+
+    public function testSaysWhyAPackageSessionCannotMovePastItsExpiry(): void
+    {
+        $this->customer();
+        $this->insert('customer_package', ['id' => 'cp', 'customerId' => 'cus', 'packageNameSnapshot' => 'Cure', 'packagePriceCents' => 30000, 'sessionCountSnapshot' => 2, 'validityMonthsSnapshot' => 1, 'installmentCount' => 1]);
+        $this->insert('customer_package_service', ['customerPackageId' => 'cp', 'serviceId' => 'svc']);
+        foreach (['s1' => '2026-08-10', 's2' => '2026-08-17'] as $id => $day) {
+            $this->appointment($id, "{$day} 07:00:00", "{$day} 07:30:00", ['customerId' => 'cus', 'serviceDurationMinutes' => 30]);
+            $this->insert('package_session', ['id' => $id, 'customerPackageId' => 'cp', 'appointmentId' => $id]);
+        }
+
+        $response = $this->call('POST', '/api/admin/appointments/s2/move', ['expectedStartsAt' => '2026-08-17T07:00:00.000Z', 'startsAt' => '2026-09-21T07:00:00.000Z']);
+
+        self::assertSame(409, $response->getStatusCode(), (string) $response->getBody());
+        self::assertStringContainsString('fin du forfait', self::str(self::json($response), 'message'));
+        self::assertSame(1, $this->rowCount('appointment', "id = 's2' AND startsAt = '2026-08-17 07:00:00'"));
+    }
+
+    public function testRefusesToAcceptARequestWhoseHourHasPassed(): void
+    {
+        $this->lateRequest('passee', '2026-08-08 08:00:00');
+
+        $response = $this->call('POST', '/api/admin/late-requests/passee/accept');
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertStringContainsString('est passée', self::str(self::json($response), 'message'));
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    /** Au-delà de cinquante demandes, ce sont les plus anciennes qui s'effacent. */
+    public function testListsWaitingRequestsFirstThenTheMostRecent(): void
+    {
+        for ($index = 0; $index < 50; $index++) {
+            $this->lateRequest("vieille{$index}", sprintf('2025-01-01 %02d:%02d:00', intdiv($index, 4), $index % 4 * 15), $index % 2 === 0 ? 'PENDING' : 'DECLINED');
+        }
+        $this->lateRequest('refusee', '2026-08-08 08:00:00', 'DECLINED');
+        $this->lateRequest('demain2', '2026-08-10 09:00:00');
+        $this->lateRequest('demain1', '2026-08-10 08:00:00');
+
+        $ids = array_column(self::arrayAt(self::json($this->call('GET', '/api/admin/late-requests')), 'requests'), 'id');
+
+        self::assertCount(50, $ids);
+        self::assertSame(['demain1', 'demain2', 'refusee', 'vieille49'], array_slice($ids, 0, 4));
+    }
+
+    private function lateRequest(string $id, string $startsAt, string $status = 'PENDING'): void
+    {
+        if ($this->rowCount('customer') === 0) {
+            $this->customer();
+        }
+        $this->insert('appointment_request', ['id' => $id, 'serviceId' => 'svc', 'customerId' => 'cus', 'requestedStartsAt' => $startsAt, 'serviceNameSnapshot' => 'Soin éclat', 'servicePriceCents' => 9000, 'serviceDurationMinutes' => 30, 'status' => $status]);
+    }
 }

@@ -43,4 +43,16 @@ final class HealthTest extends TestCase
     {
         self::assertSame(405, $this->request('POST', '/api/health')->getStatusCode());
     }
+
+    /** Le déploiement pose `deployment-version.txt` à la racine web. */
+    public function testReadsTheReleaseWrittenByTheDeployment(): void
+    {
+        $root = sys_get_temp_dir() . '/arbeaute-' . bin2hex(random_bytes(4));
+        mkdir($root);
+        self::assertSame('dev', Config::publishedRelease($root));
+        file_put_contents("{$root}/deployment-version.txt", "abc1234-42-1\n");
+        self::assertSame('abc1234-42-1', Config::publishedRelease($root));
+        unlink("{$root}/deployment-version.txt");
+        rmdir($root);
+    }
 }

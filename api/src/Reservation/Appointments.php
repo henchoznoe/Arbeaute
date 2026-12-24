@@ -248,7 +248,8 @@ final readonly class Appointments
 
     /**
      * Un chevauchement refusé par la base, au dernier moment, se lit comme un
-     * créneau qui vient d'être pris.
+     * créneau qui vient d'être pris ; une séance qui sortirait de son forfait a
+     * son propre motif.
      *
      * @template T
      * @param callable(): T $work
@@ -261,6 +262,9 @@ final readonly class Appointments
         } catch (PDOException $exception) {
             if (DatabaseSignal::is($exception, 'appointment_overlap')) {
                 throw new ReservationException('SLOT_UNAVAILABLE', $visitIndex);
+            }
+            if (DatabaseSignal::is($exception, 'customer_package_expired')) {
+                throw new ReservationException('PACKAGE_EXPIRED');
             }
             throw $exception;
         }

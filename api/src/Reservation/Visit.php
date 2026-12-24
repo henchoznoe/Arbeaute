@@ -6,6 +6,7 @@ namespace Arbeaute\Reservation;
 
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Packages\Milestones;
 use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Reservation\Availability\WindowRequest;
 use Arbeaute\Support\French;
@@ -161,8 +162,8 @@ final class Visit
 
     /**
      * Les heures où déplacer une visite ; `null` si un soin n'est plus
-     * réservable. Un soin seul sans bon suit les durées du catalogue ; sinon
-     * comptent les durées enregistrées et l'échéance la plus proche des bons.
+     * réservable. Comptent les durées enregistrées, et l'échéance la plus proche
+     * des bons et des forfaits.
      *
      * @param non-empty-list<Appointment> $members par heure
      */
@@ -170,11 +171,7 @@ final class Visit
     {
         $first = $members[0];
         $ids = array_column($members, 'id');
-        if (count($members) === 1 && !$first->hasRealdeals) {
-            return new WindowRequest($first->serviceId, $from, $to, $ids);
-        }
-
-        $validUntil = [];
+        $validUntil = Milestones::lastDays($pdo, $ids);
         foreach ($members as $member) {
             // Fournir les durées fait sauter le contrôle du chargeur : il se refait ici.
             if (!$member->hasRealdeals && BookableService::find($pdo, $member->serviceId, false) === null) {

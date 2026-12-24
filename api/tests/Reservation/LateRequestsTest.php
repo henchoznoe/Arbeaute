@@ -173,4 +173,12 @@ final class LateRequestsTest extends DatabaseTestCase
             'serviceId' => 'svc', 'startsAt' => self::at(self::REQUESTED), 'firstName' => null, 'lastName' => 'Autre', 'email' => 'x@example.ch', 'phone' => '079 765 43 21', 'comment' => null,
         ], self::at('2026-08-09T00:00:00.000Z'));
     }
+
+    public function testRequestsLeftWithoutAnswerDoNotCountForever(): void
+    {
+        $this->requests->create(self::input(), self::mondayMorning());
+        $this->requests->create(self::input('2026-08-10T08:15:00.000Z'), self::mondayMorning());
+
+        self::assertSame('PENDING', $this->requests->create(self::input('2026-08-17T08:00:00.000Z'), self::at('2026-08-17T05:00:00.000Z'))['request']->status);
+    }
 }
