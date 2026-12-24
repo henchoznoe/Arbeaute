@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import type { ClientLoaderFunctionArgs } from 'react-router'
+import type { AppointmentMarkers } from '@/lib/admin/markers'
 import { adminMeta } from '@/lib/admin/meta'
 import type {
   AppointmentStatus,
@@ -37,10 +38,6 @@ interface AgendaResponse {
     visitId: string | null
     startsAt: string
     endsAt: string
-    occupiedStartsAt: string
-    occupiedEndsAt: string
-    preparationMinutes: number
-    cleanupMinutes: number
     serviceDurationMinutes: number
     servicePriceCents: number
     hasRealdeals: boolean
@@ -54,6 +51,7 @@ interface AgendaResponse {
     categoryName: string | null
     source: 'PUBLIC' | 'ADMIN'
     status: AppointmentStatus
+    markers: AppointmentMarkers
   }[]
   exceptions: {
     id: string

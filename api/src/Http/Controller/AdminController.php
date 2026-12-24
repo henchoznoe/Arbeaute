@@ -43,6 +43,21 @@ final readonly class AdminController
     private const string NOT_FOUND = 'Ce rendez-vous n’existe plus. Revenez à l’agenda.';
     private const int QUARTER_HOUR = 15 * 60 * 1000;
 
+    /**
+     * Ce qu'Arzu doit savoir avant d'ouvrir le rendez-vous, sur les alias `a`,
+     * `s` et `cu`. Le premier rendez-vous est le premier connu du site : les
+     * soins de la même visite, et ceux annulés ou manqués, ne comptent pas.
+     */
+    private const string MARKERS = "COALESCE(cu.allergies, '') <> '' AS hasAllergies,
+        COALESCE(a.comment, '') <> '' AS hasComment,
+        COALESCE(cu.preferences, '') <> '' OR COALESCE(cu.internalNote, '') <> '' AS hasNotes,
+        s.consentFormUrl IS NOT NULL AS needsConsentForm,
+        a.customerId IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM appointment e WHERE e.customerId = a.customerId AND e.status IN ('CONFIRMED', 'COMPLETED')
+               AND e.startsAt < a.startsAt AND COALESCE(e.visitId, e.id) <> COALESCE(a.visitId, a.id)) AS isFirstVisit,
+        (SELECT COUNT(DISTINCT COALESCE(m.visitId, m.id)) FROM appointment m
+          WHERE m.customerId = a.customerId AND m.status = 'NO_SHOW' AND COALESCE(m.visitId, m.id) <> COALESCE(a.visitId, a.id)) AS absences";
+
     public function __construct(private Services $services)
     {
     }
@@ -112,18 +127,19 @@ final readonly class AdminController
 
         $appointments = Sql::rows(
             $pdo,
-            "SELECT a.id, a.startsAt, a.endsAt, a.occupiedStartsAt, a.occupiedEndsAt, a.preparationMinutes, a.cleanupMinutes,
+            "SELECT a.id, a.startsAt, a.endsAt,
                     a.serviceDurationMinutes, a.servicePriceCents, a.hasRealdeals, a.customerId, a.customerFirstName,
                     a.customerLastName, a.customerPhone, a.serviceNameSnapshot, a.source, a.status, a.visitId,
                     s.color AS serviceColor, c.name AS categoryName,
-                    rp.packagePriceCents AS recognisedPackagePriceCents, sp.packageNameSnapshot AS packageName
+                    rp.packagePriceCents AS recognisedPackagePriceCents, sp.packageNameSnapshot AS packageName, " . self::MARKERS . "
              FROM appointment a
              JOIN service s ON s.id = a.serviceId
+             LEFT JOIN customer cu ON cu.id = a.customerId
              LEFT JOIN service_category c ON c.id = s.categoryId
              LEFT JOIN customer_package rp ON rp.revenueAppointmentId = a.id
              LEFT JOIN package_session ps ON ps.appointmentId = a.id
              LEFT JOIN customer_package sp ON sp.id = ps.customerPackageId
-             WHERE a.status IN ('CONFIRMED', 'COMPLETED', 'NO_SHOW') AND a.occupiedStartsAt < ? AND a.occupiedEndsAt > ?
+             WHERE a.status IN ('CONFIRMED', 'COMPLETED', 'NO_SHOW') AND a.startsAt < ? AND a.endsAt > ?
              ORDER BY a.startsAt, a.id",
             [$end, $start],
         );
@@ -140,10 +156,6 @@ final readonly class AdminController
                 'id' => Row::string($row, 'id'),
                 'startsAt' => self::iso($row, 'startsAt'),
                 'endsAt' => self::iso($row, 'endsAt'),
-                'occupiedStartsAt' => self::iso($row, 'occupiedStartsAt'),
-                'occupiedEndsAt' => self::iso($row, 'occupiedEndsAt'),
-                'preparationMinutes' => Row::int($row, 'preparationMinutes'),
-                'cleanupMinutes' => Row::int($row, 'cleanupMinutes'),
                 'serviceDurationMinutes' => Row::int($row, 'serviceDurationMinutes'),
                 'servicePriceCents' => Row::int($row, 'servicePriceCents'),
                 'hasRealdeals' => Row::bool($row, 'hasRealdeals'),
@@ -159,6 +171,7 @@ final readonly class AdminController
                 'source' => Row::string($row, 'source'),
                 'status' => Row::string($row, 'status'),
                 'visitId' => Row::nullableString($row, 'visitId'),
+                'markers' => self::markers($row),
             ], $appointments),
             'exceptions' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
@@ -184,9 +197,11 @@ final readonly class AdminController
             'SELECT a.id, a.serviceId, a.customerId, a.serviceNameSnapshot, a.servicePriceCents, a.startsAt, a.status,
                     a.customerFirstName, a.customerLastName, a.customerEmail, a.customerPhone, a.comment, a.hasRealdeals, a.visitId,
                     c.name AS categoryName, cp.id AS customerPackageId, cp.packageNameSnapshot, cp.packagePriceCents,
-                    cp.installmentCount, cp.sessionCountSnapshot, cp.revenueAppointmentId
+                    cp.installmentCount, cp.sessionCountSnapshot, cp.revenueAppointmentId,
+                    cu.allergies, cu.preferences, cu.internalNote, ' . self::MARKERS . '
              FROM appointment a
              JOIN service s ON s.id = a.serviceId
+             LEFT JOIN customer cu ON cu.id = a.customerId
              LEFT JOIN service_category c ON c.id = s.categoryId
              LEFT JOIN package_session ps ON ps.appointmentId = a.id
              LEFT JOIN customer_package cp ON cp.id = ps.customerPackageId
@@ -229,11 +244,41 @@ final readonly class AdminController
                 'comment' => Row::nullableString($row, 'comment'),
                 'hasRealdeals' => Row::bool($row, 'hasRealdeals'),
                 'package' => $package,
+                'customerNotes' => [
+                    'allergies' => self::text($row, 'allergies'),
+                    'preferences' => self::text($row, 'preferences'),
+                    'internalNote' => self::text($row, 'internalNote'),
+                ],
+                'markers' => self::markers($row),
             ],
             'services' => Row::string($row, 'status') === 'CONFIRMED' ? ServiceOptions::forAppointment($pdo, Row::string($row, 'serviceId')) : [],
             'visit' => $this->otherServices($pdo, Row::nullableString($row, 'visitId'), Row::string($row, 'id')),
             'emailDeliveries' => AdminEmails::forAppointment($pdo, Row::string($row, 'id')),
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{allergies: bool, comment: bool, consentForm: bool, firstVisit: bool, absences: int, notes: bool}
+     */
+    private static function markers(array $row): array
+    {
+        return [
+            'allergies' => Row::bool($row, 'hasAllergies'),
+            'comment' => Row::bool($row, 'hasComment'),
+            'consentForm' => Row::bool($row, 'needsConsentForm'),
+            'firstVisit' => Row::bool($row, 'isFirstVisit'),
+            'absences' => Row::int($row, 'absences'),
+            'notes' => Row::bool($row, 'hasNotes'),
+        ];
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function text(array $row, string $column): ?string
+    {
+        $value = trim((string) Row::nullableString($row, $column));
+
+        return $value === '' ? null : $value;
     }
 
     /**

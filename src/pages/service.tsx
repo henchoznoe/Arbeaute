@@ -11,7 +11,6 @@ import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
-import { getServiceCareContent } from '@/lib/catalog/service-content'
 import {
   buildServiceMetaDescription,
   findServiceBySlug,
@@ -26,12 +25,6 @@ import {
 
 /**
  * Une page par soin.
- *
- * Le catalogue portait déjà tout ce contenu — comment se préparer,
- * contre-indications, résultats attendus, suites du soin, trois
- * questions-réponses, note de prix — replié dans un dépliant « à savoir avant
- * de réserver », au milieu d'une page d'accueil de onze mille pixels. Personne
- * ne l'ouvrait, et rien de tout cela n'était indexable.
  *
  * Chaque adresse est prérendue depuis le catalogue figé au build
  * (react-router.config.ts) ; une prestation ajoutée dans l'administration
@@ -83,7 +76,6 @@ export const meta = ({
 
 const ServiceDetailPage = () => {
   const { service, category, siblings } = useLoaderData<typeof loader>()
-  const { details, faq } = getServiceCareContent(service)
   const label = describeService(service, category.name)
 
   return (
@@ -124,7 +116,7 @@ const ServiceDetailPage = () => {
                   <p className="mt-1 text-muted-foreground">{label.note}</p>
                 ) : null}
                 {service.description ? (
-                  <p className="mt-6 max-w-xl text-lg leading-relaxed">
+                  <p className="mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line">
                     {service.description}
                   </p>
                 ) : null}
@@ -194,64 +186,34 @@ const ServiceDetailPage = () => {
           </div>
         </section>
 
-        {details.length > 0 || service.consentFormUrl ? (
+        {service.consentFormUrl ? (
           <section className="bg-brand-subtle px-5 py-14 sm:px-8 md:py-20 lg:px-6">
             <div className="mx-auto max-w-6xl">
               <h2 className="font-heading text-title">Avant de venir</h2>
-              {service.consentFormUrl ? (
-                <div className="mt-8 rounded-xl bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-8 sm:p-6">
-                  <div>
-                    <h3 className="text-lg font-medium">
-                      Un formulaire à apporter
-                    </h3>
-                    <p className="mt-1 leading-relaxed text-muted-foreground">
-                      Imprimez-le, remplissez-le et prenez-le avec vous. Sans
-                      lui, le soin ne peut pas commencer.
-                    </p>
-                  </div>
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="mt-4 shrink-0 sm:mt-0"
-                  >
-                    <a
-                      href={service.consentFormUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Télécharger (PDF)
-                    </a>
-                  </Button>
+              <div className="mt-8 rounded-xl bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-8 sm:p-6">
+                <div>
+                  <h3 className="text-lg font-medium">
+                    Un formulaire à apporter
+                  </h3>
+                  <p className="mt-1 leading-relaxed text-muted-foreground">
+                    Imprimez-le, remplissez-le et prenez-le avec vous. Sans lui,
+                    le soin ne peut pas commencer.
+                  </p>
                 </div>
-              ) : null}
-              <div className="mt-8 grid gap-x-16 gap-y-10 md:grid-cols-2">
-                {details.map(detail => (
-                  <div key={detail.label}>
-                    <h3 className="text-lg font-medium">{detail.label}</h3>
-                    <p className="mt-2 leading-relaxed whitespace-pre-line text-muted-foreground">
-                      {detail.value}
-                    </p>
-                  </div>
-                ))}
+                <Button
+                  asChild
+                  variant="outline"
+                  className="mt-4 shrink-0 sm:mt-0"
+                >
+                  <a
+                    href={service.consentFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Télécharger (PDF)
+                  </a>
+                </Button>
               </div>
-            </div>
-          </section>
-        ) : null}
-
-        {faq.length > 0 ? (
-          <section className="px-5 pt-14 sm:px-8 md:pt-20 lg:px-6">
-            <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[20rem_1fr] lg:gap-16">
-              <h2 className="font-heading text-title">Questions fréquentes</h2>
-              <dl className="mt-6 divide-y border-y lg:mt-0">
-                {faq.map(item => (
-                  <div key={item.question} className="py-5">
-                    <dt className="text-lg font-medium">{item.question}</dt>
-                    <dd className="mt-1 leading-relaxed whitespace-pre-line text-muted-foreground">
-                      {item.answer}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
             </div>
           </section>
         ) : null}

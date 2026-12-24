@@ -1,4 +1,5 @@
 import { Phone, Plus } from 'lucide-react'
+import { MarkerBadges } from '@/components/admin/appointment-markers'
 import { useCurrentMinute } from '@/components/admin/use-current-minute'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -188,6 +189,11 @@ export const AdminDayList = ({
                     {formatTimelineMinute(following.startMinute)}
                   </span>
                 ) : null}
+                <MarkerBadges
+                  tinted
+                  markers={appointment.markers}
+                  className="mt-1.5"
+                />
                 {appointment === next ? (
                   <span className="mt-1 block font-medium text-primary">
                     {formatAppointmentCountdown(

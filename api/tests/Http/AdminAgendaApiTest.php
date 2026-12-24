@@ -71,7 +71,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         $first = self::json($this->call('POST', '/api/admin/appointments', self::form(['time' => '19:15'])));
         self::assertTrue(self::at($first, 'needsOutsideHoursConfirmation'));
         self::assertTrue(self::at($first, 'needsOverlapConfirmation'));
-        self::assertSame('Ce rendez-vous tombe hors ouverture, ou se superpose à une fermeture. Il se superpose au rendez-vous de 19:00, temps d’installation et de rangement compris.', self::at($first, 'message'));
+        self::assertSame('Ce rendez-vous tombe hors ouverture, ou se superpose à une fermeture. Il se superpose au rendez-vous de 19:00.', self::at($first, 'message'));
 
         $confirmed = self::json($this->call('POST', '/api/admin/appointments', self::form(['time' => '19:15', 'acknowledgeOutsideHours' => true, 'acknowledgeOverlap' => true])));
         self::assertTrue(self::at($confirmed, 'ok'));
@@ -175,7 +175,6 @@ final class AdminAgendaApiTest extends ApiTestCase
         $body = self::json($this->call('GET', '/api/admin/conflicts'));
         self::assertSame([['a', 'b']], self::at($body, 'groups'));
         self::assertSame(['a', 'b'], array_column(self::arrayAt($body, 'appointments'), 'id'));
-        self::assertFalse(self::at($body, 'conflicts.0.buffersOnly'));
 
         $options = self::json($this->call('GET', '/api/admin/appointments/a/reschedule'));
         self::assertSame('Béa Dupont', self::at($options, 'conflicts.0.name'));

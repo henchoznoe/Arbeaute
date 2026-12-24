@@ -230,4 +230,55 @@ final class AdminApiTest extends ApiTestCase
         self::assertStringContainsString('forfait', self::str(self::json($response), 'message'));
         self::assertSame(1, $this->rowCount('appointment', "id = 'annulee' AND status = 'CANCELLED'"));
     }
+
+    /** @return array<string, mixed> les repères de chaque rendez-vous de la semaine, par identifiant */
+    private function markers(string $date = '2026-08-10'): array
+    {
+        $markers = [];
+        foreach (self::arrayAt(self::json($this->call('GET', "/api/admin/agenda?date={$date}")), 'appointments') as $appointment) {
+            $markers[self::str($appointment, 'id')] = self::at($appointment, 'markers');
+        }
+
+        return $markers;
+    }
+
+    private const array NO_MARKER = ['allergies' => false, 'comment' => false, 'consentForm' => false, 'firstVisit' => false, 'absences' => 0, 'notes' => false];
+
+    public function testFlagsWhatArzuShouldKnowBeforeAnAppointment(): void
+    {
+        $this->service('micro', ['categoryId' => 'cat', 'consentFormUrl' => '/media/uploads/consent/micro.pdf']);
+        $this->customer();
+        $this->customer('habituee', 'zoe@example.ch');
+        $this->pdo->exec("UPDATE customer SET allergies = 'Latex', preferences = '' WHERE id = 'cus'");
+        $this->pdo->exec("UPDATE customer SET internalNote = 'Préfère le matin' WHERE id = 'habituee'");
+        $this->appointment('ancien', '2026-07-06 06:00:00', '2026-07-06 07:00:00', ['customerId' => 'habituee']);
+        $this->appointment('absente', '2026-07-13 06:00:00', '2026-07-13 07:00:00', ['customerId' => 'habituee', 'status' => 'NO_SHOW']);
+        $this->appointment('nouvelle', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['customerId' => 'cus', 'serviceId' => 'micro', 'comment' => 'Peau sensible']);
+        $this->appointment('fidele', '2026-08-10 08:00:00', '2026-08-10 09:00:00', ['customerId' => 'habituee', 'comment' => '']);
+        $this->appointment('sans-fiche', '2026-08-10 12:00:00', '2026-08-10 13:00:00');
+        $this->signIn();
+
+        self::assertSame([
+            'nouvelle' => ['allergies' => true, 'comment' => true, 'consentForm' => true, 'firstVisit' => true] + self::NO_MARKER,
+            'fidele' => ['allergies' => false, 'comment' => false, 'consentForm' => false, 'firstVisit' => false, 'absences' => 1, 'notes' => true],
+            'sans-fiche' => self::NO_MARKER,
+        ], $this->markers());
+        $detail = self::json($this->call('GET', '/api/admin/appointments/nouvelle'));
+        self::assertSame(['allergies' => 'Latex', 'preferences' => null, 'internalNote' => null], self::at($detail, 'appointment.customerNotes'));
+        self::assertTrue(self::at($detail, 'appointment.markers.firstVisit'));
+    }
+
+    /** Une première visite de deux soins reste une première visite pour les deux. */
+    public function testTheFirstVisitIsCountedByVisitAndNotByCancelledOrMissedOnes(): void
+    {
+        $this->customer();
+        $this->appointment('annulee', '2026-07-06 06:00:00', '2026-07-06 07:00:00', ['customerId' => 'cus', 'status' => 'CANCELLED']);
+        $this->appointment('un', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['customerId' => 'cus', 'visitId' => 'v']);
+        $this->appointment('deux', '2026-08-10 07:00:00', '2026-08-10 08:00:00', ['customerId' => 'cus', 'visitId' => 'v']);
+        $this->appointment('suite', '2026-08-11 07:00:00', '2026-08-11 08:00:00', ['customerId' => 'cus']);
+        $this->signIn();
+
+        $markers = $this->markers();
+        self::assertSame([true, true, false], [self::at($markers, 'un.firstVisit'), self::at($markers, 'deux.firstVisit'), self::at($markers, 'suite.firstVisit')]);
+    }
 }

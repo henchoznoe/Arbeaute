@@ -9,7 +9,7 @@ export const meta = () => adminMeta('Rendez-vous en même temps')
 /** Ce que renvoie `GET /api/admin/conflicts`. */
 export interface ConflictsResponse {
   groups: string[][]
-  conflicts: { firstId: string; secondId: string; buffersOnly: boolean }[]
+  conflicts: { firstId: string; secondId: string }[]
   appointments: {
     id: string
     startsAt: string

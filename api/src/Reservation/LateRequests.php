@@ -74,12 +74,12 @@ final readonly class LateRequests
             Sql::run(
                 $pdo,
                 'INSERT INTO appointment_request (id, serviceId, customerId, requestedStartsAt, serviceNameSnapshot, servicePriceCents, hasRealdeals, realdealsValidUntil,
-                    serviceDurationMinutes, preparationMinutes, cleanupMinutes, comment)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    serviceDurationMinutes, comment)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $id, $service->id, $customer->id, LocalTime::toDatabase($input['requestedStartsAt']), $service->name, $service->priceCents,
                     $withRealdeals ? 1 : 0, $withRealdeals ? $service->realdealsValidUntil : null,
-                    $service->durationMinutes, $service->preparationMinutes, $service->cleanupMinutes, $input['comment'],
+                    $service->durationMinutes, $input['comment'],
                 ],
             );
             $request = LateRequest::find($pdo, $id) ?? throw new LogicException('Demande introuvable après écriture.');
@@ -125,8 +125,6 @@ final readonly class LateRequests
                     'serviceName' => $request->serviceName,
                     'priceCents' => $request->priceCents,
                     'durationMinutes' => $request->durationMinutes,
-                    'preparationMinutes' => $request->preparationMinutes,
-                    'cleanupMinutes' => $request->cleanupMinutes,
                     'startsAt' => $request->requestedStartsAt,
                     'firstName' => $customer->firstName,
                     'lastName' => $customer->lastName,

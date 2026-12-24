@@ -226,8 +226,6 @@ final class AdminCatalogApiTest extends ApiTestCase
             'name' => 'Soin',
             'description' => 'Un soin du visage.',
             'durationMinutes' => 45,
-            'preparationMinutes' => 5,
-            'cleanupMinutes' => 10,
             'priceCents' => 12_550,
             'priceNote' => '',
             'realdealsValidUntil' => '',
@@ -235,8 +233,6 @@ final class AdminCatalogApiTest extends ApiTestCase
             'isBookable' => true,
             'isVisible' => true,
             'showFullImage' => true,
-            'faqQuestion1' => 'Combien de temps ?',
-            'faqAnswer1' => 'Trois quarts d’heure.',
         ], $overrides);
     }
 }

@@ -187,13 +187,13 @@ final readonly class PackagePurchases
      * Un soin vendu en forfait doit être réservable, visible, en service et
      * dans un groupe actif.
      *
-     * @return array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int}|null
+     * @return array{id: string, name: string, priceCents: int, durationMinutes: int}|null
      */
     private static function sellableService(PDO $pdo, string $serviceId): ?array
     {
         $row = Sql::rows(
             $pdo,
-            'SELECT s.id, s.name, s.priceCents, s.durationMinutes, s.preparationMinutes, s.cleanupMinutes
+            'SELECT s.id, s.name, s.priceCents, s.durationMinutes
                FROM service s JOIN service_category c ON c.id = s.categoryId
               WHERE s.id = ? AND s.isBookable = 1 AND s.isVisible = 1 AND s.isArchived = 0 AND c.isActive = 1',
             [$serviceId],
@@ -204,14 +204,12 @@ final readonly class PackagePurchases
             'name' => Row::string($row, 'name'),
             'priceCents' => Row::int($row, 'priceCents'),
             'durationMinutes' => Row::int($row, 'durationMinutes'),
-            'preparationMinutes' => Row::int($row, 'preparationMinutes'),
-            'cleanupMinutes' => Row::int($row, 'cleanupMinutes'),
         ];
     }
 
     /**
-     * @param array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int} $service
-     * @return array{serviceId: string, serviceName: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int}
+     * @param array{id: string, name: string, priceCents: int, durationMinutes: int} $service
+     * @return array{serviceId: string, serviceName: string, priceCents: int, durationMinutes: int}
      */
     private static function serviceSnapshot(array $service): array
     {
@@ -220,8 +218,6 @@ final readonly class PackagePurchases
             'serviceName' => $service['name'],
             'priceCents' => $service['priceCents'],
             'durationMinutes' => $service['durationMinutes'],
-            'preparationMinutes' => $service['preparationMinutes'],
-            'cleanupMinutes' => $service['cleanupMinutes'],
         ];
     }
 

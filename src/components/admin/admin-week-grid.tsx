@@ -1,5 +1,6 @@
 import { AlertTriangle, Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { MarkerIcons } from '@/components/admin/appointment-markers'
 import { useCurrentMinute } from '@/components/admin/use-current-minute'
 import { Link } from '@/components/ui/link'
 import {
@@ -11,6 +12,7 @@ import {
   getWeekTimelineBounds,
   QUICK_ADD_STEP_MINUTES,
 } from '@/lib/admin/agenda-timeline'
+import { describeMarkers } from '@/lib/admin/markers'
 import { formatCalendarWeekday } from '@/lib/reservation/calendar-view'
 import { cn } from '@/lib/utils/cn'
 import { capitalizeFirst } from '@/lib/utils/format'
@@ -62,10 +64,13 @@ const AppointmentBlock = ({
   )
   const time = formatTimelineMinute(appointment.startMinute)
   const absent = appointment.status === 'NO_SHOW'
+  const markers = describeMarkers(appointment.markers)
   return (
     <Link
       href={`/admin/appointments/${appointment.id}`}
-      aria-label={`${time}, ${appointment.customerName}, ${appointment.serviceLabel}${absent ? ', absence' : ''}${appointment.hasVisualOverlap ? ', en même temps qu’un autre rendez-vous' : ''}${next ? `, suivi de ${next.serviceLabel} à ${formatTimelineMinute(next.startMinute)}` : ''}`}
+      aria-label={`${time}, ${appointment.customerName}, ${appointment.serviceLabel}${absent ? ', absence' : ''}${appointment.hasVisualOverlap ? ', en même temps qu’un autre rendez-vous' : ''}${next ? `, suivi de ${next.serviceLabel} à ${formatTimelineMinute(next.startMinute)}` : ''}${markers
+        .map(({ label }) => `, ${label.toLowerCase()}`)
+        .join('')}`}
       className={cn(
         // Un soin court ne montre que sa première ligne ; au survol et au
         // clavier, le bloc reprend sa hauteur et passe devant les suivants.
@@ -88,11 +93,17 @@ const AppointmentBlock = ({
       >
         {appointment.customerName}
       </span>
-      <span className="block truncate text-xs leading-snug">
+      <span className="flex items-center gap-x-1.5 overflow-hidden text-xs leading-snug whitespace-nowrap">
         <span className="tabular-nums">
-          {time}–{formatTimelineMinute(appointment.endMinute)}
+          {time}
+          {/* Sur téléphone, les repères prennent la place de l'heure de fin,
+              que la hauteur du bloc montre déjà. */}
+          <span className={cn(markers.length > 0 && 'max-md:hidden')}>
+            –{formatTimelineMinute(appointment.endMinute)}
+          </span>
         </span>
-        {absent ? ' · Absence' : ''}
+        {absent ? <span>· Absence</span> : null}
+        <MarkerIcons markers={appointment.markers} />
       </span>
       <span className="block text-xs leading-snug text-muted-foreground">
         {appointment.serviceLabel}
@@ -179,12 +190,7 @@ export const AdminWeekGrid = ({
             const closed = isClosedDay(day)
             const past = day.dateKey < today
             const freeStarts = getFreeTimelineStarts(day)
-            const lanes = assignTimelineLanes(
-              day.appointments.map(appointment => ({
-                startMinute: appointment.occupiedStartMinute,
-                endMinute: appointment.occupiedEndMinute,
-              })),
-            )
+            const lanes = assignTimelineLanes(day.appointments)
             const closures = day.exceptions.filter(
               exception => exception.type === 'UNAVAILABLE',
             )
@@ -345,27 +351,8 @@ export const AdminWeekGrid = ({
                       item => item.id === appointment.nextInVisitId,
                     )
                     const left = lane.lane * width
-                    const hasMargins =
-                      appointment.occupiedStartMinute <
-                        appointment.startMinute ||
-                      appointment.occupiedEndMinute > appointment.endMinute
                     return (
                       <div key={appointment.id}>
-                        {/* Installation et rangement : occupé, mais pas le soin. */}
-                        {hasMargins && appointment.status !== 'NO_SHOW' ? (
-                          <div
-                            className="pointer-events-none absolute z-10 rounded-md bg-brand-soft/45"
-                            style={{
-                              top: offset(appointment.occupiedStartMinute),
-                              height:
-                                (appointment.occupiedEndMinute -
-                                  appointment.occupiedStartMinute) *
-                                PIXELS_PER_MINUTE,
-                              left: `calc(${left}% + 2px)`,
-                              width: `calc(${width}% - 4px)`,
-                            }}
-                          />
-                        ) : null}
                         <AppointmentBlock
                           appointment={appointment}
                           next={next}

@@ -36,6 +36,10 @@ Le site public et l’administration partagent les mêmes jetons, dans
 - **Des lignes, pas des cartes** : `AdminSection` pour un titre et son contenu,
   `LinkRow`, `CheckRow` et `DisclosureRow` pour les listes, `Notice` pour un
   message dans la page (`src/components/admin/admin-page.tsx`).
+- **Des repères sur les rendez-vous** (`appointment-markers.tsx`) : allergies,
+  formulaire, premier rendez-vous, absences, remarque, note. En toutes lettres
+  dans la journée et sur la fiche ; en dessins dans la semaine, avec leur légende
+  dessous. Seules les allergies sont en rouge.
 - Un long formulaire garde son bouton sous le pouce avec `SaveBar`.
 
 ## Principes

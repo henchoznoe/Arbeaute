@@ -23,7 +23,6 @@ explication l’emporte, même si elle est plus longue.
 | Chiffre prévu                                             | Recette attendue                                   |
 | Absences (seul, sans contexte)                            | Absences notées                                    |
 | Indicateurs de la semaine                                 | Votre semaine en chiffres                          |
-| Prépa / rangement                                         | Installation et rangement                          |
 | Statut métier                                             | Appeler ou noter ce qui s’est passé                |
 | Journal d’audit                                           | Historique des modifications                       |
 | Journal admin, Activité                                   | Historique                                         |

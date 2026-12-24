@@ -45,6 +45,7 @@ export const CustomerProfileForm = ({
         ...readPerson(form),
         internalNote: String(form.get('internalNote') ?? ''),
         preferences: String(form.get('preferences') ?? ''),
+        allergies: String(form.get('allergies') ?? ''),
       })
       if (!result.ok) {
         setError(result.message)
@@ -68,6 +69,22 @@ export const CustomerProfileForm = ({
               phone: customer.phone,
             }}
           />
+          <FormField
+            controlId="customer-allergies"
+            label="Allergies"
+            optional
+            help="Signalées dans l’agenda. Notez seulement ce que la personne accepte."
+            className="mt-5"
+          >
+            <textarea
+              id="customer-allergies"
+              name="allergies"
+              rows={2}
+              maxLength={500}
+              defaultValue={customer.allergies ?? ''}
+              className={`${formControlClass} py-3`}
+            />
+          </FormField>
           <FormField
             controlId="customer-preferences"
             label="Préférences"
@@ -139,6 +156,7 @@ export const CustomerProfileForm = ({
             {[
               ['Téléphone', formatPhoneForDisplay(customer.phone)],
               ['E-mail', customer.email],
+              ['Allergies', customer.allergies],
               ['Préférences', customer.preferences],
               ['Votre note', customer.internalNote],
             ].map(([label, value]) =>

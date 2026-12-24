@@ -1,5 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import { findAppointmentConflicts } from '@/lib/admin/conflicts'
+import type { AppointmentMarkers } from '@/lib/admin/markers'
 import type { AppointmentStatus } from '@/lib/admin/types'
 import { RESERVATION_TIME_ZONE } from '@/lib/reservation/constants'
 import { getLocalDayBounds, getLocalDayOfWeek } from '@/lib/reservation/time'
@@ -23,10 +24,6 @@ interface AdminTimelineAppointment extends TimelineInterval {
   /** Le soin qui suit dans la visite, s'il est relié à celui-ci. */
   nextInVisitId: string | null
   startsAt: Date
-  occupiedStartMinute: number
-  occupiedEndMinute: number
-  preparationMinutes: number
-  cleanupMinutes: number
   customerName: string
   customerPhone: string | null
   /** `null` pour les rendez-vous anciens que rien ne rattache à un client. */
@@ -34,7 +31,8 @@ interface AdminTimelineAppointment extends TimelineInterval {
   serviceLabel: string
   source: 'PUBLIC' | 'ADMIN'
   status: AppointmentStatus
-  conflicts: { appointmentId: string; buffersOnly: boolean }[]
+  markers: AppointmentMarkers
+  conflicts: { appointmentId: string }[]
   hasVisualOverlap: boolean
 }
 
@@ -69,16 +67,13 @@ interface AppointmentInput {
   visitId?: string | null
   startsAt: Date
   endsAt: Date
-  occupiedStartsAt: Date
-  occupiedEndsAt: Date
-  preparationMinutes: number
-  cleanupMinutes: number
   customerName: string
   customerPhone: string | null
   customerId: string | null
   serviceLabel: string
   source: 'PUBLIC' | 'ADMIN'
   status: AppointmentStatus
+  markers: AppointmentMarkers
 }
 
 interface BuildTimelineDayOptions {
@@ -129,13 +124,7 @@ const getTimelineBounds = (
   openings: TimelineInterval[],
   appointments: AdminTimelineAppointment[],
 ): TimelineInterval => {
-  const relevant = [
-    ...openings,
-    ...appointments.map(appointment => ({
-      startMinute: appointment.occupiedStartMinute,
-      endMinute: appointment.occupiedEndMinute,
-    })),
-  ]
+  const relevant: TimelineInterval[] = [...openings, ...appointments]
   if (!relevant.length)
     return {
       startMinute: DEFAULT_START_MINUTE,
@@ -211,9 +200,7 @@ export const buildAdminTimelineDay = ({
   ])
   const mappedAppointments = appointments
     .filter(
-      appointment =>
-        appointment.occupiedStartsAt < end &&
-        appointment.occupiedEndsAt > start,
+      appointment => appointment.startsAt < end && appointment.endsAt > start,
     )
     .map(appointment => ({
       id: appointment.id,
@@ -221,16 +208,13 @@ export const buildAdminTimelineDay = ({
       startsAt: appointment.startsAt,
       startMinute: minuteInDay(appointment.startsAt, dateKey),
       endMinute: minuteInDay(appointment.endsAt, dateKey),
-      occupiedStartMinute: minuteInDay(appointment.occupiedStartsAt, dateKey),
-      occupiedEndMinute: minuteInDay(appointment.occupiedEndsAt, dateKey),
-      preparationMinutes: appointment.preparationMinutes,
-      cleanupMinutes: appointment.cleanupMinutes,
       customerName: appointment.customerName,
       customerPhone: appointment.customerPhone,
       customerId: appointment.customerId,
       serviceLabel: appointment.serviceLabel,
       source: appointment.source,
       status: appointment.status,
+      markers: appointment.markers,
       hasVisualOverlap: false,
     }))
   const conflicts = findAppointmentConflicts(appointments)
@@ -262,7 +246,6 @@ export const buildAdminTimelineDay = ({
           conflict.firstId === appointment.id
             ? conflict.secondId
             : conflict.firstId,
-        buffersOnly: conflict.buffersOnly,
       })),
     }
   })
@@ -419,12 +402,9 @@ export const getFreeTimelineStarts = (day: AdminTimelineDay): number[] => {
   const closures = day.exceptions.filter(
     exception => exception.type === 'UNAVAILABLE',
   )
-  const occupied = day.appointments
-    .filter(appointment => appointment.status === 'CONFIRMED')
-    .map(appointment => ({
-      startMinute: appointment.occupiedStartMinute,
-      endMinute: appointment.occupiedEndMinute,
-    }))
+  const occupied = day.appointments.filter(
+    appointment => appointment.status === 'CONFIRMED',
+  )
   const starts: number[] = []
 
   for (

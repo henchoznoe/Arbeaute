@@ -52,7 +52,6 @@ import {
 } from '@/lib/actions/reservation'
 import { filterCatalog } from '@/lib/catalog/filter'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
-import type { ServiceCareDetails } from '@/lib/catalog/service-content'
 import { contact } from '@/lib/constants/contact'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
 import {
@@ -94,7 +93,7 @@ import {
   formatPrice,
 } from '@/lib/utils/format'
 
-export interface ReservationService extends ServiceCareDetails {
+export interface ReservationService {
   id: string
   slug: string
   name: string

@@ -14,11 +14,11 @@ use DateTimeImmutable;
 
 final class VisitTest extends DatabaseTestCase
 {
-    public function testAddsServicesWithTheirBuffersBetweenThem(): void
+    public function testChainsServicesWithoutAnyGap(): void
     {
-        $services = [new ServiceTimings(30, 0, 5), new ServiceTimings(60, 10, 15)];
-        self::assertEquals(new ServiceTimings(105, 0, 15), Visit::timings($services));
-        self::assertSame([0, 45], Visit::offsets($services));
+        $services = [new ServiceTimings(30), new ServiceTimings(60)];
+        self::assertEquals(new ServiceTimings(90), Visit::timings($services));
+        self::assertSame([0, 30], Visit::offsets($services));
     }
 
     public function testWritesLaterMovesLastFirstThenEarlierOnesInOrder(): void
@@ -47,7 +47,7 @@ final class VisitTest extends DatabaseTestCase
         $this->bookableInstitute();
         $id = AppointmentWriter::insertConfirmed($this->pdo, [
             'serviceId' => 'svc', 'customerId' => $this->customer(), 'serviceName' => 'Soin', 'priceCents' => 9000,
-            'durationMinutes' => 30, 'preparationMinutes' => 0, 'cleanupMinutes' => 0,
+            'durationMinutes' => 30,
             'createdAt' => new DateTimeImmutable('2026-08-01T06:00:00Z'), 'startsAt' => new DateTimeImmutable('2026-08-10T06:00:00Z'), 'firstName' => null, 'lastName' => 'Dupont',
             'email' => 'cliente@example.ch', 'phone' => '079 000 00 00', 'comment' => null,
             'visitId' => 'v', 'bookingId' => 'r',

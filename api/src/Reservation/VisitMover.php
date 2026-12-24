@@ -30,7 +30,7 @@ final class VisitMover
         }
         foreach (Visit::writeOrder($moves) as $index) {
             $member = $members[$index];
-            $bounds = AppointmentWriter::bounds($moves[$index]['to'], $member->durationMinutes, $member->preparationMinutes, $member->cleanupMinutes);
+            $bounds = AppointmentWriter::bounds($moves[$index]['to'], $member->durationMinutes);
             Sql::run($pdo, 'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?, allowsOverlap = IF(?, 1, allowsOverlap) WHERE id = ?', [...array_values($bounds), $clearOverlap ? 1 : 0, $member->id]);
         }
         if ($clearOverlap) {

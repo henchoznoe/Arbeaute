@@ -286,16 +286,16 @@ final readonly class AdminAgendaController
      * soins d'une même visite, rien n'est signalé.
      *
      * @param non-empty-list<string> $ids
-     * @return list<array{name: string, startsAt: string, endsAt: string, buffersOnly: bool}>
+     * @return list<array{name: string, startsAt: string, endsAt: string}>
      */
     private static function conflictsWith(PDO $pdo, array $ids): array
     {
         $marks = implode(', ', array_fill(0, count($ids), '?'));
         $rows = Sql::rows(
             $pdo,
-            "SELECT id, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, status, customerFirstName, customerLastName FROM appointment a
+            "SELECT id, startsAt, endsAt, status, customerFirstName, customerLastName FROM appointment a
               WHERE status = 'CONFIRMED' AND EXISTS (
-                SELECT 1 FROM appointment m WHERE m.id IN ({$marks}) AND a.occupiedStartsAt < m.occupiedEndsAt AND a.occupiedEndsAt > m.occupiedStartsAt)",
+                SELECT 1 FROM appointment m WHERE m.id IN ({$marks}) AND a.startsAt < m.endsAt AND a.endsAt > m.startsAt)",
             $ids,
         );
         $intervals = [];
@@ -306,8 +306,6 @@ final readonly class AdminAgendaController
                 'id' => $id,
                 'startsAt' => LocalTime::fromDatabase(Row::string($row, 'startsAt')),
                 'endsAt' => LocalTime::fromDatabase(Row::string($row, 'endsAt')),
-                'occupiedStartsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedStartsAt')),
-                'occupiedEndsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedEndsAt')),
                 'status' => Row::string($row, 'status'),
             ];
             $names[$id] = [
@@ -320,8 +318,7 @@ final readonly class AdminAgendaController
         foreach (Conflicts::find($intervals) as $conflict) {
             $others = array_values(array_diff([$conflict['firstId'], $conflict['secondId']], $ids));
             if (count($others) === 1) {
-                $buffersOnly = $conflict['buffersOnly'] && ($conflicts[$others[0]]['buffersOnly'] ?? true);
-                $conflicts[$others[0]] = [...$names[$others[0]], 'buffersOnly' => $buffersOnly];
+                $conflicts[$others[0]] = $names[$others[0]];
             }
         }
 
@@ -378,7 +375,6 @@ final readonly class AdminAgendaController
             'conflicts' => array_map(static fn (array $c): array => [
                 'firstId' => $c['firstId'],
                 'secondId' => $c['secondId'],
-                'buffersOnly' => $c['buffersOnly'],
             ], $upcoming['conflicts']),
             'appointments' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
@@ -505,7 +501,7 @@ final readonly class AdminAgendaController
                     'ok' => false,
                     'message' => implode(' ', array_filter([
                         $needsOutside ? 'Ce rendez-vous tombe hors ouverture, ou se superpose à une fermeture.' : null,
-                        $needsOverlap ? "Il se superpose au rendez-vous de {$placement['conflictTime']}, temps d’installation et de rangement compris." : null,
+                        $needsOverlap ? "Il se superpose au rendez-vous de {$placement['conflictTime']}." : null,
                     ])),
                     'needsOutsideHoursConfirmation' => $needsOutside,
                     'needsOverlapConfirmation' => $needsOverlap,
@@ -517,7 +513,7 @@ final readonly class AdminAgendaController
                 AdminException::OVERLAP => [
                     'ok' => false,
                     'message' => $exception->conflictTime !== null
-                        ? "Cette heure se superpose au rendez-vous de {$exception->conflictTime}, temps d’installation et de rangement compris."
+                        ? "Cette heure se superpose au rendez-vous de {$exception->conflictTime}."
                         : 'Cette heure vient d’être prise par quelqu’un d’autre. Rafraîchissez la page pour voir l’agenda à jour.',
                     'needsOverlapConfirmation' => $exception->conflictTime !== null,
                 ],

@@ -51,7 +51,7 @@ final class PdoWindowLoaderTest extends DatabaseTestCase
         $this->insert('availability_exception', ['id' => 'e2', 'groupId' => 'g', 'type' => 'AVAILABLE', 'startsAt' => '2026-08-20 10:00:00', 'endsAt' => '2026-08-20 11:00:00']);
         // La veille au soir (dans la marge), le jour même, un annulé, un hors marge, et celui qu'on déplace.
         $this->appointment('eve', '2026-08-09 20:00:00', '2026-08-09 21:00:00');
-        $this->appointment('same', '2026-08-10 07:00:00', '2026-08-10 08:00:00', ['preparationMinutes' => 10]);
+        $this->appointment('same', '2026-08-10 07:00:00', '2026-08-10 08:00:00');
         $this->appointment('cancelled', '2026-08-10 09:00:00', '2026-08-10 10:00:00', ['status' => 'CANCELLED']);
         $this->appointment('far', '2026-08-15 07:00:00', '2026-08-15 08:00:00');
         $this->appointment('moving', '2026-08-10 12:00:00', '2026-08-10 13:00:00');
@@ -71,7 +71,7 @@ final class PdoWindowLoaderTest extends DatabaseTestCase
 
     public function testRecordedTimingsBypassTheCatalogue(): void
     {
-        $window = $this->loader()->load(new WindowRequest('archived-or-missing', '2026-08-10', '2026-08-10', timings: new ServiceTimings(30, 5, 5), validUntil: '2026-08-12'));
+        $window = $this->loader()->load(new WindowRequest('archived-or-missing', '2026-08-10', '2026-08-10', timings: new ServiceTimings(30), validUntil: '2026-08-12'));
 
         self::assertSame(30, $window?->service->durationMinutes);
         self::assertSame('2026-08-12', $window->validUntil);

@@ -20,13 +20,13 @@ use PDO;
 final class Conflicts
 {
     /**
-     * @param list<array{id: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, occupiedStartsAt: DateTimeImmutable, occupiedEndsAt: DateTimeImmutable, status: string}> $appointments
-     * @return list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, buffersOnly: bool}>
+     * @param list<array{id: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, status: string}> $appointments
+     * @return list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable}>
      */
     public static function find(array $appointments, ?DateTimeImmutable $now = null): array
     {
         $sorted = array_values(array_filter($appointments, static fn (array $appointment): bool => $appointment['status'] === 'CONFIRMED'));
-        usort($sorted, static fn (array $a, array $b): int => [$a['occupiedStartsAt'], $a['id']] <=> [$b['occupiedStartsAt'], $b['id']]);
+        usort($sorted, static fn (array $a, array $b): int => [$a['startsAt'], $a['id']] <=> [$b['startsAt'], $b['id']]);
 
         $conflicts = [];
         $count = count($sorted);
@@ -34,11 +34,11 @@ final class Conflicts
             $first = $sorted[$i];
             for ($j = $i + 1; $j < $count; $j++) {
                 $second = $sorted[$j];
-                if ($second['occupiedStartsAt'] >= $first['occupiedEndsAt']) {
+                if ($second['startsAt'] >= $first['endsAt']) {
                     break;
                 }
-                $startsAt = max($first['occupiedStartsAt'], $second['occupiedStartsAt']);
-                $endsAt = min($first['occupiedEndsAt'], $second['occupiedEndsAt']);
+                $startsAt = max($first['startsAt'], $second['startsAt']);
+                $endsAt = min($first['endsAt'], $second['endsAt']);
                 if ($startsAt >= $endsAt || ($now !== null && $endsAt <= $now)) {
                     continue;
                 }
@@ -47,7 +47,6 @@ final class Conflicts
                     'secondId' => $second['id'],
                     'startsAt' => $startsAt,
                     'endsAt' => $endsAt,
-                    'buffersOnly' => $first['startsAt'] >= $second['endsAt'] || $second['startsAt'] >= $first['endsAt'],
                 ];
             }
         }
@@ -59,7 +58,7 @@ final class Conflicts
     /**
      * Regroupe en grappes les rendez-vous reliés par au moins une superposition.
      *
-     * @param list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, buffersOnly: bool}> $conflicts
+     * @param list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable}> $conflicts
      * @return list<list<string>>
      */
     public static function group(array $conflicts): array
@@ -97,21 +96,19 @@ final class Conflicts
     /**
      * Les superpositions encore à venir, lues en une seule requête.
      *
-     * @return array{conflicts: list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, buffersOnly: bool}>, groups: list<list<string>>}
+     * @return array{conflicts: list<array{firstId: string, secondId: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable}>, groups: list<list<string>>}
      */
     public static function upcoming(PDO $pdo, DateTimeImmutable $now): array
     {
         $rows = Sql::rows(
             $pdo,
-            "SELECT id, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, status FROM appointment WHERE status = 'CONFIRMED' AND occupiedEndsAt > ? ORDER BY occupiedStartsAt, id",
+            "SELECT id, startsAt, endsAt, status FROM appointment WHERE status = 'CONFIRMED' AND endsAt > ? ORDER BY startsAt, id",
             [LocalTime::toDatabase($now)],
         );
         $intervals = array_map(static fn (array $row): array => [
             'id' => Row::string($row, 'id'),
             'startsAt' => LocalTime::fromDatabase(Row::string($row, 'startsAt')),
             'endsAt' => LocalTime::fromDatabase(Row::string($row, 'endsAt')),
-            'occupiedStartsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedStartsAt')),
-            'occupiedEndsAt' => LocalTime::fromDatabase(Row::string($row, 'occupiedEndsAt')),
             'status' => Row::string($row, 'status'),
         ], $rows);
         $conflicts = self::find($intervals, $now);

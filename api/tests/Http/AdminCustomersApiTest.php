@@ -156,4 +156,18 @@ final class AdminCustomersApiTest extends ApiTestCase
         self::assertSame(4, self::at($body, 'profile.totalAppointments'));
         self::assertSame(2, self::at(self::json($this->call('GET', '/api/admin/search/customers?query=mull')), 'result.customers.0._count.appointments'));
     }
+
+    public function testKeepsAllergiesOnTheProfileAndErasesThemWithThePerson(): void
+    {
+        $form = ['firstName' => 'Léa', 'lastName' => 'Müller', 'email' => 'lea@example.ch', 'phone' => '079 123 45 67', 'allergies' => 'Latex, noix'];
+        self::assertSame(200, $this->call('POST', '/api/admin/customers/lea', $form)->getStatusCode());
+
+        self::assertSame('Latex, noix', self::at(self::json($this->call('GET', '/api/admin/customers/lea')), 'profile.customer.allergies'));
+        // L'historique dit qu'elles ont changé, jamais ce qu'elles sont.
+        self::assertSame(1, $this->rowCount('audit_event', "changes LIKE '%\"allergiesChanged\":true%'"));
+        self::assertSame(0, $this->rowCount('audit_event', "changes LIKE '%Latex%'"));
+
+        \Arbeaute\Admin\AdminData::anonymize($this->pdo, 'lea', \Arbeaute\Admin\AdminData::anonymizationConfirmation(0));
+        self::assertSame(0, $this->rowCount('customer', 'allergies IS NOT NULL'));
+    }
 }

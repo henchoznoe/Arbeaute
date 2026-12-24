@@ -35,7 +35,6 @@ interface RescheduleResponse {
     name: string
     startsAt: string
     endsAt: string
-    buffersOnly: boolean
   }[]
   days: Record<string, DayAvailability>
 }

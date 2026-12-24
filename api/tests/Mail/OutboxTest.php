@@ -188,7 +188,7 @@ final class OutboxTest extends DatabaseTestCase
         $pdo = $this->pdo;
         $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
         [$first, $second] = array_map(fn (string $id): Appointment => Appointment::find($this->pdo, $id) ?? self::fail(), ['rdv', 'rdv2']);
-        $request = new LateRequest('dem', 'svc', 'cus', new DateTimeImmutable('2026-08-17T06:00:00.000Z'), 'Soin', 'Visage', 9_000, 30, 0, 0, null, false, null, 'PENDING', null, null);
+        $request = new LateRequest('dem', 'svc', 'cus', new DateTimeImmutable('2026-08-17T06:00:00.000Z'), 'Soin', 'Visage', 9_000, 30, null, false, null, 'PENDING', null, null);
 
         $notifier->appointmentConfirmed($first);
         $notifier->appointmentSeriesConfirmed([$first, $second]);

@@ -8,16 +8,12 @@ const appointment = (
   id: string,
   start: string,
   end: string,
-  preparation = 0,
-  cleanup = 0,
   status = 'CONFIRMED',
 ) => ({
   id,
   startsAt: new Date(start),
   endsAt: new Date(end),
   status,
-  occupiedStartsAt: new Date(new Date(start).getTime() - preparation * 60_000),
-  occupiedEndsAt: new Date(new Date(end).getTime() + cleanup * 60_000),
 })
 const a = appointment('a', '2026-09-05T08:00Z', '2026-09-05T09:00Z')
 
@@ -45,9 +41,8 @@ describe('superpositions', () => {
       ]),
     ).toEqual([])
   })
-  it('distingue le rangement d’un soin superposé et retire un conflit passé', () => {
-    const b = appointment('b', '2026-09-05T09:00Z', '2026-09-05T10:00Z', 15)
-    expect(findAppointmentConflicts([a, b])[0].buffersOnly).toBe(true)
+  it('retire un conflit passé', () => {
+    const b = appointment('b', '2026-09-05T08:45Z', '2026-09-05T10:00Z')
     expect(
       findAppointmentConflicts([a, b], new Date('2026-09-05T09:00Z')),
     ).toEqual([])
@@ -58,10 +53,10 @@ describe('superpositions', () => {
   it('détecte le passage de minuit en heure suisse', () => {
     expect(
       findAppointmentConflicts([
-        appointment('a', '2026-09-05T21:30Z', '2026-09-05T21:55Z', 0, 20),
+        appointment('a', '2026-09-05T21:30Z', '2026-09-05T22:15Z'),
         appointment('b', '2026-09-05T22:00Z', '2026-09-05T22:30Z'),
-      ])[0].buffersOnly,
-    ).toBe(true)
+      ]),
+    ).toHaveLength(1)
   })
   it('ne confond pas les deux 02:30 au passage à l’heure d’hiver', () => {
     expect(

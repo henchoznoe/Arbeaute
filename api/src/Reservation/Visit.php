@@ -59,21 +59,13 @@ final class Visit
     }
 
     /**
-     * La visite vue comme un seul soin : la préparation du premier, le
-     * rangement du dernier, et tout le reste dans la durée.
+     * La visite vue comme un seul soin, qui dure autant que tous.
      *
      * @param non-empty-list<ServiceTimings> $services
      */
     public static function timings(array $services): ServiceTimings
     {
-        $offsets = self::offsets($services);
-        $last = $services[count($services) - 1];
-
-        return new ServiceTimings(
-            $offsets[count($offsets) - 1] + $last->durationMinutes,
-            $services[0]->preparationMinutes,
-            $last->cleanupMinutes,
-        );
+        return new ServiceTimings(array_sum(array_column($services, 'durationMinutes')));
     }
 
     /**
@@ -85,13 +77,10 @@ final class Visit
     public static function offsets(array $services): array
     {
         $offsets = [];
-        $end = null;
-        $cleanup = 0;
+        $elapsed = 0;
         foreach ($services as $service) {
-            $offset = $end === null ? 0 : $end + $cleanup + $service->preparationMinutes;
-            $offsets[] = $offset;
-            $end = $offset + $service->durationMinutes;
-            $cleanup = $service->cleanupMinutes;
+            $offsets[] = $elapsed;
+            $elapsed += $service->durationMinutes;
         }
 
         return $offsets;

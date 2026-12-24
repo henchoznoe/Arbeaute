@@ -16,8 +16,7 @@ use PDO;
  */
 final class PublicCatalog
 {
-    private const string SERVICE_FIELDS = 's.id, s.slug, s.name, s.description, s.preparationAdvice, s.contraindications, s.expectedResults, s.aftercareAdvice,
-        s.faqQuestion1, s.faqAnswer1, s.faqQuestion2, s.faqAnswer2, s.faqQuestion3, s.faqAnswer3,
+    private const string SERVICE_FIELDS = 's.id, s.slug, s.name, s.description,
         s.durationMinutes, s.priceCents, s.priceNote, s.imageUrl, s.imageDisplayMode, s.consentFormUrl, s.isBookable';
 
     /**
@@ -133,16 +132,11 @@ final class PublicCatalog
      */
     private static function service(array $row): array
     {
-        $service = [
+        return [
             'id' => Row::string($row, 'id'),
             'slug' => Row::string($row, 'slug'),
             'name' => Row::string($row, 'name'),
-        ];
-        foreach (['description', 'preparationAdvice', 'contraindications', 'expectedResults', 'aftercareAdvice', 'faqQuestion1', 'faqAnswer1', 'faqQuestion2', 'faqAnswer2', 'faqQuestion3', 'faqAnswer3'] as $field) {
-            $service[$field] = Row::nullableString($row, $field);
-        }
-
-        return $service + [
+            'description' => Row::nullableString($row, 'description'),
             'durationMinutes' => Row::int($row, 'durationMinutes'),
             'priceCents' => Row::int($row, 'priceCents'),
             'priceNote' => Row::nullableString($row, 'priceNote'),

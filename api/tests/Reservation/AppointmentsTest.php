@@ -60,10 +60,10 @@ final class AppointmentsTest extends DatabaseTestCase
         ];
     }
 
-    /** Une heure avec dix minutes de préparation : enchaîné à `svc`, il commence 40 minutes après lui. */
+    /** Une heure, enchaînée aux 30 minutes de `svc`. */
     private function browService(): void
     {
-        $this->service('sourcils', ['categoryId' => 'cat', 'durationMinutes' => 60, 'preparationMinutes' => 10]);
+        $this->service('sourcils', ['categoryId' => 'cat', 'durationMinutes' => 60]);
     }
 
     /**
@@ -194,7 +194,7 @@ final class AppointmentsTest extends DatabaseTestCase
 
         self::assertCount(1, $result['visits']);
         $visit = $result['visits'][0];
-        self::assertSame([self::MONDAY_8, '2026-08-10T06:40:00.000Z'], self::hours($visit));
+        self::assertSame([self::MONDAY_8, '2026-08-10T06:30:00.000Z'], self::hours($visit));
         self::assertSame(['svc', 'sourcils'], array_column($visit, 'serviceId'));
         self::assertNotNull($visit[0]->visitId);
         self::assertSame([$visit[0]->visitId, $visit[0]->visitId], array_column($visit, 'visitId'));
@@ -212,7 +212,7 @@ final class AppointmentsTest extends DatabaseTestCase
         $visits = $this->appointments->book(self::booking([['2026-08-17T06:00:00.000Z', ['svc', 'sourcils']], [self::MONDAY_8, ['svc']]]), self::earlySunday())['visits'];
 
         // Reçues dans le désordre, rendues par heure.
-        self::assertSame([[self::MONDAY_8], ['2026-08-17T06:00:00.000Z', '2026-08-17T06:40:00.000Z']], array_map(self::hours(...), $visits));
+        self::assertSame([[self::MONDAY_8], ['2026-08-17T06:00:00.000Z', '2026-08-17T06:30:00.000Z']], array_map(self::hours(...), $visits));
         self::assertNull($visits[0][0]->visitId);
         self::assertNotNull($visits[1][0]->visitId);
         self::assertNotNull($visits[0][0]->bookingId);
@@ -258,8 +258,8 @@ final class AppointmentsTest extends DatabaseTestCase
     {
         $this->browService();
 
-        // 10 h – 11 h 40, alors que la matinée finit à 11 h 30.
-        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([['2026-08-10T08:00:00.000Z', ['svc', 'sourcils']]]), self::earlySunday()), 0);
+        // 10 h 15 – 11 h 45, alors que la matinée finit à 11 h 30.
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $this->appointments->book(self::booking([['2026-08-10T08:15:00.000Z', ['svc', 'sourcils']]]), self::earlySunday()), 0);
 
         self::assertSame(0, $this->rowCount('appointment'));
     }

@@ -186,6 +186,7 @@ const changeFieldLabels: Record<string, string> = {
   updatedAppointments: 'Rendez-vous à venir actualisés',
   noteChanged: 'Note modifiée',
   preferencesChanged: 'Préférences modifiées',
+  allergiesChanged: 'Allergies modifiées',
   sourceCustomerId: 'Client source',
   sourceAppointmentCount: 'Rendez-vous fusionnés',
   sessionDetached: 'Séance sortie du forfait',

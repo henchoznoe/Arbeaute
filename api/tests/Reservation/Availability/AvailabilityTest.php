@@ -62,9 +62,9 @@ final class AvailabilityTest extends TestCase
         return in_array($label, self::labels($slots), true);
     }
 
-    private static function appointment(string $startsAt, string $endsAt, int $preparation = 0, int $cleanup = 0): BookedAppointment
+    private static function appointment(string $startsAt, string $endsAt): BookedAppointment
     {
-        return new BookedAppointment(self::at($startsAt), self::at($endsAt), $preparation, $cleanup);
+        return new BookedAppointment(self::at($startsAt), self::at($endsAt));
     }
 
     // public availability
@@ -111,14 +111,16 @@ final class AvailabilityTest extends TestCase
         }
     }
 
-    public function testAccountsForPreparationCleanupAndExistingAppointments(): void
+    public function testLeavesRoomForExistingAppointmentsOnly(): void
     {
-        $loader = new FakeWindowLoader(preparationMinutes: 15, cleanupMinutes: 15, appointments: [self::appointment('2026-08-10T06:30:00.000Z', '2026-08-10T07:00:00.000Z')]);
+        $loader = new FakeWindowLoader(appointments: [self::appointment('2026-08-10T06:30:00.000Z', '2026-08-10T07:00:00.000Z')]);
         $slots = (new Availability($loader))->slotsForDay(self::day(self::MONDAY), self::earlySunday(), BookingSettings::defaults());
 
-        self::assertFalse(self::hasLabel($slots, '08:00'));
+        // De 8:30 à 9:00 : on peut finir juste avant et reprendre juste après.
+        self::assertTrue(self::hasLabel($slots, '08:00'));
         self::assertFalse(self::hasLabel($slots, '08:15'));
-        self::assertTrue(self::hasLabel($slots, '09:15'));
+        self::assertFalse(self::hasLabel($slots, '08:45'));
+        self::assertTrue(self::hasLabel($slots, '09:00'));
     }
 
     public function testAppliesClosuresAndExceptionalOpenings(): void
@@ -147,17 +149,6 @@ final class AvailabilityTest extends TestCase
         $slots = (new Availability(new FakeWindowLoader()))->slotsForDay(self::day(self::MONDAY), self::at('2026-08-10T05:59:00.000Z'), $settings);
 
         self::assertSame(['08:00', '08:20', '08:40'], array_slice(self::labels($slots), 0, 3));
-    }
-
-    public function testKeepsPreparationAndCleanupInsideOpeningsWithACustomInterval(): void
-    {
-        $loader = new FakeWindowLoader(durationMinutes: 40, preparationMinutes: 10, cleanupMinutes: 10, weekly: [new WeeklyRange(1, 480, 600)]);
-        $settings = new BookingSettings(minBookingNoticeHours: 0, bookingHorizonMonths: 1, slotIntervalMinutes: 20);
-        $slots = (new Availability($loader))->slotsForDay(self::day(self::MONDAY), self::earlySunday(), $settings);
-
-        self::assertFalse(self::hasLabel($slots, '08:00'));
-        self::assertTrue(self::hasLabel($slots, '08:20'));
-        self::assertFalse(self::hasLabel($slots, '09:20'));
     }
 
     // heures sur demande
@@ -232,7 +223,7 @@ final class AvailabilityTest extends TestCase
     /** @return list<BookedAppointment> */
     private static function batchAppointments(): array
     {
-        return [self::appointment('2026-08-10T06:30:00.000Z', '2026-08-10T07:00:00.000Z', 15, 15)];
+        return [self::appointment('2026-08-10T06:30:00.000Z', '2026-08-10T07:00:00.000Z')];
     }
 
     /** @return list<ExceptionPeriod> */

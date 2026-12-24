@@ -15,7 +15,7 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 3. ~~**B1 à B9** : les bugs.~~ Faits.
 4. **C1, C2** : le forfait d'épilation et les textes des soins, sans code.
 5. **G1 à G3** : fiche Google, ancien site et annuaires, sans code.
-6. **A1, A2** : prévenir Arzu, et accepter une personne sans e-mail.
+6. **A2** : accepter une personne sans e-mail.
 
 ## Rappels et règle d'annulation
 
@@ -113,21 +113,26 @@ B1 à B9 : corrigés dans la [PR 10](https://github.com/henchoznoe/Arbeaute/pull
       `/api/health` annonce la version « dev » ; un commentaire du code renvoie à
       un `SECURITY.md` qui n'existe pas.
 
+- [ ] **B10. Erreur 500 sous plusieurs demandes à la fois.** _Vu en production._
+      Le 24.12.2026, une lecture sur quelques-unes envoyées en même temps a échoué ;
+      une par une, toutes passent. Peut-être la limite de connexions à la base chez
+      Hostinger : regarder le journal d'erreurs de l'API.
+- [ ] **B11. Supprimer les colonnes devenues inutiles.** Taille M, à livrer après la
+      mise en ligne de A4 et A5. Dans `service` : les temps, conseils et questions ;
+      dans `appointment` et `appointment_request` : les temps ; et `occupiedStartsAt`
+      et `occupiedEndsAt`, en réécrivant les triggers sur les heures du soin.
+
 ## Pour Arzu
 
-- [ ] **A1. Être prévenue d'une réservation ou d'une annulation.** _Lu._ Taille M.
-      Aujourd'hui, seules les demandes de dernière minute lui écrivent. Le plus
-      utile : une notification sur son téléphone, l'administration étant déjà
-      installable. Plus simple : un e-mail, seulement pour aujourd'hui et demain.
 - [ ] **A2. Ajouter quelqu'un sans adresse e-mail.** _Lu._ Taille G. L'e-mail est
       obligatoire même pour un rendez-vous pris par téléphone, ce qui pousse à
       inventer une adresse. L'adresse sert d'identité partout : à concevoir.
 - [ ] **A3. Plusieurs soins en une fois.** _Lu._ Taille M. Les clients le peuvent,
       Arzu non. C'était la « deuxième étape » prévue.
-- [ ] **A4. Notes visibles sur le rendez-vous.** _Lu._ Taille P. Allergies et
-      préférences ne se voient qu'en ouvrant la fiche du client.
-- [ ] **A5. Repères dans l'agenda.** _Lu._ Taille P. Remarque du client, première
-      visite, formulaire à signer, absences passées.
+- [x] **A4. Notes visibles sur le rendez-vous**, avec un champ « Allergies » à
+      part.
+- [x] **A5. Repères dans l'agenda** : allergies, formulaire à signer, premier
+      rendez-vous, absences passées, remarque, note.
 - [ ] **A6. Bloquer un moment depuis l'agenda.** _Lu._ Taille M. Toucher une heure
       libre ne propose qu'un rendez-vous. Ajouter « Pause ou absence ».
 - [ ] **A7. Suivre les paiements.** _Lu._ Taille G. Noter « payé », comment et
@@ -196,8 +201,8 @@ Se règle dans l'administration, sans développement.
       un forfait par zone. Le soin du dos à l'argile y figure sans doute par
       erreur.
 - [ ] **C2. Textes des soins.** _Lu._ **27 soins sur 38 n'ont aucune
-      description**, et aucun n'a de conseils, de contre-indications ni de
-      questions fréquentes. Les champs existent et la page les affiche déjà.
+      description**. Conseils et contre-indications vont dans ce même texte, dont
+      les retours à la ligne s'affichent.
       Commencer par l'épilation laser, puis le microblading, les peelings et
       l'onglerie. Je peux préparer des brouillons ; Arzu doit valider tout ce qui
       touche à la santé.
@@ -268,4 +273,8 @@ premier sur son nom.
 
 - Comptes séparés pour l'administration et journal des connexions (24.12.2026).
 - Garder le texte des e-mails envoyés (24.12.2026).
+- Prévenir Arzu des réservations, par e-mail, SMS ou notification : elle préfère
+  ouvrir l'agenda (24.12.2026).
+- Temps avant et après un soin, conseils et questions fréquentes par prestation :
+  retirés, Arzu ne s'en sert pas (24.12.2026).
 - Tests de bout en bout dans un navigateur (`AGENTS.md`).

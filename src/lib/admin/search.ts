@@ -24,4 +24,5 @@ export interface AdminCustomer {
   lastSeenAt: string
   internalNote: string | null
   preferences: string | null
+  allergies: string | null
 }

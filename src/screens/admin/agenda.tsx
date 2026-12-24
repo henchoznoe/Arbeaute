@@ -22,8 +22,6 @@ const AgendaScreen = () => {
     ...appointment,
     startsAt: new Date(appointment.startsAt),
     endsAt: new Date(appointment.endsAt),
-    occupiedStartsAt: new Date(appointment.occupiedStartsAt),
-    occupiedEndsAt: new Date(appointment.occupiedEndsAt),
     recognisedPackage:
       appointment.recognisedPackagePriceCents === null
         ? null
@@ -49,10 +47,6 @@ const AgendaScreen = () => {
         visitId: appointment.visitId,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,
-        occupiedStartsAt: appointment.occupiedStartsAt,
-        occupiedEndsAt: appointment.occupiedEndsAt,
-        preparationMinutes: appointment.preparationMinutes,
-        cleanupMinutes: appointment.cleanupMinutes,
         customerName: [
           appointment.customerFirstName,
           appointment.customerLastName,
@@ -73,6 +67,7 @@ const AgendaScreen = () => {
           .join(' · '),
         source: appointment.source,
         status: appointment.status,
+        markers: appointment.markers,
       })),
     }),
   )

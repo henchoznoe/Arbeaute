@@ -112,8 +112,6 @@ final readonly class Appointments
                 'serviceName' => $service->name,
                 'priceCents' => $service->priceCents,
                 'durationMinutes' => $service->durationMinutes,
-                'preparationMinutes' => $service->preparationMinutes,
-                'cleanupMinutes' => $service->cleanupMinutes,
                 'createdAt' => $now,
                 'startsAt' => $visit['startsAt']->modify("+{$offsets[$position]} minutes"),
                 'hasRealdeals' => $withRealdeals,

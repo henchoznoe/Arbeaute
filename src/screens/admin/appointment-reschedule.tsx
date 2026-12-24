@@ -45,10 +45,7 @@ const RescheduleScreen = () => {
         <Notice tone="danger" className="mt-5">
           {conflicts.map(conflict => (
             <p key={`${conflict.name}-${conflict.startsAt}`}>
-              {conflict.buffersOnly
-                ? 'L’installation ou le rangement déborde sur '
-                : 'En même temps que '}
-              {conflict.name},{' '}
+              En même temps que {conflict.name},{' '}
               {formatUpcomingMoment(new Date(conflict.startsAt))} (jusqu’à{' '}
               {formatSlotTime(new Date(conflict.endsAt))})
             </p>
