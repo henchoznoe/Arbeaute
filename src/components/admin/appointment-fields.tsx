@@ -1,4 +1,5 @@
 import { FormField, formControlClass } from '@/components/ui/form-field'
+import { isAdminAppointmentTime } from '@/lib/admin/agenda-timeline'
 
 export interface AppointmentPerson {
   firstName: string
@@ -95,7 +96,9 @@ export const DateTimeFields = ({
         id="appointment-time"
         name="time"
         type="time"
-        step={900}
+        // Le navigateur compte le pas depuis la valeur de départ : 14:20, second
+        // soin d'une visite, interdirait 14:30. L'API vérifie le quart d'heure.
+        step={time && !isAdminAppointmentTime(time) ? 60 : 900}
         required
         defaultValue={time}
         className={formControlClass}

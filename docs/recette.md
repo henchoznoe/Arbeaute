@@ -60,6 +60,25 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 - [ ] Achat d'un forfait avec son premier rendez-vous, puis une séance depuis « Utiliser mon forfait ».
 - [ ] Un bon Realdeals sur un soin qui l'accepte.
 
+**Plusieurs soins et plusieurs dates** (à 375 px et sur ordinateur)
+
+- [ ] « Ajouter un autre soin », jusqu'à trois : les heures proposées laissent place à la durée totale, le bouton disparaît au troisième, la relecture donne l'heure de chaque soin.
+- [ ] Retirer un soin ou en ajouter un après avoir choisi l'heure : l'heure est oubliée, il faut la rechoisir.
+- [ ] « Ajouter une autre date », jusqu'à quatre : les dates sont triées, chacune se modifie ou se retire, une heure déjà choisie n'est plus proposée.
+- [ ] Confirmer deux dates : un seul e-mail, un `.ics` à deux événements ; à l'écran, « Apple, Outlook ou autre », « Copier les détails » et « Enregistrer en PDF » reprennent les deux dates, sans bouton Google Agenda.
+- [ ] Faire prendre une des heures ailleurs avant de confirmer : retour au calendrier de cette date avec le message, les autres dates et les coordonnées sont gardées, rien n'est réservé.
+- [ ] Un bon Realdeals sur un seul des soins : la mention reste sur ce soin, la relecture annonce le prix « et bon Realdeals ».
+- [ ] Un soin compris dans un forfait actif, parmi plusieurs : « Retirer ce soin » ou le lien vers le forfait ; « Continuer » attend.
+- [ ] Une heure sur demande : un seul soin et une seule date, pas de bouton d'ajout.
+- [ ] Réserver un seul soin à une seule date : mêmes étapes, même écran final et même e-mail qu'avant.
+
+**Mes rendez-vous, avec plusieurs soins**
+
+- [ ] Une carte par date, avec chaque soin, son heure et son prix.
+- [ ] « Déplacer » : tous les soins suivent la nouvelle heure ; une autre date de la même réservation ne bouge pas.
+- [ ] « Annuler » propose tout le rendez-vous ou un soin ; la confirmation dit ce qui est gardé et la nouvelle heure d'arrivée. « Ne rien annuler » ne change rien.
+- [ ] Après l'annulation du soin du milieu, « Déplacer » à la même heure d'arrivée resserre les soins restants.
+
 **Administration** (comparer avec la production Vercel sur quelques fiches)
 
 - [ ] Agenda semaine et jour : les rendez-vous importés sont là, aux bonnes heures.
@@ -69,9 +88,18 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 - [ ] Prestations : modifier un prix, envoyer une photo ; « Le site les montrera dans quelques minutes » s’affiche, puis le site affiche le nouveau prix.
 - [ ] Historique, Fichiers et sauvegardes (un téléchargement de chaque type), E-mails envoyés.
 
+**Administration, avec plusieurs soins**
+
+- [ ] Agenda semaine et jour : un fil relie les soins d'une même date ; le bilan compte cette date pour un rendez-vous.
+- [ ] Fiche d'un soin : « Dans la même visite » liste les autres.
+- [ ] Annuler ou noter une absence : « Toute la visite » est cochée ; « Ce soin seulement » laisse les autres. Une annulation envoie un seul e-mail, une absence aucun.
+- [ ] Déplacer : « Toute la visite » par défaut ; changer de portée efface l'heure choisie.
+- [ ] Corriger le téléphone d'un second soin qui ne commence pas au quart d'heure (14:20 par exemple) : enregistré sans refus d'heure.
+
 **Tâches planifiées** (lancées à la main par SSH, puis vérifiées dans les journaux des crons)
 
 - [ ] `outbox`, `reminders` (rappels redirigés vers toi), `weekly-digest`, `backup` (archive dans `domains/<x>.hostingersite.com/backups`), `publish`.
+- [ ] `reminders` avec une visite de deux soins prévue le lendemain : un seul message, qui liste les deux soins ; relancée, la tâche n'en prépare pas d'autre.
 
 **Délivrabilité**
 

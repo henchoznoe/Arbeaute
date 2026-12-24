@@ -7,7 +7,9 @@ namespace Arbeaute\Mail;
 use Arbeaute\Config;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\Id;
 use DateTimeImmutable;
 use PDO;
@@ -44,12 +46,14 @@ final class Outbox
         array $attachments = [],
         ?DateTimeImmutable $appointmentStartsAt = null,
         ?string $deduplicationKey = null,
+        ?string $visitSignature = null,
     ): ?string {
         $id = Id::generate();
         $payload = json_encode([
             'text' => $mail['text'],
             'html' => $mail['html'],
             'attachments' => array_map(static fn (array $attachment): array => [...$attachment, 'content' => base64_encode($attachment['content'])], $attachments),
+            ...($visitSignature === null ? [] : ['visitSignature' => $visitSignature]),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $inserted = Sql::run(
             $pdo,
@@ -90,7 +94,7 @@ final class Outbox
         $retryBefore = LocalTime::toDatabase($now->modify('-' . self::RETRY_MINUTES . ' minutes'));
         $rows = Sql::rows(
             $pdo,
-            "SELECT id, kind, recipient, subject, appointmentId, appointmentStartsAt, attempts, payload FROM email_delivery
+            "SELECT id, kind, recipient, subject, appointmentId, appointmentStartsAt, deduplicationKey, attempts, payload FROM email_delivery
               WHERE status = 'PENDING' AND payload IS NOT NULL AND attempts < ? AND (attempts = 0 OR updatedAt < ?)
               ORDER BY createdAt, id LIMIT " . max(1, $limit),
             [self::MAX_ATTEMPTS, $retryBefore],
@@ -103,10 +107,29 @@ final class Outbox
             }
             $id = Row::string($row, 'id');
             $attempts = Row::int($row, 'attempts');
-            if (Row::string($row, 'kind') === 'APPOINTMENT_REMINDER' && !self::reminderStillValid($pdo, $row, $now)) {
-                // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
-                Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts]);
-                continue;
+            if (Row::string($row, 'kind') === 'APPOINTMENT_REMINDER') {
+                $key = explode('/', Row::nullableString($row, 'deduplicationKey') ?? '');
+                $visitId = ($key[1] ?? '') === 'visit' ? $key[2] ?? null : null;
+                $valid = $visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now);
+                if (!$valid) {
+                    // Supprimer et refaire vont ensemble : une panne entre les deux perdrait le rappel.
+                    try {
+                        Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
+                            // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
+                            $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
+                            // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
+                            $startsAt = Row::nullableString($row, 'appointmentStartsAt');
+                            if ($deleted === 1 && $visitId !== null) {
+                                ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
+                            }
+                        });
+                    } catch (Throwable $exception) {
+                        // Le rappel reste en file ; il ne doit pas retenir les confirmations.
+                        error_log('reminder.requeue_failed: ' . $exception::class);
+                        $report['failed']++;
+                    }
+                    continue;
+                }
             }
             $claimed = Sql::run($pdo, "UPDATE email_delivery SET attempts = attempts + 1, updatedAt = ? WHERE id = ? AND status = 'PENDING' AND attempts = ?", [LocalTime::toDatabase($now), $id, $attempts])->rowCount();
             if ($claimed !== 1) {
@@ -139,6 +162,16 @@ final class Outbox
         }
 
         return $report;
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function visitReminderStillValid(PDO $pdo, array $row, string $visitId, DateTimeImmutable $now): bool
+    {
+        $payload = json_decode(Row::string($row, 'payload'), true);
+        $members = Visit::membersOf($pdo, $visitId);
+
+        return $members !== [] && $members[0]->startsAt > $now
+            && is_array($payload) && ($payload['visitSignature'] ?? null) === ScheduledMail::visitSignature($members);
     }
 
     /** @param array<string, mixed> $row */

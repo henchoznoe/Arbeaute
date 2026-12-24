@@ -17,6 +17,11 @@ interface AdminTimelineException extends TimelineInterval {
 
 interface AdminTimelineAppointment extends TimelineInterval {
   id: string
+  visitId: string | null
+  /** Place parmi les soins confirmés d'une même visite qui se suivent. */
+  visitLink: 'none' | 'start' | 'middle' | 'end'
+  /** Le soin qui suit dans la visite, s'il est relié à celui-ci. */
+  nextInVisitId: string | null
   startsAt: Date
   occupiedStartMinute: number
   occupiedEndMinute: number
@@ -61,6 +66,7 @@ interface ExceptionInput {
 
 interface AppointmentInput {
   id: string
+  visitId?: string | null
   startsAt: Date
   endsAt: Date
   occupiedStartsAt: Date
@@ -144,6 +150,37 @@ const getTimelineBounds = (
   }
 }
 
+/**
+ * Chaque soin confirmé et le suivant de sa visite. Un trou ne coupe pas le
+ * lien ; un autre rendez-vous qui commence dans ce trou, si. Superposé au
+ * premier soin, il ne s'est pas glissé entre les deux.
+ */
+const linkVisits = (
+  appointments: (TimelineInterval & {
+    id: string
+    visitId: string | null
+    status: AppointmentStatus
+  })[],
+): Map<string, string> => {
+  const confirmed = appointments
+    .filter(appointment => appointment.status === 'CONFIRMED')
+    .sort((first, second) => first.startMinute - second.startMinute)
+  const links = new Map<string, string>()
+  for (const [index, current] of confirmed.entries()) {
+    const next = confirmed
+      .slice(index + 1)
+      .find(other => current.visitId && other.visitId === current.visitId)
+    const cut = confirmed.some(
+      other =>
+        next &&
+        other.startMinute >= current.endMinute &&
+        other.startMinute < next.startMinute,
+    )
+    if (next && !cut) links.set(current.id, next.id)
+  }
+  return links
+}
+
 export const buildAdminTimelineDay = ({
   dateKey,
   today,
@@ -180,6 +217,7 @@ export const buildAdminTimelineDay = ({
     )
     .map(appointment => ({
       id: appointment.id,
+      visitId: appointment.visitId ?? null,
       startsAt: appointment.startsAt,
       startMinute: minuteInDay(appointment.startsAt, dateKey),
       endMinute: minuteInDay(appointment.endsAt, dateKey),
@@ -196,7 +234,11 @@ export const buildAdminTimelineDay = ({
       hasVisualOverlap: false,
     }))
   const conflicts = findAppointmentConflicts(appointments)
+  const visitLinks = linkVisits(mappedAppointments)
+  const linkedToPrevious = new Set(visitLinks.values())
   const timelineAppointments = mappedAppointments.map(appointment => {
+    const nextInVisitId = visitLinks.get(appointment.id) ?? null
+    const hasPrevious = linkedToPrevious.has(appointment.id)
     const related = conflicts.filter(
       conflict =>
         (conflict.firstId === appointment.id ||
@@ -206,6 +248,14 @@ export const buildAdminTimelineDay = ({
     )
     return {
       ...appointment,
+      nextInVisitId,
+      visitLink: hasPrevious
+        ? nextInVisitId
+          ? ('middle' as const)
+          : ('end' as const)
+        : nextInVisitId
+          ? ('start' as const)
+          : ('none' as const),
       hasVisualOverlap: related.length > 0,
       conflicts: related.map(conflict => ({
         appointmentId:

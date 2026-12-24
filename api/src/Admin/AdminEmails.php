@@ -12,6 +12,7 @@ use Arbeaute\Mail\Outbox;
 use Arbeaute\Notifications\MailNotifier;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\Clock;
 use PDO;
 
@@ -43,7 +44,13 @@ final class AdminEmails
         ];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Pour un rendez-vous : aussi les envois des autres soins de sa visite, et
+     * la confirmation commune aux dates réservées avec lui, tant qu'elles sont
+     * au même client.
+     *
+     * @return list<array<string, mixed>>
+     */
     public static function deliveries(PDO $pdo, ?string $appointmentId, int $limit): array
     {
         return array_map(static fn (array $row): array => [
@@ -58,8 +65,12 @@ final class AdminEmails
         ], Sql::rows(
             $pdo,
             'SELECT id, kind, status, recipient, error, attempts, appointmentId, createdAt FROM email_delivery'
-            . ($appointmentId === null ? '' : ' WHERE appointmentId = ?') . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
-            $appointmentId === null ? [] : [$appointmentId],
+            . ($appointmentId === null ? '' : " WHERE appointmentId = ?
+                OR appointmentId IN (SELECT m.id FROM appointment t JOIN appointment m ON m.visitId = t.visitId WHERE t.id = ?)
+                OR (kind = 'BOOKING_CONFIRMATION' AND appointmentId IN (
+                    SELECT m.id FROM appointment t JOIN appointment m ON m.bookingId = t.bookingId AND m.customerId = t.customerId WHERE t.id = ?))")
+            . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
+            $appointmentId === null ? [] : [$appointmentId, $appointmentId, $appointmentId],
         ));
     }
 
@@ -90,7 +101,7 @@ final class AdminEmails
         if ($appointment === null || $appointment->customerEmail === null) {
             return ['ok' => false, 'message' => 'Le rendez-vous n’a plus d’adresse e-mail. Ajoutez-en une sur son client, puis réessayez.'];
         }
-        $built = (new MailNotifier(static fn (): PDO => $pdo, $config, $clock))->buildForAppointment($appointment, $kind);
+        $built = self::rebuild($pdo, new MailNotifier(static fn (): PDO => $pdo, $config, $clock), $appointment, $kind);
         $id = Outbox::queue($pdo, $kind, $appointment->customerEmail, $built['mail'], $appointment->id, $built['attachments']);
         Outbox::drain($pdo, $mailer, $config, $clock->now(), 5);
         $status = Sql::rows($pdo, 'SELECT status FROM email_delivery WHERE id = ?', [$id])[0]['status'] ?? null;
@@ -100,5 +111,58 @@ final class AdminEmails
             'PENDING' => ['ok' => true, 'message' => 'L’e-mail attend son tour : il partira dans quelques minutes.'],
             default => ['ok' => false, 'message' => 'L’envoi a de nouveau échoué. Réessayez plus tard ; le détail est dans la liste ci-dessous.'],
         };
+    }
+
+    /**
+     * Le message entier, tel qu'il se lit aujourd'hui : toutes les dates encore
+     * confirmées pour une confirmation, la visite pour le reste. S'il n'en
+     * reste rien, le rendez-vous seul.
+     *
+     * @return array{mail: array{subject: string, text: string, html: string}, attachments: list<array{filename: string, contentType: string, content: string}>}
+     */
+    private static function rebuild(PDO $pdo, MailNotifier $notifier, Appointment $appointment, string $kind): array
+    {
+        if ($kind === 'BOOKING_CANCELLED') {
+            // Les soins annulés au même instant que celui-ci.
+            $cancelled = $appointment->visitId === null ? [] : self::appointments(
+                $pdo,
+                "a.visitId = ? AND a.status = 'CANCELLED' AND a.cancelledAt = (SELECT cancelledAt FROM appointment WHERE id = ?)",
+                [$appointment->visitId, $appointment->id],
+            );
+
+            return $cancelled === []
+                ? $notifier->buildForAppointment($appointment, $kind)
+                : $notifier->buildCancelled($cancelled, Visit::members($pdo, $appointment));
+        }
+        if ($kind === 'BOOKING_RESCHEDULED') {
+            return $notifier->buildRescheduled(Visit::members($pdo, $appointment) ?: [$appointment]);
+        }
+        $visits = [];
+        if ($appointment->bookingId === null) {
+            $visits[] = Visit::members($pdo, $appointment) ?: [$appointment];
+        } else {
+            // Une date passée depuis à un autre client ne part pas à celui-ci.
+            foreach (self::appointments($pdo, "a.bookingId = ? AND a.customerId <=> ? AND a.status = 'CONFIRMED'", [$appointment->bookingId, $appointment->customerId]) as $member) {
+                $visits[$member->visitId ?? $member->id][] = $member;
+            }
+        }
+
+        return $notifier->buildBooking(array_values($visits) ?: [[$appointment]]);
+    }
+
+    /**
+     * @param list<?string> $parameters
+     * @return list<Appointment>
+     */
+    private static function appointments(PDO $pdo, string $where, array $parameters): array
+    {
+        return array_map(Appointment::fromRow(...), Sql::rows(
+            $pdo,
+            "SELECT a.*, c.name AS categoryName FROM appointment a
+               JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category c ON c.id = s.categoryId
+              WHERE {$where} ORDER BY a.startsAt",
+            $parameters,
+        ));
     }
 }

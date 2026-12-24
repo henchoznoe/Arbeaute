@@ -60,6 +60,9 @@ final readonly class PdoWindowLoader implements WindowLoader
             ),
         );
 
+        $excluded = $request->excludeAppointmentIds;
+        $exclusion = $excluded === [] ? '' : ' AND id NOT IN (' . implode(', ', array_fill(0, count($excluded), '?')) . ')';
+
         $appointments = array_map(
             static fn (array $row): BookedAppointment => new BookedAppointment(
                 LocalTime::fromDatabase(Row::string($row, 'startsAt')),
@@ -71,17 +74,16 @@ final readonly class PdoWindowLoader implements WindowLoader
                 $this->pdo,
                 "SELECT startsAt, endsAt, preparationMinutes, cleanupMinutes
                    FROM appointment
-                  WHERE status = 'CONFIRMED' AND startsAt < ? AND endsAt > ? AND (? IS NULL OR id <> ?)",
+                  WHERE status = 'CONFIRMED' AND startsAt < ? AND endsAt > ?{$exclusion}",
                 [
                     LocalTime::toDatabase($rangeEnd->modify('+' . self::APPOINTMENT_MARGIN)),
                     LocalTime::toDatabase($rangeStart->modify('-' . self::APPOINTMENT_MARGIN)),
-                    $request->excludeAppointmentId,
-                    $request->excludeAppointmentId,
+                    ...$excluded,
                 ],
             ),
         );
 
-        return new AvailabilityWindow($timings, $validUntil, $weekly, $exceptions, $appointments);
+        return new AvailabilityWindow($timings, $validUntil, $weekly, $exceptions, [...$appointments, ...$request->busy]);
     }
 
     /**

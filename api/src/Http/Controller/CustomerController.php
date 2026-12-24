@@ -31,6 +31,7 @@ use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\Realdeals;
 use Arbeaute\Reservation\ReservationException;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\French;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -167,13 +168,16 @@ final readonly class CustomerController
     public function moveAvailability(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $from = $request->getQueryParams()['from'] ?? null;
-        $appointment = $this->movable($request, $args['id']);
-        if ($appointment === null || !is_string($from) || !LocalTime::isDateKey($from)) {
+        if (!is_string($from) || !LocalTime::isDateKey($from)) {
             return Json::write($response, ['days' => (object) []]);
         }
         $start = LocalTime::addLocalDays($from, -PublicController::WEEK);
+        $window = $this->moveRequest($request, $args['id'], $start, LocalTime::addLocalDays($start, PublicController::WINDOW - 1));
+        if ($window === null) {
+            return Json::write($response, ['days' => (object) []]);
+        }
         $days = (new Availability(new PdoWindowLoader($this->services->pdo())))->availabilityByDate(
-            self::moveRequest($appointment, $start, LocalTime::addLocalDays($start, PublicController::WINDOW - 1)),
+            $window,
             $this->services->clock->now(),
             BookingSettings::load($this->services->pdo())->withoutLateRequests(),
         );
@@ -185,9 +189,9 @@ final readonly class CustomerController
     public function moveNextSlot(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $from = $request->getQueryParams()['from'] ?? null;
-        $appointment = $this->movable($request, $args['id']);
-        $next = $appointment === null || !is_string($from) || !LocalTime::isDateKey($from) ? null
-            : (new Availability(new PdoWindowLoader($this->services->pdo())))->nextAvailable(self::moveRequest($appointment, $from, $from), $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
+        $window = is_string($from) && LocalTime::isDateKey($from) ? $this->moveRequest($request, $args['id'], $from, $from) : null;
+        $next = $window === null ? null
+            : (new Availability(new PdoWindowLoader($this->services->pdo())))->nextAvailable($window, $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
 
         return Json::write($response, ['next' => PublicController::nextPayload($next)]);
     }
@@ -215,12 +219,17 @@ final readonly class CustomerController
         return Json::write($response, [
             'ok' => true,
             'message' => 'Votre rendez-vous a bien été déplacé.',
-            'notifiedEmail' => $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentRescheduled($moved)),
-            'calendar' => Calendar::appointment($moved->id, French::serviceLabel($moved->serviceName, $moved->categoryName), $moved->startsAt, $moved->endsAt, $now),
+            'notifiedEmail' => $this->notifySafely(fn (): ?string => count($moved) === 1 ? $this->services->notifier->appointmentRescheduled($moved[0]) : $this->services->notifier->visitRescheduled($moved)),
+            'calendar' => Calendar::visits([$moved], $now),
         ]);
     }
 
-    /** @param array{id: string} $args */
+    /**
+     * Un seul soin, sauf `scope: visit` : un ancien onglet n'annule jamais plus
+     * que ce qu'il montre.
+     *
+     * @param array{id: string} $args
+     */
     public function cancel(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $customer = $this->mutatingCustomer($request);
@@ -228,15 +237,18 @@ final readonly class CustomerController
             return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
         }
         try {
-            $cancelled = (new Appointments($this->services->pdo()))->cancel($args['id'], $customer->id, $this->services->clock->now());
+            ['cancelled' => $cancelled, 'kept' => $kept] = (new Appointments($this->services->pdo()))
+                ->cancel($args['id'], $customer->id, $this->services->clock->now(), Input::from($request)->value('scope') === 'visit');
         } catch (ReservationException) {
             return Json::write($response, ['ok' => false, 'message' => Messages::CANCEL_UNAVAILABLE], 409);
         }
 
         return Json::write($response, [
             'ok' => true,
-            'message' => 'Votre rendez-vous a bien été annulé.',
-            'notifiedEmail' => $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentCancelled($cancelled)),
+            'message' => $kept === [] ? 'Votre rendez-vous a bien été annulé.' : Messages::SERVICE_CANCELLED,
+            'notifiedEmail' => $this->notifySafely(fn (): ?string => count($cancelled) === 1 && $kept === []
+                ? $this->services->notifier->appointmentCancelled($cancelled[0])
+                : $this->services->notifier->visitCancelled($cancelled, $kept)),
         ]);
     }
 
@@ -328,24 +340,14 @@ final readonly class CustomerController
         return $this->services->rateLimiter()->check('customer-mutation', $customer->id, self::MUTATION_LIMIT, self::HOUR, $this->services->clock->now())->allowed ? $customer : null;
     }
 
-    private function movable(ServerRequestInterface $request, string $appointmentId): ?Appointment
+    /** Les heures où déplacer la visite de ce rendez-vous ; `null` si elle n'est pas déplaçable. */
+    private function moveRequest(ServerRequestInterface $request, string $appointmentId, string $from, string $to): ?WindowRequest
     {
         $customer = $this->sessionCustomer($request);
-        $appointment = $customer === null ? null : Appointment::find($this->services->pdo(), $appointmentId);
-        if ($appointment === null || $appointment->customerId !== $customer->id || $appointment->status !== 'CONFIRMED'
-            || !LocalTime::canCustomerChangeAppointment($appointment->startsAt, $this->services->clock->now())) {
-            return null;
-        }
+        $pdo = $this->services->pdo();
+        $members = $customer === null ? [] : Appointments::changeable($pdo, $appointmentId, $customer->id, $this->services->clock->now());
 
-        return $appointment;
-    }
-
-    /** Un rendez-vous pris avec un bon garde ses durées et l'échéance de son bon. */
-    private static function moveRequest(Appointment $appointment, string $from, string $to): WindowRequest
-    {
-        return $appointment->hasRealdeals
-            ? new WindowRequest($appointment->serviceId, $from, $to, $appointment->id, $appointment->timingsFromSnapshot(), validUntil: $appointment->realdealsValidUntil)
-            : new WindowRequest($appointment->serviceId, $from, $to, $appointment->id);
+        return $members === [] ? null : Visit::moveRequest($pdo, $members, $from, $to);
     }
 
     /**
@@ -376,6 +378,13 @@ final readonly class CustomerController
     private function appointmentView(array $row, DateTimeImmutable $now, bool $withCalendar): array
     {
         $appointment = Appointment::fromRow($row);
+        // Délai et agenda valent pour toute la visite ; un soin annulé n'en fait plus partie.
+        $members = $appointment->status === 'CONFIRMED' ? Visit::ownMembers($this->services->pdo(), $appointment) : [];
+        $members = $members === [] ? [$appointment] : $members;
+        // Des heures qui ne suivent plus l'enchaînement prévu : « Déplacer » les
+        // resserre. L'installation et le rangement n'en font pas partie.
+        $canTighten = array_map(static fn (Appointment $member): int => intdiv($member->startsAt->getTimestamp() - $members[0]->startsAt->getTimestamp(), 60), $members)
+            !== Visit::offsets(array_map(static fn (Appointment $member) => $member->timingsFromSnapshot(), $members));
         $packageId = Row::nullableString($row, 'customerPackageId');
         $packageName = Row::nullableString($row, 'packageNameSnapshot');
         $label = French::serviceLabel($appointment->serviceName, $appointment->categoryName);
@@ -402,19 +411,25 @@ final readonly class CustomerController
 
         return [
             'id' => $appointment->id,
+            'visitId' => $appointment->visitId,
             'serviceId' => $appointment->serviceId,
             'serviceLabel' => $label,
             'dateLabel' => French::appointmentDate($appointment->startsAt),
             'dateKey' => LocalTime::localDateKey($appointment->startsAt),
             'startsAt' => LocalTime::toIso($appointment->startsAt),
             'endsAt' => LocalTime::toIso($appointment->endsAt),
+            'canTighten' => $canTighten,
             'priceLabel' => $priceLabel,
             'state' => $state,
             'stateLabel' => ['UPCOMING' => 'Rendez-vous confirmé', 'IN_PROGRESS' => 'En cours', 'PAST' => 'Rendez-vous passé', 'CANCELLED' => 'Annulé', 'COMPLETED' => 'Terminé', 'NO_SHOW' => 'Absence'][$state],
-            'canChange' => $appointment->status === 'CONFIRMED' && LocalTime::canCustomerChangeAppointment($appointment->startsAt, $now),
-            'changeDeadlineLabel' => French::appointmentDate(LocalTime::customerChangeDeadline($appointment->startsAt)),
+            'canChange' => $appointment->status === 'CONFIRMED' && LocalTime::canCustomerChangeAppointment($members[0]->startsAt, $now),
+            'changeDeadlineLabel' => French::appointmentDate(LocalTime::customerChangeDeadline($members[0]->startsAt)),
             'bookingPath' => $bookingPath,
-            'calendar' => $withCalendar ? Calendar::appointment($appointment->id, implode(' — ', array_filter([$packageName, $label])), $appointment->startsAt, $appointment->endsAt, $now) : null,
+            'calendar' => match (true) {
+                !$withCalendar => null,
+                count($members) > 1 => Calendar::visits([$members], $now),
+                default => Calendar::appointment($appointment->visitId ?? $appointment->id, implode(' — ', array_filter([$packageName, $label])), $appointment->startsAt, $appointment->endsAt, $now),
+            },
         ];
     }
 

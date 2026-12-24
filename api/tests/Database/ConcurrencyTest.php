@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Database;
 
+use Arbeaute\Database\BookingLock;
 use Arbeaute\Database\Database;
 use Arbeaute\Database\DatabaseConfig;
 use PDO;
@@ -65,5 +66,58 @@ final class ConcurrencyTest extends DatabaseTestCase
 
         $this->insertWith($other, 'second');
         self::assertSame(1, Sql::int($this->pdo, 'SELECT COUNT(*) FROM appointment'));
+    }
+
+    /**
+     * Deux vrais processus, retenus par le verrou jusqu'à ce que tous deux
+     * soient prêts : la seconde réservation relit les heures après la première.
+     */
+    public function testTwoBookingsOfTheSameVisitLeaveExactlyOne(): void
+    {
+        $this->bookableInstitute();
+        $this->service('sourcils', ['categoryId' => 'cat', 'preparationMinutes' => 10]);
+
+        $script = <<<'PHP'
+            require 'vendor/autoload.php';
+            $pdo = Arbeaute\Database\Database::connect(Arbeaute\Database\DatabaseConfig::fromEnvironment('DB_TEST_'));
+            echo "ready\n";
+            try {
+                (new Arbeaute\Reservation\Appointments($pdo))->book([
+                    'visits' => [['startsAt' => new DateTimeImmutable('2026-08-10T06:00:00.000Z'), 'services' => [
+                        ['serviceId' => 'svc', 'hasRealdeals' => false],
+                        ['serviceId' => 'sourcils', 'hasRealdeals' => false],
+                    ]]],
+                    'firstName' => null, 'lastName' => 'Dupont', 'email' => $argv[1], 'phone' => '079 123 45 67', 'comment' => null,
+                ], new DateTimeImmutable('2026-08-09T00:00:00.000Z'));
+                echo 'BOOKED';
+            } catch (Arbeaute\Reservation\ReservationException $exception) {
+                echo $exception->reason;
+            }
+            PHP;
+
+        $this->pdo->beginTransaction();
+        BookingLock::acquire($this->pdo);
+        $processes = [];
+        $outputs = [];
+        foreach (['une@example.ch', 'autre@example.ch'] as $email) {
+            $pipes = [];
+            $process = proc_open([PHP_BINARY, '-r', $script, $email], [1 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
+            self::assertIsResource($process);
+            self::assertIsResource($pipes[1] ?? null);
+            $processes[] = $process;
+            $outputs[] = $pipes[1];
+        }
+        foreach ($outputs as $output) {
+            self::assertSame("ready\n", fgets($output));
+        }
+        $this->pdo->commit();
+
+        $results = array_map(stream_get_contents(...), $outputs);
+        array_map(proc_close(...), $processes);
+        sort($results);
+
+        self::assertSame(['BOOKED', 'SLOT_UNAVAILABLE'], $results);
+        self::assertSame(2, $this->rowCount('appointment'));
+        self::assertSame(1, $this->rowCount('customer'));
     }
 }

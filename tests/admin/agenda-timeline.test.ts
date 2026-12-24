@@ -172,6 +172,105 @@ describe('admin daily timeline', () => {
     expect(isAdminAppointmentTime('24:00')).toBe(false)
   })
 
+  describe('visites de plusieurs soins', () => {
+    const service = (
+      id: string,
+      start: string,
+      end: string,
+      visitId: string | null = 'visit',
+      status: 'CONFIRMED' | 'NO_SHOW' = 'CONFIRMED',
+    ) => {
+      const startsAt = new Date(`2026-08-10T${start}:00.000Z`)
+      const endsAt = new Date(`2026-08-10T${end}:00.000Z`)
+      return {
+        id,
+        visitId,
+        startsAt,
+        endsAt,
+        occupiedStartsAt: startsAt,
+        occupiedEndsAt: endsAt,
+        preparationMinutes: 0,
+        cleanupMinutes: 0,
+        customerName: 'Anna Test',
+        customerPhone: null,
+        customerId: null,
+        serviceLabel: id,
+        source: 'PUBLIC' as const,
+        status,
+      }
+    }
+    const links = (appointments: ReturnType<typeof service>[]) =>
+      buildDay({ appointments }).appointments.map(appointment => [
+        appointment.id,
+        appointment.visitLink,
+        appointment.nextInVisitId,
+      ])
+
+    it('relie trois soins qui se suivent', () => {
+      expect(
+        links([
+          service('a', '08:00', '08:20'),
+          service('b', '08:20', '09:00'),
+          service('c', '09:00', '09:30'),
+        ]),
+      ).toEqual([
+        ['a', 'start', 'b'],
+        ['b', 'middle', 'c'],
+        ['c', 'end', null],
+      ])
+    })
+
+    it('laisse seul un soin seul, même à côté d’un autre', () => {
+      expect(
+        links([
+          service('a', '08:00', '08:30', null),
+          service('b', '08:30', '09:00', null),
+          service('c', '09:00', '09:30'),
+        ]).map(([, link]) => link),
+      ).toEqual(['none', 'none', 'none'])
+    })
+
+    it('garde le lien par-dessus un trou, sauf si un autre rendez-vous s’y glisse', () => {
+      const first = service('a', '08:00', '08:30')
+      const last = service('c', '09:00', '09:30')
+      expect(links([first, last]).map(([, link]) => link)).toEqual([
+        'start',
+        'end',
+      ])
+      expect(
+        links([first, service('x', '08:30', '09:00', null), last]).map(
+          ([, link]) => link,
+        ),
+      ).toEqual(['none', 'none', 'none'])
+    })
+
+    it('garde le lien quand un autre rendez-vous est superposé au premier soin', () => {
+      const first = service('a', '08:00', '08:30')
+      const other = service('x', '08:15', '08:45', null)
+      const shape = (appointments: ReturnType<typeof service>[]) =>
+        links(appointments).map(([, link]) => link)
+      expect(shape([first, other, service('b', '08:30', '09:00')])).toEqual([
+        'start',
+        'none',
+        'end',
+      ])
+      expect(shape([first, other, service('b', '09:00', '09:30')])).toEqual([
+        'start',
+        'none',
+        'end',
+      ])
+    })
+
+    it('ne relie que les soins confirmés', () => {
+      expect(
+        links([
+          service('a', '08:00', '08:30'),
+          service('b', '08:30', '09:00', 'visit', 'NO_SHOW'),
+        ]).map(([, link]) => link),
+      ).toEqual(['none', 'none'])
+    })
+  })
+
   it('shows a completed appointment without keeping its slot occupied', () => {
     const day = buildDay({
       appointments: [

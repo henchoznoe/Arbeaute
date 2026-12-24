@@ -1,11 +1,12 @@
 import { contact } from '@/lib/constants/contact'
 
-interface ConfirmationAppointment {
+export interface ConfirmationAppointment {
   /**
    * Le libellé complet, groupe compris — voir `formatServiceLabel`. Le nom seul
-   * est ambigu : trois groupes proposent une prestation « Visage ».
+   * est ambigu : trois groupes proposent une prestation « Visage ». L'heure ne
+   * sert que s'il y a plusieurs soins.
    */
-  serviceLabel: string
+  services: { serviceLabel: string; timeLabel?: string }[]
   dateLabel: string
   startsAt: string
   endsAt: string
@@ -14,27 +15,43 @@ interface ConfirmationAppointment {
 const formatCalendarDate = (value: string): string =>
   new Date(value).toISOString().replaceAll(/[-:]/g, '').replace('.000', '')
 
-export const createAppointmentDetails = ({
-  serviceLabel,
+const describeAppointment = ({
+  services,
   dateLabel,
-}: Pick<ConfirmationAppointment, 'serviceLabel' | 'dateLabel'>): string =>
+}: Pick<ConfirmationAppointment, 'services' | 'dateLabel'>): string =>
   [
-    `Rendez-vous chez ${contact.name}`,
-    `Soin : ${serviceLabel}`,
+    ...(services.length > 1
+      ? [
+          'Soins :',
+          ...services.map(
+            service => `${service.timeLabel} ${service.serviceLabel}`,
+          ),
+        ]
+      : services.map(service => `Soin : ${service.serviceLabel}`)),
     `Horaire : ${dateLabel}`,
-    `Adresse : ${contact.address}`,
-    `Téléphone : ${contact.phone}`,
-    `Mes rendez-vous : ${contact.website}/mes-rendez-vous`,
   ].join('\n')
 
+export const createAppointmentDetails = (
+  appointments: Pick<ConfirmationAppointment, 'services' | 'dateLabel'>[],
+): string =>
+  [
+    `Rendez-vous chez ${contact.name}`,
+    ...appointments.map(describeAppointment),
+    [
+      `Adresse : ${contact.address}`,
+      `Téléphone : ${contact.phone}`,
+      `Mes rendez-vous : ${contact.website}/mes-rendez-vous`,
+    ].join('\n'),
+  ].join(appointments.length > 1 ? '\n\n' : '\n')
+
 export const createGoogleCalendarUrl = ({
-  serviceLabel,
+  services,
   startsAt,
   endsAt,
 }: Omit<ConfirmationAppointment, 'dateLabel'>): string => {
   const parameters = new URLSearchParams({
     action: 'TEMPLATE',
-    text: `${serviceLabel} — ${contact.name}`,
+    text: `${services.map(service => service.serviceLabel).join(' + ')} — ${contact.name}`,
     dates: `${formatCalendarDate(startsAt)}/${formatCalendarDate(endsAt)}`,
     details: `Rendez-vous chez ${contact.name}.\nTéléphone : ${contact.phone}\nMes rendez-vous : ${contact.website}/mes-rendez-vous`,
     location: contact.address,

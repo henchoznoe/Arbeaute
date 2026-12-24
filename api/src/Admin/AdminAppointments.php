@@ -21,6 +21,8 @@ use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Reservation\Availability\Slot;
 use Arbeaute\Reservation\Customers;
 use Arbeaute\Reservation\LocalTime;
+use Arbeaute\Reservation\Visit;
+use Arbeaute\Reservation\VisitMover;
 use Arbeaute\Support\Id;
 use DateTimeImmutable;
 use LogicException;
@@ -135,28 +137,27 @@ final class AdminAppointments
                 }
 
                 $before = $current;
+                // Changer l'heure ici fait sortir le soin de sa visite.
+                $visitId = $input['startsAt'] == $before->startsAt ? $before->visitId : null;
                 $bounds = AppointmentWriter::bounds($input['startsAt'], $service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']);
                 Sql::run(
                     $pdo,
                     'UPDATE appointment SET serviceId = ?, customerId = ?, serviceNameSnapshot = ?, servicePriceCents = ?, serviceDurationMinutes = ?,
                         preparationMinutes = ?, cleanupMinutes = ?, startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
-                        customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?
+                        customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?, visitId = ?
                      WHERE id = ?',
                     [
                         $service['id'], $customer->id, $service['name'], $service['priceCents'], $service['durationMinutes'],
                         $service['preparationMinutes'], $service['cleanupMinutes'],
                         $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
                         $input['firstName'], $input['lastName'], Customers::searchName($input['firstName'], $input['lastName']),
-                        $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0,
+                        $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0, $visitId,
                         $before->id,
                     ],
                 );
                 Milestones::syncForAppointment($pdo, $before->id);
                 $updated = self::load($pdo, $before->id, $before->startsAt);
-                $identityChanged = $before->customerFirstName !== $updated->customerFirstName
-                    || $before->customerLastName !== $updated->customerLastName
-                    || $before->customerEmail !== $updated->customerEmail
-                    || $before->customerPhone !== $updated->customerPhone;
+                $identityChanged = self::identityChanged($before, $updated);
                 Audit::write(
                     $pdo,
                     'ADMIN',
@@ -174,6 +175,9 @@ final class AdminAppointments
                         ...($conflict !== null ? ['allowsOverlap' => true] : []),
                     ],
                 );
+                if ($visitId !== null) {
+                    self::alignVisit($pdo, $before, $updated);
+                }
 
                 return ['appointment' => $updated, 'previous' => ['startsAt' => $before->startsAt, 'serviceId' => $before->serviceId]];
             });
@@ -186,6 +190,50 @@ final class AdminAppointments
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Une visite n'a jamais deux clients : les coordonnées corrigées d'un soin
+     * valent pour tous ses soins confirmés. Si le client change, les autres
+     * gardent le leur et quittent la visite, pour y revenir seuls s'ils sont
+     * rétablis. La remarque reste propre à chaque soin, sauf quand le client
+     * change : elle parle de l'ancien, et celle du soin modifié la remplace.
+     */
+    private static function alignVisit(PDO $pdo, Appointment $before, Appointment $updated): void
+    {
+        $customerChanged = $before->customerId !== $updated->customerId;
+        if ($customerChanged) {
+            Sql::run($pdo, "UPDATE appointment SET visitId = NULL WHERE visitId = ? AND status <> 'CONFIRMED'", [$before->visitId]);
+        }
+        foreach (Visit::members($pdo, $before, forUpdate: true) as $member) {
+            if ($member->id === $updated->id || ($member->customerId === $updated->customerId && !self::identityChanged($member, $updated))) {
+                continue;
+            }
+            $comment = $customerChanged ? $updated->comment : $member->comment;
+            Sql::run(
+                $pdo,
+                'UPDATE appointment SET customerId = ?, customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ? WHERE id = ?',
+                [
+                    $updated->customerId, $updated->customerFirstName, $updated->customerLastName,
+                    Customers::searchName($updated->customerFirstName, $updated->customerLastName),
+                    $updated->customerEmail, $updated->customerPhone, $comment, $member->id,
+                ],
+            );
+            $values = ['serviceId' => $member->serviceId, ...self::auditValues($member)];
+            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $member->id, 'UPDATED', $member->serviceName, $values, [
+                ...$values,
+                'identityChanged' => true,
+                ...($member->comment !== $comment ? ['noteChanged' => true] : []),
+            ]);
+        }
+    }
+
+    private static function identityChanged(Appointment $before, Appointment $after): bool
+    {
+        return $before->customerFirstName !== $after->customerFirstName
+            || $before->customerLastName !== $after->customerLastName
+            || $before->customerEmail !== $after->customerEmail
+            || $before->customerPhone !== $after->customerPhone;
     }
 
     /**
@@ -272,42 +320,76 @@ final class AdminAppointments
         }
     }
 
-    /** Annule un rendez-vous confirmé ; une séance de forfait attend la décision d'Arzu. */
-    public static function cancel(PDO $pdo, string $appointmentId, DateTimeImmutable $now): Appointment
+    /**
+     * Annule un soin confirmé, ou toute sa visite ; une séance de forfait attend
+     * la décision d'Arzu.
+     *
+     * @return array{cancelled: non-empty-list<Appointment>, kept: list<Appointment>}
+     */
+    public static function cancel(PDO $pdo, string $appointmentId, DateTimeImmutable $now, bool $wholeVisit = false): array
     {
-        return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $now): Appointment {
-            $before = Appointment::find($pdo, $appointmentId, forUpdate: true);
-            if ($before === null || $before->status !== 'CONFIRMED') {
+        return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $now, $wholeVisit): array {
+            BookingLock::acquire($pdo);
+            $target = Appointment::find($pdo, $appointmentId, forUpdate: true);
+            if ($target === null || $target->status !== 'CONFIRMED') {
                 throw new AdminException(AdminException::NOT_FOUND);
             }
-            Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $appointmentId]);
-            Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$appointmentId]);
-            Milestones::syncForAppointment($pdo, $appointmentId);
-            $cancelled = self::load($pdo, $appointmentId);
-            Audit::write(
-                $pdo,
-                'ADMIN',
-                'admin',
-                'APPOINTMENT',
-                $appointmentId,
-                'CANCELLED',
-                $cancelled->serviceName,
-                [...self::auditValues($before), 'status' => $before->status],
-                [...self::auditValues($cancelled), 'status' => $cancelled->status],
-            );
+            $cancelled = [];
+            $kept = [];
+            foreach (Visit::ownMembers($pdo, $target, forUpdate: true) as $member) {
+                if ($wholeVisit || $member->id === $appointmentId) {
+                    $cancelled[] = self::cancelOne($pdo, $member, $now);
+                } else {
+                    $kept[] = $member;
+                }
+            }
+            if ($cancelled === []) {
+                throw new AdminException(AdminException::NOT_FOUND);
+            }
 
-            return $cancelled;
+            return ['cancelled' => $cancelled, 'kept' => $kept];
         });
     }
 
+    private static function cancelOne(PDO $pdo, Appointment $before, DateTimeImmutable $now): Appointment
+    {
+        Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $before->id]);
+        Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$before->id]);
+        Milestones::syncForAppointment($pdo, $before->id);
+        $cancelled = self::load($pdo, $before->id);
+        Audit::write(
+            $pdo,
+            'ADMIN',
+            'admin',
+            'APPOINTMENT',
+            $before->id,
+            'CANCELLED',
+            $cancelled->serviceName,
+            [...self::auditValues($before), 'status' => $before->status],
+            [...self::auditValues($cancelled), 'status' => $cancelled->status],
+        );
+
+        return $cancelled;
+    }
+
     /**
-     * Les heures libres où déplacer un rendez-vous, sans celle qu'il occupe déjà.
+     * Les heures libres où déplacer un soin ou une visite, sans l'arrivée
+     * actuelle ; elle reste proposée si les soins ne se suivent pas exactement,
+     * pour pouvoir les resserrer.
      *
+     * @param non-empty-list<Appointment> $members par heure
      * @return array<string, DayAvailability>
      */
-    public static function rescheduleDays(PDO $pdo, Appointment $appointment, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
+    public static function rescheduleDays(PDO $pdo, array $members, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): array
     {
-        $current = LocalTime::toIso($appointment->startsAt);
+        $first = $members[0];
+        $timings = array_map(static fn (Appointment $member): ServiceTimings => $member->timingsFromSnapshot(), $members);
+        $current = LocalTime::toIso($first->startsAt);
+        foreach (Visit::offsets($timings) as $index => $offset) {
+            if ($members[$index]->startsAt != $first->startsAt->modify("+{$offset} minutes")) {
+                $current = null;
+            }
+        }
 
         return array_map(
             static fn (DayAvailability $day): DayAvailability => new DayAvailability(
@@ -315,9 +397,9 @@ final class AdminAppointments
                 array_values(array_filter($day->slots, static fn (Slot $slot): bool => $slot->startsAt !== $current)),
             ),
             (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
-                $appointment->id,
-                $appointment->serviceId,
-                new ServiceTimings($appointment->durationMinutes, $appointment->preparationMinutes, $appointment->cleanupMinutes),
+                array_column($members, 'id'),
+                $first->serviceId,
+                Visit::timings($timings),
                 $fromDateKey,
                 $toDateKey,
                 $now,
@@ -338,7 +420,7 @@ final class AdminAppointments
         }
 
         return (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
-            null,
+            [],
             $serviceId,
             new ServiceTimings($service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']),
             $fromDateKey,
@@ -351,45 +433,51 @@ final class AdminAppointments
      * Déplace vers une des heures proposées. `expectedStartsAt` refuse un
      * déplacement fait sur un écran périmé ; l'heure est revérifiée sous le
      * verrou de réservation, et la marque de superposition tombe.
+     *
+     * Pour toute la visite, `startsAt` est l'heure d'arrivée ; un soin déplacé
+     * seul quitte la visite.
+     *
+     * @return non-empty-list<Appointment> avec `previousStartsAt`
      */
-    public static function reschedule(PDO $pdo, string $appointmentId, DateTimeImmutable $expectedStartsAt, DateTimeImmutable $startsAt, DateTimeImmutable $now): Appointment
+    public static function reschedule(PDO $pdo, string $appointmentId, DateTimeImmutable $expectedStartsAt, DateTimeImmutable $startsAt, DateTimeImmutable $now, bool $wholeVisit = false): array
     {
         try {
-            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $expectedStartsAt, $startsAt, $now): Appointment {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $expectedStartsAt, $startsAt, $now, $wholeVisit): array {
                 BookingLock::acquire($pdo);
                 $current = Appointment::find($pdo, $appointmentId, forUpdate: true);
                 if ($current === null || $current->status !== 'CONFIRMED' || $current->startsAt != $expectedStartsAt) {
                     throw new AdminException(AdminException::CHANGED);
                 }
-                if ($startsAt <= $now || $startsAt == $current->startsAt) {
-                    throw new AdminException(AdminException::UNAVAILABLE);
+                if (!$wholeVisit && $current->visitId !== null) {
+                    Sql::run($pdo, 'UPDATE appointment SET visitId = NULL WHERE id = ?', [$current->id]);
+                    $current = self::load($pdo, $current->id);
+                }
+                // Hors d'une visite, le soin est son seul membre.
+                $members = Visit::ownMembers($pdo, $current, forUpdate: true);
+                if ($members === []) {
+                    throw new AdminException(AdminException::CHANGED);
                 }
                 $dateKey = LocalTime::localDateKey($startsAt);
-                $slots = self::rescheduleDays($pdo, $current, $dateKey, $dateKey, $now)[$dateKey]->slots ?? [];
+                $slots = self::rescheduleDays($pdo, $members, $dateKey, $dateKey, $now)[$dateKey]->slots ?? [];
                 if (!AppointmentWriter::offers($slots, $startsAt)) {
                     throw new AdminException(AdminException::UNAVAILABLE);
                 }
-                $bounds = AppointmentWriter::bounds($startsAt, $current->durationMinutes, $current->preparationMinutes, $current->cleanupMinutes);
-                Sql::run(
-                    $pdo,
-                    'UPDATE appointment SET startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?, allowsOverlap = 0 WHERE id = ?',
-                    [$bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'], $current->id],
-                );
-                Milestones::syncForAppointment($pdo, $current->id);
-                $updated = self::load($pdo, $current->id, $current->startsAt);
-                Audit::write(
-                    $pdo,
-                    'ADMIN',
-                    'admin',
-                    'APPOINTMENT',
-                    $current->id,
-                    'RESCHEDULED',
-                    $current->serviceName,
-                    ['startsAt' => LocalTime::toIso($current->startsAt), 'endsAt' => LocalTime::toIso($current->endsAt)],
-                    self::auditValues($updated),
-                );
+                $visit = VisitMover::apply($pdo, $members, $startsAt, clearOverlap: true);
+                foreach ($visit as $index => $moved) {
+                    Audit::write(
+                        $pdo,
+                        'ADMIN',
+                        'admin',
+                        'APPOINTMENT',
+                        $moved->id,
+                        'RESCHEDULED',
+                        $moved->serviceName,
+                        ['startsAt' => LocalTime::toIso($members[$index]->startsAt), 'endsAt' => LocalTime::toIso($members[$index]->endsAt)],
+                        self::auditValues($moved),
+                    );
+                }
 
-                return $updated;
+                return $visit;
             });
         } catch (PDOException $exception) {
             if (DatabaseSignal::is($exception, 'appointment_overlap')) {

@@ -44,7 +44,7 @@ final class AvailabilityTest extends TestCase
 
     private static function range(string $from, string $to, bool $withRealdeals = false, ?string $exclude = null): WindowRequest
     {
-        return new WindowRequest('service', $from, $to, $exclude, withRealdeals: $withRealdeals);
+        return new WindowRequest('service', $from, $to, $exclude === null ? [] : [$exclude], withRealdeals: $withRealdeals);
     }
 
     /**
@@ -292,7 +292,7 @@ final class AvailabilityTest extends TestCase
         $loader = new FakeWindowLoader();
         (new Availability($loader))->nextAvailable(self::range('2026-08-11', '2026-08-11', exclude: 'current-appointment'), self::earlySunday(), BookingSettings::defaults());
 
-        self::assertSame('current-appointment', $loader->requests[0]->excludeAppointmentId);
+        self::assertSame(['current-appointment'], $loader->requests[0]->excludeAppointmentIds);
     }
 
     public function testReturnsNothingWhenTheServiceIsNotBookable(): void
@@ -315,11 +315,11 @@ final class AvailabilityTest extends TestCase
     public function testAdminReschedulingKeepsRecordedTimingsAndIgnoresTheNotice(): void
     {
         $loader = new FakeWindowLoader(durationMinutes: 120);
-        $slots = (new Availability($loader))->adminAvailabilityByDate('appt', 'service', new ServiceTimings(30), self::MONDAY, self::MONDAY, self::at('2026-08-10T05:59:00.000Z'))[self::MONDAY]->slots;
+        $slots = (new Availability($loader))->adminAvailabilityByDate(['appt'], 'service', new ServiceTimings(30), self::MONDAY, self::MONDAY, self::at('2026-08-10T05:59:00.000Z'))[self::MONDAY]->slots;
 
         self::assertSame('08:00', $slots[0]->label);
         self::assertTrue(self::hasLabel($slots, '11:00'));
-        self::assertSame('appt', $loader->requests[0]->excludeAppointmentId);
+        self::assertSame(['appt'], $loader->requests[0]->excludeAppointmentIds);
         foreach ($slots as $slot) {
             self::assertFalse($slot->onRequest);
         }
@@ -328,7 +328,7 @@ final class AvailabilityTest extends TestCase
     public function testRepeatsNoSlotOnTheAutumnDaylightSavingChange(): void
     {
         $loader = new FakeWindowLoader(weekly: [new WeeklyRange(0, 0, 24 * 60)]);
-        $slots = (new Availability($loader))->adminAvailabilityByDate('appt', 'service', new ServiceTimings(15), '2026-10-25', '2026-10-25', self::at('2026-10-01T00:00:00.000Z'))['2026-10-25']->slots;
+        $slots = (new Availability($loader))->adminAvailabilityByDate(['appt'], 'service', new ServiceTimings(15), '2026-10-25', '2026-10-25', self::at('2026-10-01T00:00:00.000Z'))['2026-10-25']->slots;
         $starts = array_map(static fn (Slot $slot): string => $slot->startsAt, $slots);
 
         self::assertSame(array_values(array_unique($starts)), $starts);

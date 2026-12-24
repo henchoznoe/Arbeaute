@@ -16,3 +16,18 @@ export const formatAppointmentPrice = ({
   hasRealdeals?: boolean
 }): string =>
   hasRealdeals ? REALDEALS_INSTRUCTION : formatPrice(servicePriceCents)
+
+/** « 90 CHF et bon Realdeals » : le total ne compte que ce qui se paie sur place. */
+export const formatVisitPrice = (
+  services: { priceCents: number; hasRealdeals: boolean }[],
+): string => {
+  const paid = services.filter(service => !service.hasRealdeals)
+  const vouchers = services.length - paid.length
+  return [
+    paid.length > 0 &&
+      formatPrice(paid.reduce((sum, service) => sum + service.priceCents, 0)),
+    vouchers > 0 && (vouchers > 1 ? 'bons Realdeals' : 'bon Realdeals'),
+  ]
+    .filter(Boolean)
+    .join(' et ')
+}

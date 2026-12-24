@@ -1,19 +1,16 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
+  type ConfirmationAppointment,
   createAppointmentDetails,
   createGoogleCalendarUrl,
 } from '@/lib/reservation/confirmation'
 import { openCalendar } from './calendar-download'
 
 interface ConfirmationActionsProps {
-  appointment: {
-    serviceLabel: string
-    dateLabel: string
-    startsAt: string
-    endsAt: string
-    calendar: string
-  }
+  appointments: ConfirmationAppointment[]
+  /** Un seul fichier pour toutes les dates. */
+  calendar: string
 }
 
 const linkClass =
@@ -41,18 +38,20 @@ const copyText = async (value: string): Promise<void> => {
 }
 
 export const ConfirmationActions = ({
-  appointment,
+  appointments,
+  calendar,
 }: Readonly<ConfirmationActionsProps>) => {
   const [feedback, setFeedback] = useState<string | null>(null)
-  const details = createAppointmentDetails(appointment)
-  const googleCalendarUrl = createGoogleCalendarUrl(appointment)
+  const details = createAppointmentDetails(appointments)
+  // Un lien Google ne porte qu'un événement.
+  const googleCalendarUrl =
+    appointments.length === 1 && appointments[0]
+      ? createGoogleCalendarUrl(appointments[0])
+      : null
 
   const addToCalendar = async () => {
     setFeedback(null)
-    const result = await openCalendar(
-      appointment.calendar,
-      'rendez-vous-arbeaute.ics',
-    )
+    const result = await openCalendar(calendar, 'rendez-vous-arbeaute.ics')
     if (result === 'SHARED')
       setFeedback('Le calendrier a été transmis à l’application choisie.')
     else if (result === 'DOWNLOADED')
@@ -64,7 +63,11 @@ export const ConfirmationActions = ({
   const copyDetails = async () => {
     try {
       await copyText(details)
-      setFeedback('Les détails du rendez-vous sont copiés.')
+      setFeedback(
+        appointments.length > 1
+          ? 'Les détails de vos rendez-vous sont copiés.'
+          : 'Les détails du rendez-vous sont copiés.',
+      )
     } catch {
       setFeedback(
         'La copie automatique est indisponible. Faites une capture de cet écran ou utilisez « Enregistrer en PDF ».',
@@ -90,11 +93,17 @@ export const ConfirmationActions = ({
     <div className="mt-7" data-no-print>
       <h3 className="text-lg font-medium">Ajouter à mon agenda</h3>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <Button asChild size="lg">
-          <a href={googleCalendarUrl} target="_blank" rel="noopener noreferrer">
-            Google Agenda
-          </a>
-        </Button>
+        {googleCalendarUrl ? (
+          <Button asChild size="lg">
+            <a
+              href={googleCalendarUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Google Agenda
+            </a>
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"

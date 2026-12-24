@@ -12,16 +12,26 @@ import {
   formatUpcomingMoment,
 } from '@/lib/reservation/time'
 import { capitalizeFirst } from '@/lib/utils/format'
-import type { RescheduleResponse } from '@/pages/admin/appointment-reschedule'
+import type { RescheduleData } from '@/pages/admin/appointment-reschedule'
 
 const RescheduleScreen = () => {
-  const { appointment, conflicts, days, today, from, emailExpected } =
-    useLoaderData<RescheduleResponse>()
+  const {
+    appointment,
+    conflicts,
+    days,
+    emailExpected,
+    from,
+    others,
+    scope,
+    today,
+    visitStartsAt,
+  } = useLoaderData<RescheduleData>()
   const navigation = useNavigation()
   const name =
     [appointment.customerFirstName, appointment.customerLastName]
       .filter(Boolean)
       .join(' ') || 'Sans nom'
+  const wholeVisit = scope === 'visit' && others.length > 0
 
   return (
     <AdminPage>
@@ -29,7 +39,7 @@ const RescheduleScreen = () => {
         backHref={`/admin/appointments/${appointment.id}`}
         backLabel="Rendez-vous"
         title="Déplacer le rendez-vous"
-        description={`${name}, ${appointment.serviceNameSnapshot}, prévu ${formatAppointmentDate(new Date(appointment.startsAt))}`}
+        description={`${name}, ${wholeVisit ? `${others.length + 1} soins` : appointment.serviceNameSnapshot}, prévu${wholeVisit ? 's' : ''} ${formatAppointmentDate(new Date(visitStartsAt))}`}
       />
       {conflicts.length ? (
         <Notice tone="danger" className="mt-5">
@@ -53,6 +63,9 @@ const RescheduleScreen = () => {
       <RescheduleForm
         appointmentId={appointment.id}
         expectedStartsAt={appointment.startsAt}
+        currentStartsAt={visitStartsAt}
+        serviceCount={others.length + 1}
+        loadedScope={scope}
         today={today}
         from={from}
         days={days}

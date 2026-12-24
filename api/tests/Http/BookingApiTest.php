@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
+use Arbeaute\Http\Messages;
 use Arbeaute\Http\Session\Sessions;
+use Arbeaute\Reservation\Realdeals;
 use DateTimeImmutable;
 
 /** Ports des comportements de `createPublicAppointment`, `createLateRequest` et `createPublicPackageBooking`. */
@@ -122,5 +124,162 @@ final class BookingApiTest extends ApiTestCase
         // Le lundi suivant se réserve normalement : pas de demande pour une heure ordinaire.
         $ordinary = $this->call('POST', '/api/late-requests', ['startsAt' => '2026-08-17T06:00:00.000Z'] + self::bookingBody());
         self::assertSame('SLOT_TAKEN', self::at(self::json($ordinary), 'reason'));
+    }
+
+    public function testConfirmsSeveralDatesWithOneMessage(): void
+    {
+        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Épilation']);
+        $body = self::visitsBody([
+            self::visit('2026-08-17T06:00:00.000Z'),
+            self::visit('2026-08-10T06:00:00.000Z', ['svc', 'svc2']),
+        ]);
+
+        $response = $this->call('POST', '/api/bookings', $body);
+        $json = self::json($response);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame('Vos 2 rendez-vous sont confirmés.', self::at($json, 'message'));
+        self::assertSame('lundi 10 août 2026 à 08:00', self::at($json, 'booking.visits.0.dateLabel'));
+        self::assertSame('2026-08-10T06:00:00.000Z', self::at($json, 'booking.visits.0.startsAt'));
+        self::assertSame('2026-08-10T07:00:00.000Z', self::at($json, 'booking.visits.0.endsAt'));
+        self::assertSame("180\u{00A0}CHF", self::at($json, 'booking.visits.0.priceLabel'));
+        self::assertSame(['serviceId' => 'svc2', 'serviceLabel' => 'Visage — Épilation', 'timeLabel' => '08:30', 'priceLabel' => "90\u{00A0}CHF"], self::at($json, 'booking.visits.0.services.1'));
+        self::assertSame('2026-08-17T06:00:00.000Z', self::at($json, 'booking.visits.1.startsAt'));
+        self::assertSame(2, substr_count(self::str($json, 'booking.calendar'), 'BEGIN:VEVENT'));
+        self::assertSame('lea@example.ch', self::at($json, 'booking.confirmationEmailTo'));
+        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame(['booking:2'], $this->notifier->sent);
+    }
+
+    public function testNamesTheDateThatWasJustTaken(): void
+    {
+        $this->call('POST', '/api/bookings', ['startsAt' => '2026-08-17T12:00:00.000Z'] + self::bookingBody());
+        $taken = self::visit('2026-08-17T12:00:00.000Z');
+
+        $response = $this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-10T06:00:00.000Z'), $taken]));
+        $json = self::json($response);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('SLOT_CONFLICT', self::at($json, 'reason'));
+        self::assertSame(1, self::at($json, 'visitIndex'));
+        self::assertSame('Lundi 17 août à 14:00 vient d’être pris. Choisissez une autre heure, le reste est gardé.', self::at($json, 'message'));
+        self::assertSame(1, $this->rowCount('appointment'));
+
+        $alone = self::json($this->call('POST', '/api/bookings', self::visitsBody([$taken])));
+        self::assertSame(Messages::SLOT_TAKEN, self::at($alone, 'message'));
+        self::assertSame(0, self::at($alone, 'visitIndex'));
+    }
+
+    public function testReopensTheDateWhoseVoucherCannotBeUsed(): void
+    {
+        $voucher = ['startsAt' => '2026-08-17T06:00:00.000Z', 'services' => [['serviceId' => 'svc', 'hasRealdeals' => true]]];
+
+        $response = $this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-10T06:00:00.000Z'), $voucher]));
+        $json = self::json($response);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(['SLOT_CONFLICT', 1, Realdeals::UNAVAILABLE], [self::at($json, 'reason'), self::at($json, 'visitIndex'), self::at($json, 'message')]);
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testNamesTheServiceCoveredByAPackage(): void
+    {
+        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Épilation']);
+        $this->insert('package', ['id' => 'pkg', 'slug' => 'cure', 'name' => 'Cure', 'priceCents' => 30000, 'sessionCount' => 3]);
+        $this->insert('package_service', ['packageId' => 'pkg', 'serviceId' => 'svc2']);
+        $this->call('POST', '/api/package-purchases', ['packageId' => 'pkg', 'serviceId' => 'svc2', 'installmentCount' => 1] + self::bookingBody());
+        $this->cookies = [];
+
+        $response = $this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z'), self::visit('2026-08-24T06:00:00.000Z', ['svc', 'svc2'])]));
+        $json = self::json($response);
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(['PACKAGE_AVAILABLE', 1, 'svc2'], [self::at($json, 'reason'), self::at($json, 'visitIndex'), self::at($json, 'serviceId')]);
+        self::assertSame('« Visage — Épilation » est compris dans votre forfait. Retirez-le ici, puis réservez-le avec votre forfait.', self::at($json, 'message'));
+        self::assertStringContainsString('serviceId=svc2&startsAt=2026-08-24T06%3A00%3A00.000Z', self::str($json, 'redirectPath'));
+        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame(1, $this->rowCount('appointment'));
+
+        $padded = self::json($this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z', ['svc2 '])])));
+        self::assertSame(['PACKAGE_AVAILABLE', 'svc2'], [self::at($padded, 'reason'), self::at($padded, 'serviceId')]);
+
+        $old = self::json($this->call('POST', '/api/bookings', ['serviceId' => 'svc2', 'startsAt' => '2026-08-17T06:00:00.000Z'] + self::bookingBody()));
+        $new = self::json($this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z', ['svc2'])])));
+        self::assertSame([self::at($old, 'message'), self::at($old, 'redirectPath')], [self::at($new, 'message'), self::at($new, 'redirectPath')]);
+    }
+
+    public function testRefusesTooManyOrRepeatedChoices(): void
+    {
+        $slot = '2026-08-10T06:00:00.000Z';
+        $invalid = [
+            'quatre soins' => [self::visit($slot, ['a', 'b', 'c', 'd'])],
+            'doublon' => [self::visit($slot, ['svc', 'svc'])],
+            'doublon à une espace près' => [self::visit($slot, ['svc', 'svc '])],
+            'cinq dates' => array_fill(0, 5, self::visit($slot)),
+            'aucune date' => [],
+            'aucun soin' => [self::visit($slot, [])],
+            'pas une liste' => 'svc',
+            'dates nommées' => ['a' => self::visit($slot)],
+            'date nulle' => [null],
+            'heure absente' => [['services' => [['serviceId' => 'svc']]]],
+            'heure illisible' => [self::visit('demain')],
+            'année impossible' => [self::visit('0000-01-01T06:00:00Z')],
+            'soins absents' => [['startsAt' => $slot]],
+            'soin en texte' => [['startsAt' => $slot, 'services' => ['svc']]],
+            'identifiant numérique' => [['startsAt' => $slot, 'services' => [['serviceId' => 1]]]],
+            'bon en texte' => [['startsAt' => $slot, 'services' => [['serviceId' => 'svc', 'hasRealdeals' => 'oui']]]],
+            'seconde date fautive' => [self::visit($slot), self::visit($slot, ['svc', 'svc'])],
+        ];
+        foreach ($invalid as $case => $visits) {
+            $response = $this->call('POST', '/api/bookings', ['visits' => $visits] + self::visitsBody([]));
+            self::assertSame(422, $response->getStatusCode(), $case);
+            self::assertSame('UNKNOWN', self::at(self::json($response), 'reason'), $case);
+        }
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testAWholeBookingCountsAsOneAttempt(): void
+    {
+        $book = fn (int $hour): int => $this->call('POST', '/api/bookings', self::visitsBody([
+            self::visit(sprintf('2026-08-10T%02d:00:00.000Z', $hour)),
+            self::visit(sprintf('2026-08-17T%02d:00:00.000Z', $hour)),
+        ]))->getStatusCode();
+
+        foreach ([6, 7, 8, 12, 13] as $hour) {
+            self::assertSame(201, $book($hour));
+        }
+        self::assertSame(429, $book(14));
+    }
+
+    public function testStillAcceptsTheSingleServiceForm(): void
+    {
+        $json = self::json($this->call('POST', '/api/bookings', self::bookingBody()));
+
+        self::assertSame('Visage — Soin éclat', self::at($json, 'appointment.serviceLabel'));
+        self::assertNull(self::at($json, 'booking'));
+        self::assertSame(['confirmed:simple'], $this->notifier->sent);
+    }
+
+    /**
+     * @param list<string> $serviceIds
+     * @return array<string, mixed>
+     */
+    private static function visit(string $startsAt, array $serviceIds = ['svc']): array
+    {
+        return ['startsAt' => $startsAt, 'services' => array_map(static fn (string $id): array => ['serviceId' => $id, 'hasRealdeals' => false], $serviceIds)];
+    }
+
+    /**
+     * La nouvelle forme : `visits` à la place du soin et de l'heure.
+     *
+     * @param list<array<string, mixed>> $visits
+     * @return array<string, mixed>
+     */
+    private static function visitsBody(array $visits): array
+    {
+        $body = self::bookingBody(['visits' => $visits]);
+        unset($body['serviceId'], $body['startsAt']);
+
+        return $body;
     }
 }

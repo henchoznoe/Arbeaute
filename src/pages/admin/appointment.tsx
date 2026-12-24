@@ -37,6 +37,13 @@ export interface AppointmentResponse {
       carriesRevenue: boolean
     } | null
   }
+  /** Les autres soins de la même visite, par heure, annulés compris. */
+  visit: {
+    id: string
+    serviceLabel: string
+    startsAt: string
+    status: AppointmentStatus
+  }[]
   /** Les soins proposés à la modification ; vide si le rendez-vous n'est plus confirmé. */
   services: AdminServiceOption[]
   /** Les cinq derniers messages de ce rendez-vous. */

@@ -37,7 +37,7 @@ final class AppointmentWriter
      * `source` vaut `PUBLIC` sauf pour un rendez-vous saisi par Arzu ;
      * `allowsOverlap` marque une superposition qu'elle a confirmée.
      *
-     * @param array{serviceId: string, customerId: string, serviceName: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, hasRealdeals?: bool, realdealsValidUntil?: ?string, source?: 'PUBLIC'|'ADMIN', allowsOverlap?: bool} $data
+     * @param array{serviceId: string, customerId: string, serviceName: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, hasRealdeals?: bool, realdealsValidUntil?: ?string, source?: 'PUBLIC'|'ADMIN', allowsOverlap?: bool, visitId?: ?string, bookingId?: ?string} $data
      */
     public static function insertConfirmed(PDO $pdo, array $data): string
     {
@@ -47,8 +47,8 @@ final class AppointmentWriter
             $pdo,
             "INSERT INTO appointment (id, serviceId, customerId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, preparationMinutes, cleanupMinutes,
                 startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerFirstName, customerLastName, customerSearchName, customerEmail, customerPhone,
-                comment, hasRealdeals, realdealsValidUntil, source, allowsOverlap, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
+                comment, hasRealdeals, realdealsValidUntil, source, allowsOverlap, visitId, bookingId, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
             [
                 $id, $data['serviceId'], $data['customerId'], $data['serviceName'], $data['priceCents'], $data['durationMinutes'],
                 $data['preparationMinutes'], $data['cleanupMinutes'],
@@ -57,6 +57,7 @@ final class AppointmentWriter
                 $data['email'], $data['phone'], $data['comment'],
                 ($data['hasRealdeals'] ?? false) ? 1 : 0, $data['realdealsValidUntil'] ?? null,
                 $data['source'] ?? 'PUBLIC', ($data['allowsOverlap'] ?? false) ? 1 : 0,
+                $data['visitId'] ?? null, $data['bookingId'] ?? null,
             ],
         );
 

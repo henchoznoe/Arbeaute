@@ -13,13 +13,17 @@ use Arbeaute\Http\InvalidInput;
 use Arbeaute\Http\Json;
 use Arbeaute\Http\Services;
 use Arbeaute\Reservation\Availability\Availability;
+use Arbeaute\Reservation\Availability\BookedAppointment;
 use Arbeaute\Reservation\Availability\NextSlot;
 use Arbeaute\Reservation\Availability\PdoWindowLoader;
+use Arbeaute\Reservation\Availability\ServiceTimings;
 use Arbeaute\Reservation\Availability\WindowRequest;
+use Arbeaute\Reservation\BookableService;
 use Arbeaute\Reservation\BookingSettings;
 use Arbeaute\Reservation\Identity;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\OpeningHours;
+use Arbeaute\Reservation\Visit;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -73,25 +77,30 @@ final readonly class PublicController
         ]);
     }
 
-    /** `?serviceId=…&from=YYYY-MM-DD[&realdeals=1]` — trois semaines autour de `from`. */
+    /**
+     * `?from=YYYY-MM-DD` avec `serviceId=…[&realdeals=1]`, ou
+     * `services=…[&vouchers=…][&busy=…]` — trois semaines autour de `from`.
+     */
     public function availability(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        [$serviceId, $from, $withRealdeals] = self::query($request);
-        if ($serviceId === null || $from === null) {
+        $from = self::from($request);
+        $start = $from === null ? null : LocalTime::addLocalDays($from, -self::WEEK);
+        $search = $start === null ? null : $this->search($request, $start, LocalTime::addLocalDays($start, self::WINDOW - 1));
+        if ($search === null) {
             return Json::write($response, ['days' => (object) []]);
         }
-        $start = LocalTime::addLocalDays($from, -self::WEEK);
-        $request = new WindowRequest($serviceId, $start, LocalTime::addLocalDays($start, self::WINDOW - 1), withRealdeals: $withRealdeals);
-        $days = (new Availability(new PdoWindowLoader($this->services->pdo())))->availabilityByDate($request, $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
+        $days = (new Availability(new PdoWindowLoader($this->services->pdo())))->availabilityByDate($search['request'], $this->services->clock->now(), $search['settings']);
+        $visit = $search['visit'] === null ? [] : ['visit' => $search['visit']];
 
-        return Json::write($response, ['days' => (object) $days]);
+        return Json::write($response, ['days' => (object) $days, ...$visit]);
     }
 
     public function nextSlot(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        [$serviceId, $from, $withRealdeals] = self::query($request);
-        $next = $serviceId === null || $from === null ? null : (new Availability(new PdoWindowLoader($this->services->pdo())))
-            ->nextAvailable(new WindowRequest($serviceId, $from, $from, withRealdeals: $withRealdeals), $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
+        $from = self::from($request);
+        $search = $from === null ? null : $this->search($request, $from, $from);
+        $next = $search === null ? null : (new Availability(new PdoWindowLoader($this->services->pdo())))
+            ->nextAvailable($search['request'], $this->services->clock->now(), $search['settings']);
 
         return Json::write($response, ['next' => self::nextPayload($next)]);
     }
@@ -123,17 +132,79 @@ final readonly class PublicController
         return $next === null ? null : ['dateKey' => $next->dateKey, 'slot' => $next->slot];
     }
 
-    /** @return array{?string, ?string, bool} */
-    private static function query(ServerRequestInterface $request): array
+    private static function from(ServerRequestInterface $request): ?string
+    {
+        $from = $request->getQueryParams()['from'] ?? null;
+
+        return is_string($from) && LocalTime::isDateKey($from) ? $from : null;
+    }
+
+    /**
+     * Ce qu'il faut chercher ; `null` quand la requête est illisible ou qu'un
+     * soin ne se réserve pas. `visit` n'existe que pour la forme `services=`.
+     *
+     * @return array{request: WindowRequest, settings: BookingSettings, visit: array{offsets: list<int>, durationMinutes: int}|null}|null
+     */
+    private function search(ServerRequestInterface $request, string $from, string $to): ?array
     {
         $query = $request->getQueryParams();
-        $serviceId = $query['serviceId'] ?? null;
-        $from = $query['from'] ?? null;
+        $pdo = $this->services->pdo();
+
+        if (!array_key_exists('services', $query)) {
+            $serviceId = $query['serviceId'] ?? null;
+            if (!is_string($serviceId) || $serviceId === '' || strlen($serviceId) > 191) {
+                return null;
+            }
+
+            return [
+                'request' => new WindowRequest($serviceId, $from, $to, withRealdeals: ($query['realdeals'] ?? null) === '1'),
+                'settings' => BookingSettings::load($pdo),
+                'visit' => null,
+            ];
+        }
+
+        $ids = $query['services'];
+        $vouchers = $query['vouchers'] ?? '';
+        $busy = $query['busy'] ?? '';
+        if (!is_string($ids) || !is_string($vouchers) || !is_string($busy)) {
+            return null;
+        }
+        try {
+            $vouchers = explode(',', $vouchers);
+            $choices = VisitInput::choices(array_map(static fn (string $id): array => ['serviceId' => $id, 'hasRealdeals' => in_array($id, $vouchers, true)], explode(',', $ids)));
+            $taken = VisitInput::busy($busy);
+        } catch (InvalidInput) {
+            return null;
+        }
+
+        $services = Visit::services($pdo, $choices);
+        if ($services === null) {
+            return null;
+        }
+        $booked = [];
+        foreach ($taken as $entry) {
+            $timings = [];
+            foreach ($entry['serviceIds'] as $id) {
+                // Sans savoir si un bon a servi : un soin masqué compte aussi.
+                $service = BookableService::find($pdo, $id, false) ?? BookableService::find($pdo, $id, true);
+                if ($service === null) {
+                    return null;
+                }
+                $timings[] = $service->timings();
+            }
+            $visit = Visit::timings($timings);
+            $booked[] = new BookedAppointment($entry['startsAt'], $entry['startsAt']->modify("+{$visit->durationMinutes} minutes"), $visit->preparationMinutes, $visit->cleanupMinutes);
+        }
+
+        $each = array_map(static fn (BookableService $service): ServiceTimings => $service->timings(), $services);
+        $timings = Visit::timings($each);
+        $settings = BookingSettings::load($pdo);
 
         return [
-            is_string($serviceId) && $serviceId !== '' && strlen($serviceId) <= 191 ? $serviceId : null,
-            is_string($from) && LocalTime::isDateKey($from) ? $from : null,
-            ($query['realdeals'] ?? null) === '1',
+            'request' => new WindowRequest($services[0]->id, $from, $to, timings: $timings, validUntil: Visit::validUntil($services, $choices), busy: $booked),
+            // Une demande sur appel ne porte que sur un soin à une seule date.
+            'settings' => count($services) > 1 || $booked !== [] ? $settings->withoutLateRequests() : $settings,
+            'visit' => ['offsets' => Visit::offsets($each), 'durationMinutes' => $timings->durationMinutes],
         ];
     }
 }

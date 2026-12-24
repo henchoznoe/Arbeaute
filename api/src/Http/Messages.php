@@ -17,6 +17,10 @@ final class Messages
     public const string INVALID_CUSTOMER = 'Certaines coordonnées ne sont pas valides. Vérifiez votre adresse e-mail et votre numéro de téléphone.';
     public const string SLOT_TAKEN = 'Ce créneau vient d’être réservé. Choisissez-en un autre, s’il vous plaît.';
     public const string PACKAGE_AVAILABLE = 'Ce soin est compris dans un forfait encore actif. Nous vous redirigeons pour utiliser une séance, sans compter le prix normal.';
+    /** `%s` : « Mardi 5 janvier à 14:00 ». */
+    public const string DATE_TAKEN = '%s vient d’être pris. Choisissez une autre heure, le reste est gardé.';
+    /** `%s` : le soin. */
+    public const string SERVICE_IN_PACKAGE = '« %s » est compris dans votre forfait. Retirez-le ici, puis réservez-le avec votre forfait.';
     public const string LATE_REQUEST_FAILED = 'La demande n’a pas pu être envoyée. Vérifiez vos informations et l’heure choisie, puis réessayez.';
     public const string LATE_REQUEST_TAKEN = 'Cette heure n’est plus proposée. Choisissez-en une autre, s’il vous plaît.';
     public const string LATE_REQUEST_TOO_MANY = 'Vous avez déjà deux demandes en attente. Attendez une réponse, ou appelez l’institut.';
@@ -27,6 +31,7 @@ final class Messages
     public const string MOVE_INVALID = 'Cette nouvelle heure n’est pas valable. Choisissez-en une autre dans le calendrier.';
     public const string MOVE_TAKEN = 'Cette heure vient d’être prise. Choisissez-en une autre, s’il vous plaît.';
     public const string MOVE_UNAVAILABLE = 'Ce rendez-vous ne peut plus être déplacé.';
+    public const string SERVICE_CANCELLED = 'Votre soin a bien été annulé. Le reste de votre rendez-vous est maintenu.';
     public const string CANCEL_INVALID = 'Ce rendez-vous n’a pas pu être identifié. Rechargez « Mes rendez-vous », puis recommencez.';
     public const string CANCEL_UNAVAILABLE = 'Ce rendez-vous ne peut plus être modifié : il a déjà été annulé, ou il est passé.';
     public const string WITHDRAW_UNAVAILABLE = 'Cette demande a déjà reçu une réponse. Rechargez la page pour la voir.';

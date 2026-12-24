@@ -21,6 +21,23 @@ interface Notifier
 
     public function appointmentCancelled(Appointment $appointment): ?string;
 
+    /**
+     * Les trois suivantes valent pour une visite entière ; un seul soin à une
+     * seule date donne le même message que les méthodes ci-dessus.
+     *
+     * @param non-empty-list<non-empty-list<Appointment>> $visits par date
+     */
+    public function bookingConfirmed(array $visits): ?string;
+
+    /** @param non-empty-list<Appointment> $members previousStartsAt renseigné */
+    public function visitRescheduled(array $members): ?string;
+
+    /**
+     * @param non-empty-list<Appointment> $cancelled
+     * @param list<Appointment> $kept
+     */
+    public function visitCancelled(array $cancelled, array $kept): ?string;
+
     /** Prévient Arzu, et accuse réception à la personne ; rend l'adresse de l'accusé. */
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): ?string;
 

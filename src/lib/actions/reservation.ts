@@ -19,16 +19,34 @@ export interface BookingResult {
     | 'PACKAGE_AVAILABLE'
     | 'UNKNOWN'
   redirectPath?: string
-  appointment?: {
-    serviceLabel: string
-    dateLabel: string
-    priceLabel: string
-    startsAt: string
-    endsAt: string
+  /** Place, dans l'envoi, de la date en cause ; absente si elle n'est pas connue. */
+  visitIndex?: number
+  /** Le soin compris dans un forfait. */
+  serviceId?: string
+  booking?: {
+    /** Triées par heure. */
+    visits: {
+      dateLabel: string
+      startsAt: string
+      endsAt: string
+      priceLabel: string
+      services: {
+        serviceId: string
+        serviceLabel: string
+        timeLabel: string
+        priceLabel: string
+      }[]
+    }[]
     calendar: string
     /** Adresse à laquelle la confirmation part, `null` si aucun envoi n'a lieu. */
     confirmationEmailTo: string | null
   }
+}
+
+/** Minutes entre le début de la visite et celui de chaque soin, et durée totale. */
+export interface VisitTimings {
+  offsets: number[]
+  durationMinutes: number
 }
 
 export interface MutationResult {
@@ -43,24 +61,26 @@ const offline = (message: string) => ({ ok: false, message }) as const
 
 /** Trois semaines autour de `fromDateKey`, en un seul aller-retour. */
 export const getPublicWeekAvailability = async (
-  serviceId: string,
+  params: Record<string, string>,
   fromDateKey: string,
-  withRealdeals = false,
-): Promise<Record<string, DayAvailability>> =>
-  (
-    await apiGet<{ days: Record<string, DayAvailability> }>(
-      `/api/availability${query({ serviceId, from: fromDateKey, realdeals: withRealdeals })}`,
-    )
-  )?.days ?? {}
+): Promise<{
+  days: Record<string, DayAvailability>
+  visit: VisitTimings | null
+}> => {
+  const loaded = await apiGet<{
+    days: Record<string, DayAvailability>
+    visit?: VisitTimings
+  }>(`/api/availability${query({ ...params, from: fromDateKey })}`)
+  return { days: loaded?.days ?? {}, visit: loaded?.visit ?? null }
+}
 
 export const getNextPublicAvailableSlot = async (
-  serviceId: string,
+  params: Record<string, string>,
   fromDateKey: string,
-  withRealdeals = false,
 ): Promise<NextAvailableSlot | null> =>
   (
     await apiGet<{ next: NextAvailableSlot | null }>(
-      `/api/availability/next${query({ serviceId, from: fromDateKey, realdeals: withRealdeals })}`,
+      `/api/availability/next${query({ ...params, from: fromDateKey })}`,
     )
   )?.next ?? null
 
@@ -72,7 +92,7 @@ export const lookupCustomerByEmail = async (
     email: value,
   })) ?? { known: false }
 
-export const createPublicAppointment = async (
+export const createPublicBooking = async (
   input: unknown,
 ): Promise<BookingResult> =>
   (await apiSend<BookingResult>('/api/bookings', input)) ?? {
@@ -131,13 +151,22 @@ export const moveCustomerAppointment = async (
 
 export const cancelCustomerAppointment = async (
   input: unknown,
-): Promise<MutationResult> =>
-  (await apiSend<MutationResult>(
-    `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
-  )) ??
-  offline(
-    'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+): Promise<MutationResult> => {
+  const wholeVisit =
+    typeof input === 'object' &&
+    input !== null &&
+    'scope' in input &&
+    input.scope === 'visit'
+  return (
+    (await apiSend<MutationResult>(
+      `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
+      wholeVisit ? { scope: 'visit' } : undefined,
+    )) ??
+    offline(
+      'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+    )
   )
+}
 
 /**
  * Ouvre « Mes rendez-vous » avec l'adresse seule. Comme l'action serveur, on

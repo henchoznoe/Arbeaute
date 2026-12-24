@@ -6,6 +6,7 @@ import { AdminWeekLink } from '@/components/admin/admin-week-link'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { AdminTimelineDay } from '@/lib/admin/agenda-timeline'
+import { countVisits } from '@/lib/admin/dashboard-metrics'
 import { ADMIN_AGENDA_DATE_EVENT } from '@/lib/admin/navigation'
 import { formatCalendarPeriod } from '@/lib/reservation/calendar-view'
 import { addLocalDays } from '@/lib/reservation/time'
@@ -133,7 +134,7 @@ export const AdminAgendaView = ({
             {hiddenWithAppointments
               .map(
                 day =>
-                  `${capitalizeFirst(day.label)} : ${day.appointments.length} rendez-vous`,
+                  `${capitalizeFirst(day.label)} : ${countVisits(day.appointments)} rendez-vous`,
               )
               .join(', ')}
             , sans colonne ici.{' '}
@@ -165,7 +166,7 @@ export const AdminAgendaView = ({
                   key={day.dateKey}
                   type="button"
                   aria-pressed={isSelected}
-                  aria-label={`${day.label}, ${day.appointments.length} rendez-vous${overlap ? ', dont deux en même temps' : ''}`}
+                  aria-label={`${day.label}, ${countVisits(day.appointments)} rendez-vous${overlap ? ', dont deux en même temps' : ''}`}
                   onClick={() => selectDate(day.dateKey)}
                   className={cn(
                     'relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg',

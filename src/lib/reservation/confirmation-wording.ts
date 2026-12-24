@@ -15,12 +15,13 @@ export interface ConfirmationDeliveryNotice {
 
 export const describeConfirmationDelivery = (
   recipient: string | null | undefined,
+  several = false,
 ): ConfirmationDeliveryNotice | null => {
   const address = recipient?.trim()
   if (!address) return null
 
   return {
     title: `Le détail part par e-mail à ${address}`,
-    detail: `Il arrive d’ici quelques minutes. Si cette adresse comporte une faute, appelez-nous au ${contact.phone} : votre rendez-vous, lui, est bien enregistré.`,
+    detail: `Il arrive d’ici quelques minutes. Si cette adresse comporte une faute, appelez-nous au ${contact.phone} : ${several ? 'vos rendez-vous, eux, sont bien enregistrés' : 'votre rendez-vous, lui, est bien enregistré'}.`,
   }
 }

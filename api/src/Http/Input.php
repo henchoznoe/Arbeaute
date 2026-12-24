@@ -32,6 +32,12 @@ final readonly class Input
         return new self($values);
     }
 
+    /** La valeur telle que reçue, pour une structure que l'appelant valide lui-même. */
+    public function value(string $field): mixed
+    {
+        return $this->values[$field] ?? null;
+    }
+
     /** Une chaîne vide ou absente vaut `null` ; au-delà de `max` caractères, refus. */
     public function optionalString(string $field, int $max): ?string
     {
@@ -106,7 +112,11 @@ final readonly class Input
     /** Un instant ISO 8601 avec fuseau explicite, comme `z.iso.datetime({ offset: true })`. */
     public function instant(string $field): DateTimeImmutable
     {
-        $value = $this->values[$field] ?? null;
+        return self::parseInstant($this->values[$field] ?? null, $field);
+    }
+
+    public static function parseInstant(mixed $value, string $field): DateTimeImmutable
+    {
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/', $value) !== 1) {
             throw new InvalidInput($field);
         }

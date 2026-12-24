@@ -11,10 +11,13 @@ final readonly class WindowRequest
         public string $serviceId,
         public string $fromDateKey,
         public string $toDateKey,
-        public ?string $excludeAppointmentId = null,
+        /** @var list<string> */
+        public array $excludeAppointmentIds = [],
         public ?ServiceTimings $timings = null,
         public bool $withRealdeals = false,
         public ?string $validUntil = null,
+        /** @var list<BookedAppointment> heures déjà choisies dans la même réservation */
+        public array $busy = [],
     ) {
     }
 }

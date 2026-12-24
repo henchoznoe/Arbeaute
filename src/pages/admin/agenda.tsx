@@ -33,6 +33,8 @@ interface AgendaResponse {
   attentionCount: number
   appointments: {
     id: string
+    /** Commun aux soins d'une même visite ; `null` pour un soin seul. */
+    visitId: string | null
     startsAt: string
     endsAt: string
     occupiedStartsAt: string

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Arbeaute\Admin;
 
 use Arbeaute\Audit\Audit;
+use Arbeaute\Database\BookingLock;
 use Arbeaute\Database\DatabaseSignal;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
 use Arbeaute\Packages\Milestones;
+use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\Visit;
 use PDO;
 use PDOException;
 
@@ -25,12 +28,18 @@ final class AppointmentStatus
     public const string CONFIRMED = 'CONFIRMED';
     public const string NO_SHOW = 'NO_SHOW';
 
-    /** @return array{id: string, status: string, customerId: string|null} */
-    public static function change(PDO $pdo, string $appointmentId, string $target): array
+    /**
+     * `$wholeVisit` note l'absence pour tous les soins confirmés de la visite ;
+     * rétablir reste soin par soin.
+     *
+     * @return array{id: string, status: string, customerId: string|null}
+     */
+    public static function change(PDO $pdo, string $appointmentId, string $target, bool $wholeVisit = false): array
     {
         try {
-            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $target): array {
-                $current = Sql::rows($pdo, 'SELECT id, status, customerId, serviceNameSnapshot, occupiedStartsAt, occupiedEndsAt, allowsOverlap FROM appointment WHERE id = ? FOR UPDATE', [$appointmentId])[0] ?? null;
+            return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $target, $wholeVisit): array {
+                BookingLock::acquire($pdo);
+                $current = Sql::rows($pdo, 'SELECT id, status, customerId, occupiedStartsAt, occupiedEndsAt, allowsOverlap FROM appointment WHERE id = ? FOR UPDATE', [$appointmentId])[0] ?? null;
                 if ($current === null) {
                     throw new AdminException(AdminException::NOT_FOUND);
                 }
@@ -54,26 +63,30 @@ final class AppointmentStatus
                     }
                 }
 
-                Sql::run(
-                    $pdo,
-                    $target === self::CONFIRMED
-                        ? 'UPDATE appointment SET status = ?, cancelledAt = NULL WHERE id = ?'
-                        : 'UPDATE appointment SET status = ? WHERE id = ?',
-                    [$target, $appointmentId],
-                );
-                Sql::run($pdo, 'UPDATE package_session SET creditState = ? WHERE appointmentId = ?', [$target === self::NO_SHOW ? 'DECISION_REQUIRED' : 'COUNTED', $appointmentId]);
-                Milestones::syncForAppointment($pdo, $appointmentId);
-                Audit::write(
-                    $pdo,
-                    'ADMIN',
-                    'admin',
-                    'APPOINTMENT',
-                    $appointmentId,
-                    $target === self::CONFIRMED ? 'RESTORED' : 'UPDATED',
-                    Row::string($current, 'serviceNameSnapshot'),
-                    ['status' => $status],
-                    ['status' => $target],
-                );
+                $appointment = Appointment::find($pdo, $appointmentId) ?? throw new AdminException(AdminException::NOT_FOUND);
+                $services = $wholeVisit && $target === self::NO_SHOW ? Visit::ownMembers($pdo, $appointment, forUpdate: true) : [$appointment];
+                foreach ($services as $service) {
+                    Sql::run(
+                        $pdo,
+                        $target === self::CONFIRMED
+                            ? 'UPDATE appointment SET status = ?, cancelledAt = NULL WHERE id = ?'
+                            : 'UPDATE appointment SET status = ? WHERE id = ?',
+                        [$target, $service->id],
+                    );
+                    Sql::run($pdo, 'UPDATE package_session SET creditState = ? WHERE appointmentId = ?', [$target === self::NO_SHOW ? 'DECISION_REQUIRED' : 'COUNTED', $service->id]);
+                    Milestones::syncForAppointment($pdo, $service->id);
+                    Audit::write(
+                        $pdo,
+                        'ADMIN',
+                        'admin',
+                        'APPOINTMENT',
+                        $service->id,
+                        $target === self::CONFIRMED ? 'RESTORED' : 'UPDATED',
+                        $service->serviceName,
+                        ['status' => $status],
+                        ['status' => $target],
+                    );
+                }
 
                 return ['id' => $appointmentId, 'status' => $target, 'customerId' => Row::nullableString($current, 'customerId')];
             });

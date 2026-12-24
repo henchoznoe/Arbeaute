@@ -10,11 +10,14 @@ import { cn } from '@/lib/utils/cn'
 export const StepThread = ({
   labels,
   current,
+  locked = false,
   onSelect,
 }: Readonly<{
   labels: readonly string[]
   /** Rang de l'étape en cours, à partir de 1. */
   current: number
+  /** Un envoi est en route : on ne revient pas en arrière. */
+  locked?: boolean
   onSelect: (step: number) => void
 }>) => (
   <>
@@ -39,7 +42,7 @@ export const StepThread = ({
             ) : null}
             <button
               type="button"
-              disabled={!done}
+              disabled={!done || locked}
               onClick={() => onSelect(step)}
               aria-current={active ? 'step' : undefined}
               className="group relative flex min-h-14 w-full flex-col items-center gap-1.5 rounded-lg"
@@ -118,12 +121,23 @@ export const BackButton = ({
 /** Collée en bas de l'écran : le choix en cours et le bouton pour avancer. */
 export const ContinueBar = ({
   choice,
+  secondary,
   children,
-}: Readonly<{ choice: ReactNode; children: ReactNode }>) => (
+}: Readonly<{
+  choice: ReactNode
+  /** Sous le reste sur un téléphone, pour ne pas serrer le bouton. */
+  secondary?: ReactNode
+  children: ReactNode
+}>) => (
   <div className="sticky bottom-0 z-20 -mx-5 mt-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8 md:mx-0 md:px-0">
     <p className="min-w-32 flex-1 leading-snug" aria-live="polite">
       {choice}
     </p>
+    {secondary ? (
+      <div className="order-last basis-full sm:order-none sm:basis-auto">
+        {secondary}
+      </div>
+    ) : null}
     <div className="shrink-0">{children}</div>
   </div>
 )
@@ -155,10 +169,19 @@ export const ReviewRow = ({
   </div>
 )
 
-export const ErrorNote = ({ children }: Readonly<{ children: ReactNode }>) => (
+export const ErrorNote = ({
+  ref,
+  children,
+}: Readonly<{
+  /** Donné quand le message doit pouvoir recevoir le focus. */
+  ref?: Ref<HTMLParagraphElement>
+  children: ReactNode
+}>) => (
   <p
+    ref={ref}
+    tabIndex={ref ? -1 : undefined}
     role="alert"
-    className="my-5 rounded-lg bg-destructive/10 p-4 text-destructive"
+    className="my-5 rounded-lg bg-destructive/10 p-4 text-destructive focus:outline-none"
   >
     {children}
   </p>

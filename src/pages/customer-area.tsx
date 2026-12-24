@@ -22,6 +22,7 @@ import { apiGet } from '@/lib/api/client'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import type { CustomerAppointmentState } from '@/lib/reservation/customer-appointments'
+import { groupByVisit } from '@/lib/reservation/visits'
 
 export const meta = () =>
   createPageMetadata({
@@ -35,9 +36,14 @@ export const meta = () =>
 /** Ce que renvoie `GET /api/me` : tout l'écran, libellés compris. */
 interface AppointmentView {
   id: string
+  /** Absent d'une API pas encore à jour, pendant le déploiement. */
+  visitId?: string | null
   serviceLabel: string
   dateLabel: string
   dateKey: string
+  startsAt: string
+  endsAt: string
+  canTighten?: boolean
   priceLabel: string
   state: CustomerAppointmentState
   canChange: boolean
@@ -162,9 +168,12 @@ const IdentifyForm = ({
 const CustomerAppointmentsPage = () => {
   const dashboard = useLoaderData<typeof clientLoader>()
   const error = useSearchParams()[0].get('error')
-  const [notice, setNotice] = useState<string | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
+  // Un objet neuf à chaque fois : deux messages identiques de suite reprennent
+  // le focus. Le refus vit ici : la carte, elle, peut repartir neuve.
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
+  const [failure, setFailure] = useState<{ message: string } | null>(null)
   const noticeRef = useRef<HTMLParagraphElement>(null)
+  const failureRef = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (!notice) return
@@ -172,8 +181,28 @@ const CustomerAppointmentsPage = () => {
     noticeRef.current?.focus({ preventScroll: true })
   }, [notice])
 
+  useEffect(() => {
+    if (!failure) return
+    window.scrollTo({ top: 0 })
+    failureRef.current?.focus({ preventScroll: true })
+  }, [failure])
+
+  const succeed = (message: string) => {
+    setFailure(null)
+    setNotice({ message })
+  }
+  const fail = (message: string) => {
+    setNotice(null)
+    setFailure({ message })
+  }
+
   if (!dashboard)
-    return <IdentifyForm failed={Boolean(error)} message={failure} />
+    return (
+      <IdentifyForm
+        failed={Boolean(error)}
+        message={failure?.message ?? null}
+      />
+    )
 
   const { upcoming, history, pendingRequests, packages, booking } = dashboard
 
@@ -200,8 +229,11 @@ const CustomerAppointmentsPage = () => {
               className="mt-6 flex items-start gap-3 rounded-xl bg-success-soft p-4 text-lg leading-relaxed text-success-strong wrap-anywhere focus:outline-none"
             >
               <Check className="mt-1 size-5 shrink-0" aria-hidden="true" />
-              {notice}
+              {notice.message}
             </p>
+          ) : null}
+          {failure ? (
+            <ErrorNote ref={failureRef}>{failure.message}</ErrorNote>
           ) : null}
 
           {/* Une demande sans réponse est la question la plus pressante. */}
@@ -218,8 +250,8 @@ const CustomerAppointmentsPage = () => {
                     serviceLabel={request.serviceLabel}
                     dateLabel={request.dateLabel}
                     priceLabel={request.priceLabel}
-                    onChanged={setNotice}
-                    onFailed={setFailure}
+                    onChanged={succeed}
+                    onFailed={fail}
                   />
                 ))}
               </div>
@@ -232,21 +264,16 @@ const CustomerAppointmentsPage = () => {
             </h2>
             {upcoming.length > 0 ? (
               <div className="space-y-4">
-                {upcoming.map(appointment => (
+                {groupByVisit(upcoming).map(services => (
                   <CustomerAppointmentCard
-                    key={appointment.id}
-                    id={appointment.id}
-                    serviceLabel={appointment.serviceLabel}
-                    dateLabel={appointment.dateLabel}
-                    priceLabel={appointment.priceLabel}
-                    canChange={appointment.canChange}
-                    changeDeadlineLabel={appointment.changeDeadlineLabel}
-                    calendar={appointment.calendar ?? ''}
-                    dateKey={appointment.dateKey}
+                    // Un soin annulé repart d'une carte neuve : les heures
+                    // gardées en mémoire valaient pour l'ancienne durée.
+                    key={services.map(service => service.id).join()}
+                    services={services}
                     minDate={booking.min}
                     maxDate={booking.max}
-                    onChanged={setNotice}
-                    onFailed={setFailure}
+                    onChanged={succeed}
+                    onFailed={fail}
                   />
                 ))}
               </div>

@@ -68,6 +68,18 @@ final class AdminCustomersApiTest extends ApiTestCase
         self::assertSame([['id' => 'pkg', 'name' => 'Cure']], self::at($body, 'packageTemplates'));
     }
 
+    /** Une seule réservation peut créer douze soins : la fiche les montre tous. */
+    public function testShowsEveryServiceOfAFullBooking(): void
+    {
+        foreach (['2026-08-10', '2026-08-17', '2026-08-24', '2026-08-31'] as $day) {
+            foreach (['07:00' => '07:30', '07:30' => '08:00', '08:00' => '08:30'] as $start => $end) {
+                $this->appointmentFor("{$day}-{$start}", "{$day} {$start}:00", "{$day} {$end}:00", ['bookingId' => 'bk', 'visitId' => $day]);
+            }
+        }
+
+        self::assertCount(12, self::arrayAt(self::json($this->call('GET', '/api/admin/customers/lea')), 'profile.upcoming'));
+    }
+
     public function testSavingTheProfileRealignsUpcomingAppointmentsOnly(): void
     {
         $this->appointmentFor('passe', '2026-08-01 07:00:00', '2026-08-01 07:30:00');
@@ -126,5 +138,22 @@ final class AdminCustomersApiTest extends ApiTestCase
         self::assertSame(409, $this->call('POST', "/api/admin/customer-packages/{$id}/extend", ['expiresOn' => '2027-01-31'])->getStatusCode());
         self::assertTrue(self::at(self::json($this->call('POST', "/api/admin/customer-packages/{$id}/extend", ['expiresOn' => '2027-06-30'])), 'ok'));
         self::assertSame('2027-06-30T21:59:59.999Z', self::at(self::json($this->call('GET', "/api/admin/customer-packages/{$id}")), 'item.expiresAt'));
+    }
+
+    public function testCountsAVisitOnceButEveryCareForTheUsualOne(): void
+    {
+        $this->appointmentFor('a', '2026-08-01 07:00:00', '2026-08-01 07:30:00', ['visitId' => 'v']);
+        $this->appointmentFor('b', '2026-08-01 07:30:00', '2026-08-01 08:00:00', ['visitId' => 'v']);
+        $this->appointmentFor('c', '2026-08-01 08:00:00', '2026-08-01 08:30:00', ['visitId' => 'v', 'status' => 'CANCELLED']);
+        $this->appointmentFor('seul', '2026-08-03 07:00:00', '2026-08-03 07:30:00', ['serviceNameSnapshot' => 'Massage']);
+
+        $body = self::json($this->call('GET', '/api/admin/customers/lea'));
+        self::assertSame(2, self::at($body, 'profile.totalVisits'));
+        self::assertSame(2, self::at($body, 'profile.statusCounts.CONFIRMED'));
+        self::assertSame(1, self::at($body, 'profile.statusCounts.CANCELLED'));
+        self::assertSame('Visage — Soin éclat', self::at($body, 'profile.usualServiceLabel'));
+        // Compte des lignes : la fiche s'en sert pour dire qu'il en reste à montrer.
+        self::assertSame(4, self::at($body, 'profile.totalAppointments'));
+        self::assertSame(2, self::at(self::json($this->call('GET', '/api/admin/search/customers?query=mull')), 'result.customers.0._count.appointments'));
     }
 }

@@ -12,6 +12,7 @@ use Arbeaute\Mail\Templates;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\Calendar;
 use Arbeaute\Reservation\LateRequest;
+use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\Clock;
 use Arbeaute\Support\French;
 use Closure;
@@ -29,6 +30,9 @@ use Throwable;
  *
  * @phpstan-import-type AppointmentMail from Templates
  * @phpstan-import-type PackageContext from Templates
+ * @phpstan-import-type VisitMail from Templates
+ *
+ * @phpstan-type Built array{mail: array{subject: string, text: string, html: string}, attachments: list<array{filename: string, contentType: string, content: string}>}
  */
 final class MailNotifier implements Notifier
 {
@@ -81,6 +85,23 @@ final class MailNotifier implements Notifier
         return $this->queue('BOOKING_CONFIRMATION', $first->customerEmail, $mail, $first->id);
     }
 
+    public function bookingConfirmed(array $visits): ?string
+    {
+        usort($visits, static fn (array $a, array $b): int => $a[0]->startsAt <=> $b[0]->startsAt);
+
+        return $this->send('BOOKING_CONFIRMATION', $visits[0][0], fn (): array => $this->buildBooking($visits));
+    }
+
+    public function visitRescheduled(array $members): ?string
+    {
+        return $this->send('BOOKING_RESCHEDULED', $members[0], fn (): array => $this->buildRescheduled($members));
+    }
+
+    public function visitCancelled(array $cancelled, array $kept): ?string
+    {
+        return $this->send('BOOKING_CANCELLED', $cancelled[0], fn (): array => $this->buildCancelled($cancelled, $kept));
+    }
+
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): ?string
     {
         if (!$this->config->emailsEnabled()) {
@@ -109,7 +130,7 @@ final class MailNotifier implements Notifier
      * renvoi depuis « E-mails envoyés ».
      *
      * @param PackageContext|null $package
-     * @return array{mail: array{subject: string, text: string, html: string}, attachments: list<array{filename: string, contentType: string, content: string}>}
+     * @return Built
      */
     public function buildForAppointment(Appointment $appointment, string $kind, ?array $package = null): array
     {
@@ -122,17 +143,119 @@ final class MailNotifier implements Notifier
             default => Templates::confirmation($data, $site),
         };
         // Un rendez-vous annulé n'a plus rien à mettre dans un agenda.
-        $attachments = [];
-        if ($kind !== 'BOOKING_CANCELLED') {
-            try {
-                $label = ($package === null ? '' : $package['name'] . ' — ') . $data['serviceLabel'];
-                $attachments[] = ['filename' => 'rendez-vous.ics', 'contentType' => 'text/calendar; charset=utf-8; method=PUBLISH', 'content' => Calendar::appointment($appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $this->clock->now())];
-            } catch (Throwable) {
-                // Un message sans pièce jointe vaut mieux qu'un message qui ne part pas.
-            }
-        }
+        $label = ($package === null ? '' : $package['name'] . ' — ') . $data['serviceLabel'];
+        $attachments = $kind === 'BOOKING_CANCELLED' ? [] : self::calendarFile(fn (): string => Calendar::appointment($appointment->visitId ?? $appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $this->clock->now()));
 
         return ['mail' => $mail, 'attachments' => $attachments];
+    }
+
+    /**
+     * @param non-empty-list<non-empty-list<Appointment>> $visits par date
+     * @return Built
+     */
+    public function buildBooking(array $visits): array
+    {
+        if (count($visits) === 1 && count($visits[0]) === 1) {
+            return $this->buildForAppointment($visits[0][0], 'BOOKING_CONFIRMATION');
+        }
+
+        return [
+            'mail' => Templates::booking(array_map($this->visitData(...), $visits), $this->config->siteOrigin),
+            'attachments' => self::calendarFile(fn (): string => Calendar::visits($visits, $this->clock->now())),
+        ];
+    }
+
+    /**
+     * @param non-empty-list<Appointment> $members
+     * @return Built
+     */
+    public function buildRescheduled(array $members): array
+    {
+        if (count($members) === 1) {
+            return $this->buildForAppointment($members[0], 'BOOKING_RESCHEDULED');
+        }
+
+        return [
+            'mail' => Templates::visitRescheduled($this->visitData($members), $this->config->siteOrigin),
+            'attachments' => self::calendarFile(fn (): string => Calendar::visits([$members], $this->clock->now())),
+        ];
+    }
+
+    /**
+     * @param non-empty-list<Appointment> $members
+     * @return array{subject: string, text: string, html: string}
+     */
+    public function buildReminder(array $members, ?\DateTimeImmutable $changeDeadline): array
+    {
+        return count($members) === 1
+            ? Templates::reminder(self::mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin)
+            : Templates::visitReminder($this->visitData($members), $changeDeadline, $this->config->siteOrigin);
+    }
+
+    /**
+     * @param non-empty-list<Appointment> $cancelled
+     * @param list<Appointment> $kept
+     * @return Built
+     */
+    public function buildCancelled(array $cancelled, array $kept): array
+    {
+        $data = fn (Appointment $appointment): array => self::mailData($appointment, $this->packageContext($appointment->id));
+
+        return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin), 'attachments' => []];
+    }
+
+    /**
+     * Le prix de la visite ne compte pas les soins couverts par un forfait.
+     *
+     * @param non-empty-list<Appointment> $members
+     * @return VisitMail
+     */
+    private function visitData(array $members): array
+    {
+        $services = [];
+        $paid = [];
+        foreach ($members as $member) {
+            $package = $this->packageContext($member->id);
+            $services[] = self::mailData($member, $package);
+            if ($package === null) {
+                $paid[] = $member;
+            }
+        }
+        $price = $paid === [] ? null : Visit::priceLabel($paid);
+        if ($price !== null && !in_array(true, array_column($paid, 'hasRealdeals'), true)) {
+            $price .= ', à payer sur place';
+        }
+
+        return ['services' => $services, 'price' => $price];
+    }
+
+    /**
+     * @param Closure(): string $content
+     * @return list<array{filename: string, contentType: string, content: string}>
+     */
+    private static function calendarFile(Closure $content): array
+    {
+        try {
+            return [['filename' => 'rendez-vous.ics', 'contentType' => 'text/calendar; charset=utf-8; method=PUBLISH', 'content' => $content()]];
+        } catch (Throwable) {
+            // Un message sans pièce jointe vaut mieux qu'un message qui ne part pas.
+            return [];
+        }
+    }
+
+    /**
+     * Rattaché au premier soin ; rien ne part sans envoi configuré ni adresse.
+     *
+     * @param Closure(): Built $build
+     */
+    private function send(string $kind, Appointment $first, Closure $build): ?string
+    {
+        if (!$this->config->emailsEnabled() || $first->customerEmail === null) {
+            return null;
+        }
+        $built = $build();
+
+        return $this->queue($kind, $first->customerEmail, $built['mail'], $first->id, $built['attachments']);
     }
 
     /** @return PackageContext|null */
@@ -177,14 +300,9 @@ final class MailNotifier implements Notifier
     /** @param PackageContext|null $package */
     private function forAppointment(Appointment $appointment, string $kind, ?array $package = null): ?string
     {
-        // Sans envoi configuré, rien n'est mis en file : l'écran de confirmation
-        // s'appuie sur cette réponse pour ne pas promettre un e-mail qui ne part pas.
-        if (!$this->config->emailsEnabled() || $appointment->customerEmail === null) {
-            return null;
-        }
-        $built = $this->buildForAppointment($appointment, $kind, $package);
-
-        return $this->queue($kind, $appointment->customerEmail, $built['mail'], $appointment->id, $built['attachments']);
+        // L'écran de confirmation s'appuie sur cette réponse pour ne pas promettre
+        // un e-mail qui ne part pas.
+        return $this->send($kind, $appointment, fn (): array => $this->buildForAppointment($appointment, $kind, $package));
     }
 
     /**

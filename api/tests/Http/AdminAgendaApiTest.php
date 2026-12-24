@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
+use Arbeaute\Admin\AdminData;
 use Arbeaute\Database\Sql;
 use DateTimeImmutable;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Les rendez-vous qu'Arzu ajoute, modifie, répète, annule ou déplace, ses
@@ -102,6 +104,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertStringStartsWith('Le rendez-vous a été annulé.', self::str(self::json($this->call('POST', "/api/admin/appointments/{$id}/cancel")), 'message'));
         self::assertSame(409, $this->call('POST', "/api/admin/appointments/{$id}/cancel")->getStatusCode());
         self::assertSame(1, $this->rowCount('appointment', "status = 'CANCELLED' AND cancelledAt IS NOT NULL"));
+        self::assertSame(['confirmed:simple', 'cancelled'], $this->notifier->sent);
     }
 
     public function testPreviewsThenCreatesASeriesAllOrNothing(): void
@@ -217,5 +220,235 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame(400, $this->call('GET', '/api/admin/free-hours?serviceId=svc&date=demain')->getStatusCode());
         $this->cookies = [];
         self::assertSame(401, $this->call('GET', '/api/admin/free-hours?serviceId=svc&date=2026-08-10')->getStatusCode());
+    }
+
+    /** Une visite de deux demi-heures à la suite, à partir de 8 h heure suisse. */
+    private function visit(): void
+    {
+        $shared = ['customerId' => $this->customer(), 'customerEmail' => 'lea@example.ch', 'serviceDurationMinutes' => 30, 'visitId' => 'v'];
+        $this->appointment('a', '2026-08-10 06:00:00', '2026-08-10 06:30:00', $shared);
+        $this->appointment('b', '2026-08-10 06:30:00', '2026-08-10 07:00:00', $shared);
+    }
+
+    /** @return array<string, string> heure, état et visite de chaque soin */
+    private function states(): array
+    {
+        $states = [];
+        foreach (Sql::rows($this->pdo, 'SELECT id, startsAt, status, visitId FROM appointment ORDER BY id') as $row) {
+            $states[self::str($row, 'id')] = substr(self::str($row, 'startsAt'), 11, 5) . ' ' . self::str($row, 'status') . ' ' . self::str($row, 'visitId');
+        }
+
+        return $states;
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function moveTo(string $id, string $expected, string $startsAt, array $extra = []): ResponseInterface
+    {
+        return $this->call('POST', "/api/admin/appointments/{$id}/move", ['expectedStartsAt' => "2026-08-10T{$expected}:00.000Z", 'startsAt' => "2026-08-10T{$startsAt}:00.000Z"] + $extra);
+    }
+
+    public function testMovesAWholeVisitFromAnyOfItsServices(): void
+    {
+        $this->visit();
+        // Mis de côté depuis : Arzu déplace quand même, avec les durées d'alors.
+        $this->pdo->exec("UPDATE service SET isBookable = 0, durationMinutes = 90 WHERE id = 'svc'");
+
+        $options = self::json($this->call('GET', '/api/admin/appointments/b/reschedule?scope=visit'));
+        self::assertSame(['2026-08-10T06:30:00.000Z', '2026-08-10T06:00:00.000Z'], [self::at($options, 'appointment.startsAt'), self::at($options, 'visitStartsAt')]);
+        // 8 h, l'arrivée actuelle, n'est pas proposée ; la dernière heure du matin laisse la place des deux soins.
+        $labels = array_column(self::arrayAt($options, 'days.2026-08-10.slots'), 'label');
+        self::assertSame('08:15', $labels[0]);
+        self::assertContains('10:30', $labels);
+        self::assertNotContains('10:45', $labels);
+
+        $response = $this->moveTo('b', '06:30', '06:15', ['scope' => 'visit']);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        self::assertSame(['a' => '06:15 CONFIRMED v', 'b' => '06:45 CONFIRMED v'], $this->states());
+        self::assertSame(['visit-rescheduled:2'], $this->notifier->sent);
+        self::assertSame(2, $this->rowCount('audit_event', "action = 'RESCHEDULED'"));
+    }
+
+    public function testMovingOneServiceTakesItOutOfTheVisit(): void
+    {
+        $this->visit();
+        $this->appointment('c', '2026-08-10 07:00:00', '2026-08-10 07:30:00', ['visitId' => 'v', 'status' => 'CANCELLED']);
+
+        // Sans portée, comme un onglet ouvert avant la mise à jour.
+        self::assertSame(200, $this->moveTo('b', '06:30', '12:00')->getStatusCode());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '12:00 CONFIRMED ', 'c' => '07:00 CANCELLED v'], $this->states());
+        self::assertSame(['rescheduled'], $this->notifier->sent);
+    }
+
+    public function testAStaleScreenMovesNothingOfTheVisit(): void
+    {
+        $this->visit();
+
+        $stale = $this->moveTo('b', '06:00', '12:00', ['scope' => 'visit']);
+        self::assertSame(409, $stale->getStatusCode());
+        self::assertStringContainsString('a changé', self::str(self::json($stale), 'message'));
+        self::assertSame(409, $this->moveTo('a', '06:00', '06:00', ['scope' => 'visit'])->getStatusCode());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
+        self::assertSame([], $this->notifier->sent);
+    }
+
+    public function testTightensAVisitWithAGapAtTheSameHour(): void
+    {
+        $this->visit();
+        $this->pdo->exec("UPDATE appointment SET startsAt = '2026-08-10 08:00:00', endsAt = '2026-08-10 08:30:00', occupiedStartsAt = '2026-08-10 08:00:00', occupiedEndsAt = '2026-08-10 08:30:00' WHERE id = 'b'");
+
+        $options = self::json($this->call('GET', '/api/admin/appointments/a/reschedule?scope=visit'));
+        self::assertSame('08:00', self::at($options, 'days.2026-08-10.slots.0.label'));
+        self::assertSame(200, $this->moveTo('a', '06:00', '06:00', ['scope' => 'visit'])->getStatusCode());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
+    }
+
+    public function testMovesAVisitWhoseServicesOverlapOnPurpose(): void
+    {
+        // Le premier avance, le second recule : aucun ordre d'écriture n'évite l'ancienne place du premier.
+        $this->appointment('a', '2026-08-10 06:30:00', '2026-08-10 07:30:00', ['visitId' => 'v']);
+        $this->appointment('b', '2026-08-10 06:45:00', '2026-08-10 07:15:00', ['visitId' => 'v', 'serviceDurationMinutes' => 30, 'allowsOverlap' => 1]);
+        $this->appointment('voisin', '2026-08-10 07:00:00', '2026-08-10 08:00:00', ['allowsOverlap' => 1, 'customerFirstName' => 'Anne']);
+
+        // Une seule ligne pour ce voisin, qui touche les deux soins ; rien sur la visite elle-même.
+        $conflicts = self::arrayAt(self::json($this->call('GET', '/api/admin/appointments/a/reschedule?scope=visit')), 'conflicts');
+        self::assertSame(['Anne Dupont'], array_column($conflicts, 'name'));
+
+        $this->pdo->exec("DELETE FROM appointment WHERE id = 'voisin'");
+        $response = $this->moveTo('a', '06:30', '06:15', ['scope' => 'visit']);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        self::assertSame(['a' => '06:15 CONFIRMED v', 'b' => '07:15 CONFIRMED v'], $this->states());
+        self::assertSame(0, $this->rowCount('appointment', 'allowsOverlap = 1'));
+    }
+
+    public function testCancelsOneServiceOrTheWholeVisit(): void
+    {
+        $this->visit();
+        $shared = ['visitId' => 'w', 'serviceDurationMinutes' => 30];
+        $this->appointment('c', '2026-08-10 12:00:00', '2026-08-10 12:30:00', $shared);
+        $this->appointment('d', '2026-08-10 12:30:00', '2026-08-10 13:00:00', $shared);
+
+        $one = self::json($this->call('POST', '/api/admin/appointments/a/cancel'));
+        self::assertStringStartsWith('Le soin a été annulé. Le reste du rendez-vous est maintenu.', self::str($one, 'message'));
+        $whole = self::json($this->call('POST', '/api/admin/appointments/d/cancel', ['scope' => 'visit']));
+        self::assertStringStartsWith('Le rendez-vous a été annulé.', self::str($whole, 'message'));
+
+        self::assertSame(['a' => '06:00 CANCELLED v', 'b' => '06:30 CONFIRMED v', 'c' => '12:00 CANCELLED w', 'd' => '12:30 CANCELLED w'], $this->states());
+        self::assertSame(['visit-cancelled:1/1', 'visit-cancelled:2/0'], $this->notifier->sent);
+        self::assertSame(1, Sql::int($this->pdo, "SELECT COUNT(DISTINCT cancelledAt) FROM appointment WHERE visitId = 'w'"));
+        self::assertSame(3, $this->rowCount('audit_event', "action = 'CANCELLED'"));
+    }
+
+    public function testARestoredServiceComesBackAloneOnceItsVisitMoved(): void
+    {
+        $this->visit();
+        $this->call('POST', '/api/admin/appointments/b/cancel');
+        self::assertSame(200, $this->moveTo('a', '06:00', '12:00', ['scope' => 'visit'])->getStatusCode());
+
+        self::assertSame(200, $this->call('POST', '/api/admin/appointments/b/status', ['targetStatus' => 'CONFIRMED'])->getStatusCode());
+        self::assertSame(['a' => '12:00 CONFIRMED v', 'b' => '06:30 CONFIRMED '], $this->states());
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function edit(string $id, array $overrides = []): ResponseInterface
+    {
+        return $this->call('POST', "/api/admin/appointments/{$id}", self::form($overrides + ['time' => '08:00', 'email' => 'cliente@example.ch']));
+    }
+
+    /** @return array<string, string> coordonnées et remarque de chaque soin */
+    private function contacts(): array
+    {
+        $contacts = [];
+        foreach (Sql::rows($this->pdo, 'SELECT id, customerFirstName, customerEmail, customerPhone, comment FROM appointment ORDER BY id') as $row) {
+            $contacts[self::str($row, 'id')] = implode(' ', array_map(static fn (mixed $value): string => is_string($value) ? $value : '-', [$row['customerFirstName'], $row['customerEmail'], $row['customerPhone'], $row['comment']]));
+        }
+
+        return $contacts;
+    }
+
+    public function testCorrectingContactDetailsAppliesToTheWholeVisit(): void
+    {
+        $this->visit();
+
+        $response = $this->edit('a', ['firstName' => 'Léane', 'comment' => 'Peau sensible']);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+
+        self::assertSame(['a' => 'Léane cliente@example.ch +41791234567 Peau sensible', 'b' => 'Léane cliente@example.ch +41791234567 -'], $this->contacts());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
+        self::assertSame(2, $this->rowCount('audit_event', "entityType = 'APPOINTMENT' AND action = 'UPDATED' AND changes LIKE '%identityChanged%'"));
+        self::assertSame([], $this->notifier->sent);
+
+        // Sans rien changer, l'autre soin ne laisse pas de ligne.
+        $this->edit('a', ['firstName' => 'Léane', 'comment' => 'Peau sensible']);
+        self::assertSame(1, $this->rowCount('audit_event', "entityId = 'b'"));
+    }
+
+    public function testChangingTheVisitsCustomerLeavesCancelledServicesBehind(): void
+    {
+        $this->visit();
+        $this->call('POST', '/api/admin/appointments/b/cancel');
+        $this->appointment('c', '2026-08-10 07:00:00', '2026-08-10 07:30:00', ['customerId' => 'cus', 'customerEmail' => 'lea@example.ch', 'serviceDurationMinutes' => 30, 'visitId' => 'v']);
+
+        self::assertSame(200, $this->edit('a', ['email' => 'autre@example.ch'])->getStatusCode());
+        self::assertSame(200, $this->call('POST', '/api/admin/appointments/b/status', ['targetStatus' => 'CONFIRMED'])->getStatusCode());
+
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED ', 'c' => '07:00 CONFIRMED v'], $this->states());
+        self::assertSame(1, Sql::int($this->pdo, "SELECT COUNT(DISTINCT customerId) FROM appointment WHERE visitId = 'v'"));
+        self::assertSame('cus', Sql::scalar($this->pdo, "SELECT customerId FROM appointment WHERE id = 'b'"));
+        self::assertSame('- autre@example.ch +41791234567 -', str_replace('Léa', '-', $this->contacts()['c']));
+    }
+
+    /** La remarque appartient à la personne : elle ne passe pas dans la fiche d'une autre. */
+    public function testChangingTheVisitsCustomerTakesNoRemarkAlong(): void
+    {
+        $this->visit();
+        $this->pdo->exec("UPDATE appointment SET comment = 'Allergie au latex'");
+
+        self::assertSame(200, $this->edit('a', ['email' => 'autre@example.ch', 'comment' => 'Vient avec sa mère'])->getStatusCode());
+
+        self::assertSame(['a' => 'Léa autre@example.ch +41791234567 Vient avec sa mère', 'b' => 'Léa autre@example.ch +41791234567 Vient avec sa mère'], $this->contacts());
+        self::assertSame(1, $this->rowCount('audit_event', "entityId = 'b' AND changes LIKE '%noteChanged%'"));
+        AdminData::anonymize($this->pdo, 'cus', AdminData::anonymizationConfirmation(0));
+        self::assertSame(0, $this->rowCount('appointment', "comment LIKE '%latex%'"));
+    }
+
+    public function testChangingTheTimeLeavesTheVisitButChangingTheCareDoesNot(): void
+    {
+        $this->visit();
+        $this->service('autre', ['categoryId' => 'cat', 'durationMinutes' => 30]);
+
+        self::assertSame(200, $this->edit('a', ['serviceId' => 'autre'])->getStatusCode());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
+        $untouched = $this->contacts()['b'];
+
+        self::assertSame(200, $this->edit('a', ['time' => '14:00', 'firstName' => 'Léane'])->getStatusCode());
+        self::assertSame(['a' => '12:00 CONFIRMED ', 'b' => '06:30 CONFIRMED v'], $this->states());
+        self::assertSame($untouched, $this->contacts()['b']);
+        self::assertSame(['rescheduled', 'rescheduled'], $this->notifier->sent);
+    }
+
+    public function testCorrectsAServiceThatStartsOffTheQuarterHour(): void
+    {
+        $this->appointment('a', '2026-08-10 12:20:00', '2026-08-10 12:50:00', ['customerId' => $this->customer(), 'serviceDurationMinutes' => 30]);
+
+        $same = $this->edit('a', ['time' => '14:20']);
+        self::assertSame(200, $same->getStatusCode(), (string) $same->getBody());
+        foreach ([['time' => '14:25'], ['time' => '14:20', 'date' => '2026-08-17']] as $moved) {
+            $response = $this->edit('a', $moved);
+            self::assertSame(400, $response->getStatusCode());
+            self::assertStringContainsString('quart d’heure', self::str(self::json($response), 'message'));
+        }
+        self::assertSame(400, $this->call('POST', '/api/admin/appointments', self::form(['time' => '14:20']))->getStatusCode());
+    }
+
+    public function testALongerCareAsksBeforeOverlappingTheNextService(): void
+    {
+        $this->visit();
+        $this->service('long', ['categoryId' => 'cat', 'durationMinutes' => 60]);
+
+        $response = $this->edit('a', ['serviceId' => 'long']);
+        self::assertSame(409, $response->getStatusCode());
+        self::assertTrue(self::at(self::json($response), 'needsOverlapConfirmation'));
+        self::assertSame(200, $this->edit('a', ['serviceId' => 'long', 'acknowledgeOverlap' => true])->getStatusCode());
+        self::assertSame(['a' => '06:00 CONFIRMED v', 'b' => '06:30 CONFIRMED v'], $this->states());
     }
 }

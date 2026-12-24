@@ -1,3 +1,4 @@
+import type { VisitScope } from '@/lib/admin/types'
 import { apiSend } from '@/lib/api/client'
 
 /**
@@ -34,11 +35,13 @@ export type AdminAppointmentStatusTarget = 'CONFIRMED' | 'NO_SHOW'
 export const changeAdminAppointmentStatus = async (input: {
   appointmentId: string
   targetStatus: AdminAppointmentStatusTarget
+  /** Sans portée, l'API n'agit que sur ce soin. */
+  scope?: VisitScope
 }): Promise<ActionResult> =>
   result(
     await apiSend<ActionResult>(
       `/api/admin/appointments/${encodeURIComponent(input.appointmentId)}/status`,
-      { targetStatus: input.targetStatus },
+      { targetStatus: input.targetStatus, scope: input.scope },
     ),
   )
 

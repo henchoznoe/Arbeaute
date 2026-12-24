@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
-import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
@@ -20,49 +19,95 @@ import {
   formatCalendarPeriod,
 } from '@/lib/reservation/calendar-view'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
-import { addLocalDays, formatAppointmentDate } from '@/lib/reservation/time'
+import {
+  addLocalDays,
+  formatAppointmentDate,
+  formatSlotTime,
+} from '@/lib/reservation/time'
+import { gapAfterCancelling } from '@/lib/reservation/visits'
 import {
   hasCompleteWeek,
   mergeAvailability,
   weekDateKeys,
 } from '@/lib/reservation/week-cache'
-import { capitalizeFirst } from '@/lib/utils/format'
+import { capitalizeFirst, enumerate, formatDuration } from '@/lib/utils/format'
 import { openCalendar } from './calendar-download'
 import { CancellationPolicy } from './cancellation-policy'
 
-interface CustomerAppointmentCardProps {
-  calendar: string
-  canChange: boolean
-  changeDeadlineLabel: string
+interface CardService {
+  id: string
+  serviceLabel: string
+  priceLabel: string
+  startsAt: string
+  endsAt: string
   dateLabel: string
   /** Jour du rendez-vous en cours : le calendrier s'y ouvre. */
   dateKey: string
-  id: string
+  /** Des heures à resserrer ; absent d'une API pas encore à jour. */
+  canTighten?: boolean
+  // Ces trois-là valent pour tout le rendez-vous : on lit ceux du premier soin.
+  canChange: boolean
+  changeDeadlineLabel: string
+  calendar: string | null
+}
+
+interface CustomerAppointmentCardProps {
+  /** Les soins qui se suivent, par heure ; le plus souvent un seul. */
+  services: CardService[]
   maxDate: string
   minDate: string
-  priceLabel: string
-  serviceLabel: string
   /** Le succès s'affiche en haut de page : la carte, elle, peut disparaître. */
   onChanged: (message: string) => void
   /** La page se relit : session expirée, elle redemande l'adresse. */
   onFailed: (message: string) => void
 }
 
+const timeOf = (service: CardService) =>
+  formatSlotTime(new Date(service.startsAt))
+
+const nameAndTime = (service: CardService) =>
+  `${service.serviceLabel} à ${timeOf(service)}`
+
+/** Ce qui reste, et ce que ça change, une fois ce soin retiré. */
+const describeRemaining = (services: CardService[], id: string): string => {
+  const kept = services.filter(service => service.id !== id)
+  const gap = gapAfterCancelling(services, id)
+  return [
+    // Sans accord à faire : les soins sont masculins ou féminins.
+    `Vous gardez : ${kept.map(nameAndTime).join(', ')}.`,
+    services[0].id === id &&
+      `Vous arriverez à ${timeOf(kept[0])} au lieu de ${timeOf(services[0])}.`,
+    gap > 0 &&
+      `Il restera ${formatDuration(gap)} entre vos deux soins. Vous pourrez les rapprocher avec «\u00a0Déplacer\u00a0».`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 export const CustomerAppointmentCard = ({
-  calendar,
-  canChange,
-  changeDeadlineLabel,
-  dateLabel,
-  dateKey,
-  id,
+  services,
   maxDate,
   minDate,
-  priceLabel,
-  serviceLabel,
   onChanged,
   onFailed,
 }: Readonly<CustomerAppointmentCardProps>) => {
+  const [first] = services
+  const {
+    canChange,
+    changeDeadlineLabel,
+    dateKey,
+    dateLabel,
+    id,
+    priceLabel,
+    serviceLabel,
+  } = first
+  const calendar = first.calendar ?? ''
+  const several = services.length > 1
+  const canTighten = several && first.canTighten === true
   const router = useRefresh()
+  const [choosing, setChoosing] = useState(false)
+  const chooseHeadingRef = useRef<HTMLHeadingElement>(null)
+  const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const [moving, setMoving] = useState(false)
   const [date, setDate] = useState(minDate)
   const [viewStart, setViewStart] = useState(minDate)
@@ -76,7 +121,8 @@ export const CustomerAppointmentCard = ({
   const [calendarAnnouncement, setCalendarAnnouncement] = useState('')
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [calendarNotice, setCalendarNotice] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // Referme le dialogue après un refus : le message est en haut de page.
+  const [refusals, setRefusals] = useState(0)
   const moveHeadingRef = useRef<HTMLHeadingElement>(null)
   const [loadingWeek, startWeekTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
@@ -129,15 +175,20 @@ export const CustomerAppointmentCard = ({
     if (moving) moveHeadingRef.current?.focus()
   }, [moving])
 
+  useEffect(() => {
+    if (choosing) chooseHeadingRef.current?.focus()
+  }, [choosing])
+
   const succeed = (response: MutationResult) => {
     setMoving(false)
+    setChoosing(false)
     const delivery = describeConfirmationDelivery(response.notifiedEmail)
     onChanged([response.message, delivery?.title].filter(Boolean).join(' '))
     router.refresh()
   }
 
   const fail = (message: string) => {
-    setError(message)
+    setRefusals(count => count + 1)
     onFailed(message)
     router.refresh()
   }
@@ -149,7 +200,6 @@ export const CustomerAppointmentCard = ({
     setDate(anchor)
     setViewStart(anchor)
     setStartsAt('')
-    setError(null)
     setNextSlotNotice(null)
     setMoving(true)
   }
@@ -210,7 +260,6 @@ export const CustomerAppointmentCard = ({
   }
 
   const move = () => {
-    setError(null)
     startMutationTransition(async () => {
       const response = await moveCustomerAppointment({
         appointmentId: id,
@@ -221,10 +270,9 @@ export const CustomerAppointmentCard = ({
     })
   }
 
-  const cancel = () => {
-    setError(null)
+  const cancel = (appointmentId: string, scope?: 'visit') => {
     startMutationTransition(async () => {
-      const response = await cancelCustomerAppointment({ appointmentId: id })
+      const response = await cancelCustomerAppointment({ appointmentId, scope })
       if (response.ok) succeed(response)
       else fail(response.message)
     })
@@ -240,13 +288,57 @@ export const CustomerAppointmentCard = ({
       setCalendarNotice('Le calendrier a été transmis à l’application choisie.')
   }
 
+  // Les mêmes soins, resserrés sans changer l'heure d'arrivée.
+  const sameArrival =
+    several && Date.parse(startsAt) === Date.parse(first.startsAt)
+  const arrival = `Arrivée à ${timeOf(first)}`
+  const nothingToMove = sameArrival && !canTighten
+
+  const choiceClass = 'h-auto justify-start py-3 text-left whitespace-normal'
+  const cancelChoices = several
+    ? [
+        {
+          key: 'visit',
+          label: 'Tout le rendez-vous',
+          title: 'Annuler tout le rendez-vous ?',
+          description: `${capitalizeFirst(dateLabel)}. Seront annulés : ${enumerate(services.map(nameAndTime))}. Les heures seront proposées à quelqu’un d’autre.`,
+          onConfirm: () => cancel(id, 'visit'),
+        },
+        ...services.map(service => ({
+          key: service.id,
+          label: nameAndTime(service),
+          title: 'Annuler ce soin ?',
+          description: `${capitalizeFirst(service.dateLabel)}, ${service.serviceLabel}. ${describeRemaining(services, service.id)}`,
+          onConfirm: () => cancel(service.id),
+        })),
+      ]
+    : []
+
   return (
     <article className="rounded-xl border border-input bg-card p-5 sm:p-7">
       <h3 className="font-heading text-2xl leading-snug text-balance sm:text-3xl">
         {capitalizeFirst(dateLabel)}
       </h3>
-      <p className="mt-2 text-lg">{serviceLabel}</p>
-      <p className="text-muted-foreground">{priceLabel}</p>
+      {several ? (
+        <ul className="mt-3 space-y-3">
+          {services.map(service => (
+            <li key={service.id} className="flex gap-3">
+              <span className="text-lg font-medium tabular-nums">
+                {timeOf(service)}
+              </span>
+              <div>
+                <p className="text-lg">{service.serviceLabel}</p>
+                <p className="text-muted-foreground">{service.priceLabel}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <p className="mt-2 text-lg">{serviceLabel}</p>
+          <p className="text-muted-foreground">{priceLabel}</p>
+        </>
+      )}
 
       {moving ? (
         <div className="mt-6 border-t pt-6">
@@ -257,6 +349,11 @@ export const CustomerAppointmentCard = ({
           >
             Quelle nouvelle date ?
           </h4>
+          {several ? (
+            <p className="mb-4 leading-relaxed">
+              Vos {services.length} soins se suivent à partir de cette heure.
+            </p>
+          ) : null}
           {nextSlotNotice ? (
             <p className="mb-4 leading-relaxed" role="status">
               {nextSlotNotice}
@@ -278,28 +375,37 @@ export const CustomerAppointmentCard = ({
             startsAt={startsAt}
             viewStart={viewStart}
           />
-          {startsAt ? (
+          {nothingToMove ? (
+            <p className="mt-6 leading-relaxed" role="status">
+              C’est déjà l’heure de votre rendez-vous. Choisissez-en une autre.
+            </p>
+          ) : startsAt ? (
             <dl className="mt-6 grid gap-4 rounded-xl bg-brand-soft p-5 sm:grid-cols-2">
               <div>
                 <dt className="text-sm">Avant</dt>
                 <dd className="mt-0.5 line-through decoration-foreground/40">
-                  {capitalizeFirst(dateLabel)}
+                  {sameArrival
+                    ? `${arrival}, avec une attente entre vos soins`
+                    : capitalizeFirst(dateLabel)}
                 </dd>
               </div>
               <div>
                 <dt className="text-sm">Après</dt>
                 <dd className="mt-0.5 font-medium">
-                  {capitalizeFirst(formatAppointmentDate(new Date(startsAt)))}
+                  {sameArrival
+                    ? `${arrival}, vos soins se suivent`
+                    : capitalizeFirst(
+                        formatAppointmentDate(new Date(startsAt)),
+                      )}
                 </dd>
               </div>
             </dl>
           ) : null}
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
           <div className="mt-6 flex flex-col gap-2 sm:flex-row-reverse sm:justify-end">
             <Button
               type="button"
               size="lg"
-              disabled={!startsAt || mutating}
+              disabled={!startsAt || nothingToMove || mutating}
               onClick={move}
             >
               {mutating ? 'Un instant…' : 'Confirmer la nouvelle date'}
@@ -314,6 +420,52 @@ export const CustomerAppointmentCard = ({
             </Button>
           </div>
         </div>
+      ) : choosing && canChange && several ? (
+        <div className="mt-6 border-t pt-6">
+          <h4
+            ref={chooseHeadingRef}
+            tabIndex={-1}
+            className="mb-5 font-heading text-2xl focus:outline-none"
+          >
+            Que voulez-vous annuler ?
+          </h4>
+          <div className="flex flex-col gap-2">
+            {cancelChoices.map(choice => (
+              <ConfirmDialog
+                key={`${choice.key}-${refusals}`}
+                title={choice.title}
+                description={choice.description}
+                confirmLabel="Oui, annuler"
+                cancelLabel="Non, le garder"
+                onConfirm={choice.onConfirm}
+                pending={mutating}
+                trigger={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className={`border-input ${choiceClass}`}
+                    disabled={mutating}
+                  >
+                    {choice.label}
+                  </Button>
+                }
+              />
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="mt-3"
+            onClick={() => {
+              setChoosing(false)
+              requestAnimationFrame(() => cancelButtonRef.current?.focus())
+            }}
+          >
+            Ne rien annuler
+          </Button>
+        </div>
       ) : canChange ? (
         <>
           <div className="mt-5 grid grid-cols-2 gap-2 sm:max-w-sm">
@@ -326,30 +478,41 @@ export const CustomerAppointmentCard = ({
             >
               Déplacer
             </Button>
-            {/* La clé referme le dialogue après un échec : le message est
-                dans la carte, derrière lui. */}
-            <ConfirmDialog
-              key={error}
-              title="Annuler ce rendez-vous ?"
-              description={`${capitalizeFirst(dateLabel)}, ${serviceLabel}. L’heure sera proposée à quelqu’un d’autre.`}
-              confirmLabel="Oui, annuler"
-              cancelLabel="Non, le garder"
-              onConfirm={cancel}
-              pending={mutating}
-              trigger={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="border-input"
-                  disabled={mutating}
-                >
-                  Annuler
-                </Button>
-              }
-            />
+            {several ? (
+              <Button
+                ref={cancelButtonRef}
+                type="button"
+                variant="outline"
+                size="lg"
+                className="border-input"
+                disabled={mutating}
+                onClick={() => setChoosing(true)}
+              >
+                Annuler
+              </Button>
+            ) : (
+              <ConfirmDialog
+                key={refusals}
+                title="Annuler ce rendez-vous ?"
+                description={`${capitalizeFirst(dateLabel)}, ${serviceLabel}. L’heure sera proposée à quelqu’un d’autre.`}
+                confirmLabel="Oui, annuler"
+                cancelLabel="Non, le garder"
+                onConfirm={() => cancel(id)}
+                pending={mutating}
+                trigger={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="border-input"
+                    disabled={mutating}
+                  >
+                    Annuler
+                  </Button>
+                }
+              />
+            )}
           </div>
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
           <CancellationPolicy
             className="mt-4"
             deadlineLabel={changeDeadlineLabel}
