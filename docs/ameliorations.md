@@ -25,6 +25,7 @@ matin. Un test le contrôle sur toute une année : le rappel laisse au moins 23
 heures avant la limite pour un rendez-vous en semaine.
 
 R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
+R4, R8 et R9 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
 
 - [x] **R1. Une seule règle d'annulation**, sur le site, dans les e-mails et dans
       les conditions générales.
@@ -46,6 +47,7 @@ Décidé avec Noé le 24.12.2026 : **un code reçu par e-mail, pas de mot de pas
 et l'appareil reconnu 30 jours. Un mot de passe peut s'ajouter plus tard.
 
 S1, S2, S3 et S5 : [PR 12](https://github.com/henchoznoe/Arbeaute/pull/12).
+S4 et S9 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
 
 - [x] **S1. Code avant d'ouvrir « Mes rendez-vous ».** Réserver n'ouvre plus
       l'espace.
@@ -63,6 +65,7 @@ S1, S2, S3 et S5 : [PR 12](https://github.com/henchoznoe/Arbeaute/pull/12).
 ## Bugs
 
 B1 à B9 : corrigés dans la [PR 10](https://github.com/henchoznoe/Arbeaute/pull/10).
+B10 et B11 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
 
 - [x] **B1. Corriger un téléphone change le prix.** _Testé._ Taille P.
       « Corriger les informations » reprend le prix et la durée actuels de la
