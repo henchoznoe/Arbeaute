@@ -1,3 +1,13 @@
+# [1.12.0](https://github.com/henchoznoe/Arbeaute/compare/v1.11.0...v1.12.0) (2026-12-24)
+
+### Bug Fixes
+
+* **ci:** n'attendre la redirection qu'une fois la nouvelle page publiée ([e70aaa6](https://github.com/henchoznoe/Arbeaute/commit/e70aaa63a5c98cdcde1e02a82e9867bb3a374f00))
+
+### Features
+
+* pages par famille, avis, prochaine heure libre et mesure des visites ([6ca77c7](https://github.com/henchoznoe/Arbeaute/commit/6ca77c782487c9e891113f364d5a7defb5e86ce9))
+
 # [1.11.0](https://github.com/henchoznoe/Arbeaute/compare/v1.10.0...v1.11.0) (2026-12-24)
 
 ### Features
