@@ -1,3 +1,4 @@
+import { emailKindLabels } from '@/lib/admin/emails'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
 import {
   formatAppointmentDate,
@@ -98,6 +99,7 @@ const auditActionLabels: Record<string, string> = {
   MERGED: 'Fusion',
   ACCEPTED: 'Demande acceptée',
   DECLINED: 'Demande refusée',
+  EMAIL_RESENT: 'E-mail renvoyé',
 }
 
 const getAuditEntityHref = (event: {
@@ -172,6 +174,7 @@ const changeFieldLabels: Record<string, string> = {
   sourceCustomerId: 'Client source',
   sourceAppointmentCount: 'Rendez-vous fusionnés',
   sessionDetached: 'Séance sortie du forfait',
+  emailKind: 'Message',
 }
 
 const asJsonObject = (value: JsonValue | undefined): JsonObject =>
@@ -197,6 +200,10 @@ const formatAuditValue = (key: string, value: JsonValue): string => {
         WITHDRAWN: 'Retirée',
       }[value] ??
       'Modifié'
+    )
+  if (key === 'emailKind' && typeof value === 'string')
+    return (
+      (emailKindLabels as Record<string, string | undefined>)[value] ?? 'E-mail'
     )
   if (key === 'type' && typeof value === 'string')
     return value === 'AVAILABLE'

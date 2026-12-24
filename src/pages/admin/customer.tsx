@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import type { ClientLoaderFunctionArgs } from 'react-router'
+import type { EmailDelivery } from '@/lib/admin/emails'
 import { adminMeta } from '@/lib/admin/meta'
 import type { AdminCustomer } from '@/lib/admin/search'
 import type { AppointmentStatus } from '@/lib/admin/types'
@@ -48,6 +49,7 @@ export interface CustomerResponse {
     usedSessions: number
   }[]
   packageTemplates: { id: string; name: string }[]
+  emails: EmailDelivery[]
 }
 
 export const clientLoader = async ({ params }: ClientLoaderFunctionArgs) =>

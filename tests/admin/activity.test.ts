@@ -71,6 +71,31 @@ describe('describeActivity', () => {
     expect(item.href).toBeNull()
   })
 
+  it('raconte le renvoi d’un e-mail sur son rendez-vous', () => {
+    const item = describeActivity(
+      row({
+        event: {
+          actorType: 'ADMIN',
+          entityType: 'APPOINTMENT',
+          entityId: 'rdv',
+          entityLabel: 'Soin',
+          action: 'EMAIL_RESENT',
+          changes: {
+            before: {},
+            after: {
+              startsAt: '2026-08-10T06:00:00.000Z',
+              emailKind: 'BOOKING_RESCHEDULED',
+            },
+          },
+        },
+        appointment: { id: 'rdv', name: 'Léa Müller', categoryName: 'Visage' },
+      }),
+    )
+    expect(item.title).toBe('E-mail renvoyé')
+    expect(item.details).toContain('Message : Rendez-vous déplacé')
+    expect(item.href).toBe('/admin/appointments/rdv')
+  })
+
   it('retire le lien d’une prestation supprimée et garde une activité orpheline', () => {
     expect(
       describeActivity(

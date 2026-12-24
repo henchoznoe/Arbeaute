@@ -11,6 +11,7 @@ import {
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
 import { CustomerProfileForm } from '@/components/admin/customer-profile-form'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
+import { EmailRow } from '@/components/admin/email-row'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { FormField, formControlClass } from '@/components/ui/form-field'
@@ -64,7 +65,7 @@ const AppointmentRows = ({
 )
 
 const CustomerScreen = () => {
-  const { profile, customerPackages, packageTemplates } =
+  const { profile, customerPackages, packageTemplates, emails } =
     useLoaderData<CustomerResponse>()
   const navigate = useNavigate()
   const [openError, setOpenError] = useState<string | null>(null)
@@ -218,6 +219,22 @@ const CustomerScreen = () => {
               Les plus anciens ne sont pas affichés
             </p>
           ) : null}
+        </AdminSection>
+      ) : null}
+
+      {emails.length ? (
+        <AdminSection title="E-mails">
+          <ul className={rowListClass}>
+            {emails.map(delivery => (
+              <EmailRow key={delivery.id} delivery={delivery} on="customer" />
+            ))}
+          </ul>
+          <Link
+            href={`/admin/emails?customer=${customer.id}`}
+            className="mt-3 inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            Voir tous ses e-mails
+          </Link>
         </AdminSection>
       ) : null}
     </AdminPage>
