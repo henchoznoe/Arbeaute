@@ -1,3 +1,10 @@
+# [1.10.0](https://github.com/henchoznoe/Arbeaute/compare/v1.9.0...v1.10.0) (2026-12-24)
+
+### Features
+
+* **catalogue:** écrire les textes des soins ([966588e](https://github.com/henchoznoe/Arbeaute/commit/966588e1e0b00e67830751ae25fa4285a55781d4))
+* **seo:** titres, descriptions, fiche Google et données des soins ([55ac618](https://github.com/henchoznoe/Arbeaute/commit/55ac6185537d9fd7921dfdc5a6ffc9fe87a9419b))
+
 # [1.9.0](https://github.com/henchoznoe/Arbeaute/compare/v1.8.0...v1.9.0) (2026-12-24)
 
 ### Features
