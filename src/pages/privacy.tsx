@@ -209,12 +209,12 @@ const PrivacyPage = () => (
         son prix — subsiste sans plus vous désigner.
       </p>
       <p>
-        Deux traces techniques ne sont pas couvertes par cet effacement et
-        doivent être supprimées séparément, sur demande : le{' '}
-        <strong>journal des e-mails envoyés</strong>, qui retient l’adresse
-        destinataire, et le <strong>journal des modifications</strong>. Écrivez
-        à <a href={`mailto:${contact.email}`}>{contact.email}</a> pour les faire
-        retirer.
+        Cet effacement couvre aussi le{' '}
+        <strong>journal des e-mails envoyés</strong> : l’adresse destinataire y
+        est remplacée. Le <strong>journal des modifications</strong> garde la
+        date et la nature des changements, sans vos coordonnées. Pour toute
+        question, écrivez à{' '}
+        <a href={`mailto:${contact.email}`}>{contact.email}</a>.
       </p>
     </section>
 

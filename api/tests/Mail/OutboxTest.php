@@ -7,6 +7,7 @@ namespace Arbeaute\Tests\Mail;
 use Arbeaute\Config;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Mail\Mailer;
 use Arbeaute\Mail\Outbox;
 use Arbeaute\Mail\ScheduledMail;
 use Arbeaute\Mail\SmtpMailer;
@@ -66,6 +67,27 @@ final class OutboxTest extends DatabaseTestCase
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+32 minutes'));
         $row = Sql::rows($this->pdo, 'SELECT status, attempts, error, payload IS NULL AS forgotten FROM email_delivery')[0] ?? [];
         self::assertSame(['FAILED', 3, 'SMTP connect() failed.', 1], [$row['status'] ?? null, $row['attempts'] ?? null, $row['error'] ?? null, $row['forgotten'] ?? null]);
+    }
+
+    /** Coordonnées effacées pendant que le serveur répond : son refus cite l'adresse. */
+    public function testAFailureAfterErasureDoesNotBringTheAddressBack(): void
+    {
+        Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', 'a@example.ch', self::MAIL);
+        $mailer = new class ($this->pdo) implements Mailer {
+            public function __construct(private \PDO $pdo)
+            {
+            }
+
+            public function send(string $to, string $subject, string $text, string $html, array $attachments = []): string
+            {
+                $this->pdo->exec("UPDATE email_delivery SET status = 'SKIPPED', payload = NULL");
+                throw new \RuntimeException("recipients failed: {$to}");
+            }
+        };
+
+        Outbox::drain($this->pdo, $mailer, self::config(), $this->now);
+
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'SKIPPED' AND error IS NULL"));
     }
 
     public function testQueuesRemindersOnceAndDropsThoseThatNoLongerHold(): void

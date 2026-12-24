@@ -84,6 +84,38 @@ final class AdminDataApiTest extends ApiTestCase
         self::assertSame('/admin/login', $this->call('GET', '/api/admin/exports/customers')->getHeaderLine('Location'));
     }
 
+    public function testErasesTheAddressFromEmailsToo(): void
+    {
+        $this->customer('cus', 'lea@example.ch');
+        $this->customer('autre', 'ancienne@example.ch');
+        $this->appointment('rdv', '2026-08-10 06:00:00.000', '2026-08-10 06:30:00.000', ['customerId' => 'cus', 'customerEmail' => 'lea@example.ch']);
+        // Une adresse que Léa a utilisée autrefois, et qu'une autre personne utilise aujourd'hui.
+        $this->appointment('vieux', '2026-08-03 06:00:00.000', '2026-08-03 06:30:00.000', ['customerId' => 'cus', 'customerEmail' => 'ancienne@example.ch']);
+        foreach ([
+            'echec' => ['customerId' => 'cus', 'status' => 'FAILED', 'error' => 'The following recipients failed: lea@example.ch'],
+            'attente' => ['customerId' => 'cus', 'status' => 'PENDING', 'kind' => 'APPOINTMENT_REMINDER', 'payload' => '{"text":"Bonjour Léa"}', 'deduplicationKey' => 'cle'],
+            'sans-lien' => [],
+            'sans-lien-ancien' => ['recipient' => 'ancienne@example.ch'],
+            'autre' => ['customerId' => 'autre', 'recipient' => 'ancienne@example.ch'],
+            'bilan' => ['kind' => 'WEEKLY_DIGEST'],
+        ] as $id => $values) {
+            $this->insert('email_delivery', $values + ['id' => $id, 'kind' => 'BOOKING_CONFIRMATION', 'status' => 'SENT', 'recipient' => 'lea@example.ch', 'subject' => 'x']);
+        }
+
+        self::assertSame(200, $this->call('POST', '/api/admin/anonymization', ['customerId' => 'cus', 'confirmation' => 'ANONYMISER 2 RENDEZ-VOUS'])->getStatusCode());
+
+        $recipients = [];
+        foreach (Sql::rows($this->pdo, 'SELECT id, recipient FROM email_delivery') as $row) {
+            $recipients[self::str($row, 'id')] = $row['recipient'];
+        }
+        ksort($recipients);
+        $erased = 'Coordonnées effacées';
+        self::assertSame(['attente' => $erased, 'autre' => 'ancienne@example.ch', 'bilan' => 'lea@example.ch', 'echec' => $erased, 'sans-lien' => $erased, 'sans-lien-ancien' => $erased], $recipients);
+        self::assertSame(0, $this->rowCount('email_delivery', 'error IS NOT NULL'));
+        self::assertSame(1, $this->rowCount('email_delivery', "id = 'attente' AND status = 'SKIPPED' AND payload IS NULL AND deduplicationKey IS NULL"));
+        self::assertSame(1, $this->rowCount('email_delivery', "id = 'echec' AND status = 'FAILED'"));
+    }
+
     public function testErasesACustomerOnlyWithTheExactSentence(): void
     {
         $this->customer('cus', 'lea@example.ch');

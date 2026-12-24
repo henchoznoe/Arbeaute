@@ -155,10 +155,11 @@ final class Outbox
             } catch (Throwable $exception) {
                 $final = $attempts + 1 >= self::MAX_ATTEMPTS;
                 // Abandonné : le corps n'est pas gardé ; un renvoi le reconstruit
-                // depuis le rendez-vous (`Admin\AdminEmails::resend`).
+                // depuis le rendez-vous (`Admin\AdminEmails::resend`). Écarté entre-temps :
+                // des coordonnées viennent d'être effacées, l'erreur citerait l'adresse.
                 Sql::run(
                     $pdo,
-                    'UPDATE email_delivery SET status = ?, error = ?, updatedAt = ?' . ($final ? ', payload = NULL' : '') . ' WHERE id = ?',
+                    'UPDATE email_delivery SET status = ?, error = ?, updatedAt = ?' . ($final ? ', payload = NULL' : '') . " WHERE id = ? AND status = 'PENDING'",
                     [$final ? 'FAILED' : 'PENDING', mb_substr($exception->getMessage(), 0, 2000), LocalTime::toDatabase($now), $id],
                 );
                 $report['failed']++;
