@@ -6,6 +6,7 @@ namespace Arbeaute\Admin;
 
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Reservation\Customers;
 use Arbeaute\Reservation\LocalTime;
 use PDO;
 
@@ -31,27 +32,77 @@ final class AdminActivity
         'appointments' => ['APPOINTMENT'],
         'requests' => ['APPOINTMENT_REQUEST'],
         'customers' => ['CUSTOMER'],
+        'packages' => ['PACKAGE', 'CUSTOMER_PACKAGE'],
         'services' => ['SERVICE', 'SERVICE_CATEGORY'],
         'settings' => ['WEEKLY_AVAILABILITY', 'AVAILABILITY_EXCEPTION', 'BOOKING_SETTINGS', 'AGENDA_SETTINGS'],
+        'exports' => ['EXPORT'],
     ];
+
+    public const array ACTORS = ['all' => null, 'institute' => 'ADMIN', 'site' => 'CUSTOMER'];
 
     private const string ISO = "CONCAT(DATE_FORMAT(%1\$s, '%%Y-%%m-%%dT%%H:%%i:%%s.'), LPAD(FLOOR(MICROSECOND(%1\$s) / 1000), 3, '0'), 'Z')";
 
-    /** @return array{rows: list<array<string, mixed>>, page: int, totalPages: int, totalCount: int} */
-    public static function page(PDO $pdo, string $topic, int $requestedPage): array
+    /**
+     * @param array{topic: string, actor: string, q: string, from: ?string, to: ?string} $filters
+     * @return array{rows: list<array<string, mixed>>, page: int, totalPages: int, totalCount: int}
+     */
+    public static function page(PDO $pdo, array $filters, int $requestedPage): array
     {
-        $entities = self::TOPICS[$topic] ?? [];
-        $filter = $entities === [] ? '' : ' WHERE entityType IN (' . implode(', ', array_fill(0, count($entities), '?')) . ')';
-        $totalCount = Sql::int($pdo, self::rowsSql() . ' SELECT COUNT(*) FROM activity_rows' . $filter, $entities);
+        ['sql' => $filter, 'parameters' => $parameters] = self::filterSql($filters);
+        $totalCount = Sql::int($pdo, self::rowsSql() . ' SELECT COUNT(*) FROM activity_rows' . $filter, $parameters);
         $totalPages = max(1, (int) ceil($totalCount / self::PAGE_SIZE));
         $page = min(max(1, $requestedPage), $totalPages);
         $rows = Sql::rows(
             $pdo,
             self::rowsSql() . ' SELECT id, auditId, activityId, createdAt FROM activity_rows' . $filter . ' ORDER BY createdAt DESC, id DESC LIMIT ' . self::PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::PAGE_SIZE),
-            $entities,
+            $parameters,
         );
 
         return ['rows' => self::hydrate($pdo, $rows), 'page' => $page, 'totalPages' => $totalPages, 'totalCount' => $totalCount];
+    }
+
+    /**
+     * @param array{topic: string, actor: string, q: string, from: ?string, to: ?string} $filters
+     * @return array{sql: string, parameters: list<string>}
+     */
+    private static function filterSql(array $filters): array
+    {
+        $conditions = [];
+        $parameters = [];
+        $entities = self::TOPICS[$filters['topic']] ?? [];
+        if ($entities !== []) {
+            $conditions[] = 'entityType IN (' . implode(', ', array_fill(0, count($entities), '?')) . ')';
+            $parameters = $entities;
+        }
+        $actor = self::ACTORS[$filters['actor']] ?? null;
+        if ($actor !== null) {
+            $conditions[] = 'actorType = ?';
+            $parameters[] = $actor;
+        }
+        if ($filters['from'] !== null) {
+            $conditions[] = 'createdAt >= ?';
+            $parameters[] = LocalTime::toDatabase(LocalTime::localDayBounds($filters['from'])['start']);
+        }
+        if ($filters['to'] !== null) {
+            $conditions[] = 'createdAt < ?';
+            $parameters[] = LocalTime::toDatabase(LocalTime::localDayBounds($filters['to'])['end']);
+        }
+        if ($filters['q'] !== '') {
+            ['sql' => $person, 'parameters' => $personParameters] = AdminCustomers::searchCondition($filters['q']);
+            // Un rendez-vous sans client lié se retrouve par le nom qu'il porte.
+            $conditions[] = "((entityType = 'APPOINTMENT' AND entityId IN (SELECT a.id FROM appointment a LEFT JOIN customer c ON c.id = a.customerId
+                    WHERE ({$person} AND c.id IS NOT NULL) OR (a.customerId IS NULL AND a.customerSearchName LIKE ?)))
+                OR (entityType = 'APPOINTMENT_REQUEST' AND entityId IN (SELECT r.id FROM appointment_request r JOIN customer c ON c.id = r.customerId WHERE {$person}))
+                OR (entityType = 'CUSTOMER_PACKAGE' AND entityId IN (SELECT p.id FROM customer_package p JOIN customer c ON c.id = p.customerId WHERE {$person}))
+                OR (entityType = 'CUSTOMER' AND entityId IN (SELECT c.id FROM customer c WHERE {$person})))";
+            $parameters = [
+                ...$parameters,
+                ...$personParameters, '%' . AdminCustomers::like(Customers::searchName(null, $filters['q'])) . '%',
+                ...$personParameters, ...$personParameters, ...$personParameters,
+            ];
+        }
+
+        return ['sql' => $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions), 'parameters' => $parameters];
     }
 
     private static function rowsSql(): string
@@ -85,10 +136,11 @@ final class AdminActivity
             SELECT auditId, activityId FROM candidates WHERE auditRank = 1 AND activityRank = 1
           ), activity_rows AS (
             SELECT CONCAT('audit:', e.id) AS id, e.id AS auditId,
-              (SELECT MIN(m.activityId) FROM matched m WHERE m.auditId = e.id) AS activityId, e.createdAt, CAST(e.entityType AS CHAR) AS entityType
-            FROM audit_event e
+              (SELECT MIN(m.activityId) FROM matched m WHERE m.auditId = e.id) AS activityId, e.createdAt, CAST(e.entityType AS CHAR) AS entityType,
+              e.entityId, CAST(e.actorType AS CHAR) AS actorType
+            FROM audit_event e WHERE JSON_VALUE(e.changes, '$.after.groupedWith') IS NULL
             UNION ALL
-            SELECT CONCAT('activity:', a.id), NULL, a.id, a.createdAt, 'APPOINTMENT'
+            SELECT CONCAT('activity:', a.id), NULL, a.id, a.createdAt, 'APPOINTMENT', a.appointmentId, 'CUSTOMER'
             FROM appointment_activity a WHERE NOT EXISTS (SELECT 1 FROM matched m WHERE m.activityId = a.id)
           )";
     }
@@ -104,6 +156,7 @@ final class AdminActivity
         }
         $events = self::byId(self::fetch($pdo, 'SELECT id, actorType, entityType, entityId, entityLabel, action, changes FROM audit_event', array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'auditId'), $rows))));
         $activities = self::byId(self::fetch($pdo, 'SELECT id, type, appointmentId, customerFirstNameSnapshot, customerLastNameSnapshot, serviceNameSnapshot, appointmentStartsAt, previousAppointmentStartsAt FROM appointment_activity', array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'activityId'), $rows))));
+        $groups = self::groups($pdo, $rows);
         $idsFor = static fn (string $entity): array => array_values(array_map(
             static fn (array $event): string => Row::string($event, 'entityId'),
             array_filter($events, static fn (array $event): bool => Row::string($event, 'entityType') === $entity),
@@ -121,7 +174,7 @@ final class AdminActivity
         $name = static fn (?string $first, ?string $last): string => trim(implode(' ', array_filter([$first, $last])));
         $iso = static fn (?string $value): ?string => $value === null ? null : LocalTime::toIso(LocalTime::fromDatabase($value));
 
-        return array_map(static function (array $row) use ($events, $activities, $requests, $customers, $services, $appointments, $name, $iso): array {
+        return array_map(static function (array $row) use ($groups, $events, $activities, $requests, $customers, $services, $appointments, $name, $iso): array {
             $event = $events[Row::nullableString($row, 'auditId') ?? ''] ?? null;
             $activity = $activities[Row::nullableString($row, 'activityId') ?? ''] ?? null;
             $entityType = $event === null ? null : Row::string($event, 'entityType');
@@ -150,6 +203,7 @@ final class AdminActivity
                     'startsAt' => $iso(Row::string($activity, 'appointmentStartsAt')),
                     'previousStartsAt' => $iso(Row::nullableString($activity, 'previousAppointmentStartsAt')),
                 ],
+                'group' => $groups[Row::nullableString($row, 'auditId') ?? ''] ?? [],
                 'request' => $request === null ? null : [
                     'name' => $name(Row::nullableString($request, 'firstName'), Row::nullableString($request, 'lastName')),
                     'requestedStartsAt' => $iso(Row::string($request, 'requestedStartsAt')),
@@ -163,6 +217,50 @@ final class AdminActivity
                 'serviceExists' => $entityType === 'SERVICE' && isset($services[(string) $entityId]),
             ];
         }, $rows);
+    }
+
+    /**
+     * Les visites déplacées ou annulées d'un geste : tous leurs soins, par
+     * heure, sous la ligne du premier.
+     *
+     * @param non-empty-list<array<string, mixed>> $rows
+     * @return array<string, list<array{serviceName: string, categoryName: ?string, startsAt: string, previousStartsAt: ?string}>>
+     */
+    private static function groups(PDO $pdo, array $rows): array
+    {
+        $ids = array_values(array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'auditId'), $rows)));
+        if ($ids === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $first = "COALESCE(JSON_VALUE(e.changes, '$.after.groupedWith'), e.id)";
+        // Une visite s'écrit d'un trait : borner la date garde la recherche sur l'index.
+        $members = Sql::rows(
+            $pdo,
+            "SELECT {$first} AS firstId, e.entityLabel, c.name AS categoryName,
+                    JSON_VALUE(e.changes, '$.before.startsAt') AS previousStartsAt, JSON_VALUE(e.changes, '$.after.startsAt') AS startsAt
+               FROM audit_event e
+               LEFT JOIN appointment a ON a.id = e.entityId
+               LEFT JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category c ON c.id = s.categoryId
+              WHERE e.entityType = 'APPOINTMENT' AND e.action IN ('RESCHEDULED', 'CANCELLED') AND {$first} IN ({$marks})
+                AND e.createdAt BETWEEN ? AND CAST(? AS DATETIME(3)) + INTERVAL 1 MINUTE
+              ORDER BY startsAt, e.id",
+            [...$ids, Row::string($rows[count($rows) - 1], 'createdAt'), Row::string($rows[0], 'createdAt')],
+        );
+        $groups = [];
+        foreach ($members as $member) {
+            $startsAt = Row::nullableString($member, 'startsAt') ?? '';
+            $previous = Row::nullableString($member, 'previousStartsAt');
+            $groups[Row::string($member, 'firstId')][] = [
+                'serviceName' => Row::nullableString($member, 'entityLabel') ?? '',
+                'categoryName' => Row::nullableString($member, 'categoryName'),
+                'startsAt' => $startsAt,
+                'previousStartsAt' => $previous === $startsAt ? null : $previous,
+            ];
+        }
+
+        return array_filter($groups, static fn (array $group): bool => count($group) > 1);
     }
 
     /**

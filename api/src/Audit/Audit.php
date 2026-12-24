@@ -43,6 +43,17 @@ final class Audit
     }
 
     /**
+     * Les soins d'une visite changés d'un geste forment une seule ligne à
+     * l'écran : les suivants désignent celle du premier.
+     *
+     * @return array<string, string>
+     */
+    public static function group(?string $firstAuditId): array
+    {
+        return $firstAuditId === null ? [] : ['groupedWith' => $firstAuditId];
+    }
+
+    /**
      * Le contexte historique d'un rendez-vous, sans aucune coordonnée personnelle.
      *
      * @return array<string, scalar>

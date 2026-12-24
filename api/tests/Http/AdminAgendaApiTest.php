@@ -266,6 +266,13 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame(['a' => '06:15 CONFIRMED v', 'b' => '06:45 CONFIRMED v'], $this->states());
         self::assertSame(['visit-rescheduled:2'], $this->notifier->sent);
         self::assertSame(2, $this->rowCount('audit_event', "action = 'RESCHEDULED'"));
+        // Deux soins déplacés d'un geste : une seule ligne d'historique.
+        $history = self::json($this->call('GET', '/api/admin/activity?topic=appointments'));
+        self::assertSame(1, self::at($history, 'totalCount'));
+        self::assertSame([
+            ['serviceName' => 'Soin', 'categoryName' => 'Visage', 'startsAt' => '2026-08-10T06:15:00.000Z', 'previousStartsAt' => '2026-08-10T06:00:00.000Z'],
+            ['serviceName' => 'Soin', 'categoryName' => 'Visage', 'startsAt' => '2026-08-10T06:45:00.000Z', 'previousStartsAt' => '2026-08-10T06:30:00.000Z'],
+        ], self::at($history, 'rows.0.group'));
     }
 
     public function testMovingOneServiceTakesItOutOfTheVisit(): void
@@ -336,6 +343,12 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame(['visit-cancelled:1/1', 'visit-cancelled:2/0'], $this->notifier->sent);
         self::assertSame(1, Sql::int($this->pdo, "SELECT COUNT(DISTINCT cancelledAt) FROM appointment WHERE visitId = 'w'"));
         self::assertSame(3, $this->rowCount('audit_event', "action = 'CANCELLED'"));
+        // Le soin seul, puis la visite entière.
+        $history = self::json($this->call('GET', '/api/admin/activity?topic=appointments'));
+        self::assertSame(2, self::at($history, 'totalCount'));
+        $groups = array_map(static fn (mixed $row): int => count(self::arrayAt($row, 'group')), self::arrayAt($history, 'rows'));
+        sort($groups);
+        self::assertSame([0, 2], $groups);
     }
 
     public function testARestoredServiceComesBackAloneOnceItsVisitMoved(): void
