@@ -180,13 +180,13 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/public_html/api/bin/cron.php <tâche>`. Les horaires sont ceux du serveur ; chaque tâche raisonne en dates suisses et ne dépend d'aucune minute exacte.
 
-| Fréquence     | Tâche           | Rôle                                                         |
-| ------------- | --------------- | ------------------------------------------------------------ |
-| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)            |
-| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue   |
-| `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant (heure UTC : 8 h ou 9 h) |
-| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                |
-| `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours  |
+| Fréquence     | Tâche           | Rôle                                                                        |
+| ------------- | --------------- | --------------------------------------------------------------------------- |
+| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                           |
+| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue                  |
+| `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant puis la veille (heure UTC : 8 h ou 9 h) |
+| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                               |
+| `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours                 |
 
 Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` (et, si hPanel annonce d'autres plafonds, `MAIL_DAILY_LIMIT` et `MAIL_PER_MINUTE`). Restaurer une sauvegarde, toujours dans une base à part : `gunzip -c <archive>.sql.gz | mariadb -u <utilisateur> -p <base>`.
 

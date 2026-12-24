@@ -14,7 +14,7 @@ declare(strict_types=1);
  *
  *   php api/bin/cron.php outbox      toutes les 5 minutes : envoie les e-mails
  *                                    en attente, au débit permis par Hostinger
- *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant
+ *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant puis la veille
  *   php api/bin/cron.php weekly-digest  le dimanche soir : bilan d'Arzu
  *   php api/bin/cron.php backup      chaque nuit : copie de la base
  */

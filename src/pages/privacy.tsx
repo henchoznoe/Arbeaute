@@ -39,8 +39,10 @@ const PrivacyPage = () => (
         <strong>nom</strong>, votre <strong>adresse e-mail</strong>, votre{' '}
         <strong>numéro de téléphone</strong> et, si vous le souhaitez, un{' '}
         <strong>commentaire</strong> libre. Ces informations servent à créer le
-        rendez-vous, à vous l’envoyer par e-mail et à vous permettre de le
-        retrouver dans l’espace « Mes rendez-vous ».
+        rendez-vous, à vous l’envoyer par e-mail, à vous le rappeler et à vous
+        permettre de le retrouver dans l’espace « Mes rendez-vous ». N’écrivez
+        dans le commentaire une information sur votre santé que si elle est
+        utile au soin.
       </p>
       <p>
         Une demande de dernière minute — une heure trop proche pour être
@@ -69,10 +71,11 @@ const PrivacyPage = () => (
         <strong>note interne</strong>, vos <strong>préférences</strong> (un
         horaire qui vous convient mieux, par exemple) et, si vous le souhaitez,
         vos <strong>allergies</strong>. Les allergies sont une donnée de santé :
-        elles ne servent qu’à vous soigner sans risque. Ces champs ne sont
-        visibles que dans l’administration : ils n’apparaissent jamais dans
-        l’espace « Mes rendez-vous » ni dans aucun e-mail. Vous pouvez en
-        demander la communication ou la suppression.
+        elles ne servent qu’à vous soigner sans risque, et vous pouvez les faire
+        effacer quand vous voulez. Ces champs ne sont visibles que dans
+        l’administration : ils n’apparaissent jamais dans l’espace « Mes
+        rendez-vous » ni dans aucun e-mail. Vous pouvez en demander la
+        communication ou la suppression.
       </p>
       <p>
         Le site conserve par ailleurs un{' '}
@@ -109,6 +112,12 @@ const PrivacyPage = () => (
         L’espace affiche vos rendez-vous à venir, vos demandes en attente de
         réponse, et un historique limité à vos huit derniers rendez-vous, quel
         qu’en soit le statut.
+      </p>
+      <p>
+        Sous « Mes coordonnées », vous pouvez changer votre téléphone et votre
+        adresse e-mail, arrêter les rappels et{' '}
+        <strong>télécharger vos données</strong>. Une nouvelle adresse est
+        confirmée par un code, et l’ancienne est prévenue du changement.
       </p>
       <p>
         Pour limiter les essais, le nombre de tentatives d’identification est
@@ -230,7 +239,8 @@ const PrivacyPage = () => (
         Conformément à la loi fédérale sur la protection des données, vous
         pouvez demander l’accès à vos données, leur rectification, leur
         effacement, leur remise dans un format lisible, ainsi que vous opposer à
-        leur traitement. Écrivez à{' '}
+        leur traitement. « Mes rendez-vous » permet déjà d’en corriger et d’en
+        télécharger une partie. Pour le reste, écrivez à{' '}
         <a href={`mailto:${contact.email}`}>{contact.email}</a> ou appelez le{' '}
         <a href={`tel:${contact.phoneRaw}`}>{contact.phone}</a> ; il vous sera
         répondu dans les meilleurs délais.

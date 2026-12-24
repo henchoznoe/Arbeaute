@@ -15,6 +15,7 @@ final readonly class Customer
         public string $lastName,
         public string $email,
         public string $phone,
+        public bool $remindersEnabled,
     ) {
     }
 
@@ -28,6 +29,7 @@ final readonly class Customer
             Row::string($row, 'lastName'),
             Row::string($row, 'email'),
             Row::string($row, 'phone'),
+            Row::bool($row, 'remindersEnabled'),
         );
     }
 }

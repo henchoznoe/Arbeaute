@@ -26,7 +26,7 @@ $clock = new SystemClock();
 // Une seule connexion par requête, partagée par l'API et la file d'e-mails.
 $connection = null;
 $connect = static function () use (&$connection): PDO {
-    return $connection ??= Database::connect(DatabaseConfig::fromEnvironment());
+    return $connection ??= Database::connect(DatabaseConfig::fromEnvironment(), persistent: true);
 };
 $notifier = $config->emailsEnabled() ? new MailNotifier($connect, $config, $clock) : new SilentNotifier();
 

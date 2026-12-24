@@ -71,7 +71,7 @@ final class AdminCustomers
      */
     public static function profile(PDO $pdo, string $customerId, DateTimeImmutable $now): ?array
     {
-        $customer = Sql::rows($pdo, 'SELECT id, firstName, lastName, email, phone, firstSeenAt, lastSeenAt, internalNote, preferences, allergies FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$customerId])[0] ?? null;
+        $customer = Sql::rows($pdo, 'SELECT id, firstName, lastName, email, phone, firstSeenAt, lastSeenAt, internalNote, preferences, allergies, remindersEnabled FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$customerId])[0] ?? null;
         if ($customer === null) {
             return null;
         }
@@ -121,6 +121,7 @@ final class AdminCustomers
                 'internalNote' => Row::nullableString($customer, 'internalNote'),
                 'preferences' => Row::nullableString($customer, 'preferences'),
                 'allergies' => Row::nullableString($customer, 'allergies'),
+                'remindersEnabled' => Row::bool($customer, 'remindersEnabled'),
             ],
             'upcoming' => array_map(self::appointment(...), $upcoming),
             'history' => array_map(self::appointment(...), $history),

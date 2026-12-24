@@ -24,6 +24,7 @@ use Arbeaute\Reservation\Availability\WindowRequest;
 use Arbeaute\Reservation\BookingSettings;
 use Arbeaute\Reservation\Calendar;
 use Arbeaute\Reservation\Customer;
+use Arbeaute\Reservation\CustomerData;
 use Arbeaute\Reservation\Customers;
 use Arbeaute\Reservation\Identity;
 use Arbeaute\Reservation\LateRequestException;
@@ -81,9 +82,7 @@ final readonly class CustomerController
         if ($customer === null) {
             return Json::write($response, ['ok' => false, 'reason' => 'UNKNOWN_EMAIL', 'message' => Messages::UNKNOWN_EMAIL], 401);
         }
-        // Le plafond du jour garde des envois pour les confirmations et les rappels.
-        if (!$limiter->check('login-code-email', $customer['id'], 5, self::HOUR, $now)->allowed
-            || !$limiter->check('login-code-day', 'all', self::CODES_PER_DAY, 24 * self::HOUR, $now)->allowed) {
+        if (!$this->mayReceiveCode($customer['id'], $now)) {
             return Json::write($response, $tooMany, 429);
         }
 
@@ -164,7 +163,13 @@ final readonly class CustomerController
 
         return Json::write($response, [
             'ok' => true,
-            'customer' => ['firstName' => $customer->firstName, 'lastName' => $customer->lastName],
+            'customer' => [
+                'firstName' => $customer->firstName,
+                'lastName' => $customer->lastName,
+                'email' => $customer->email,
+                'phone' => Identity::formatPhoneForDisplay($customer->phone),
+                'remindersEnabled' => $customer->remindersEnabled,
+            ],
             'booking' => ['min' => $limits['min'], 'max' => $limits['max'], 'customerChangeCutoffLabel' => LocalTime::CUSTOMER_CHANGE_CUTOFF_HOURS . ' heures'],
             'packages' => $this->packagesFor($customer->id, $now),
             'pendingRequests' => array_map(static fn ($lateRequest): array => [
@@ -178,6 +183,113 @@ final readonly class CustomerController
             'upcoming' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: true), $upcoming),
             'history' => array_map(fn (array $row): array => $this->appointmentView($row, $now, withCalendar: false), $history),
         ]);
+    }
+
+    /** Téléphone et rappels ; l'adresse demande un code. */
+    public function saveProfile(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            $input = Input::from($request);
+            $changes = ['phone' => Identity::normalizePhone($input->string('phone', 64)), 'remindersEnabled' => $input->bool('remindersEnabled')];
+        } catch (InvalidInput | InvalidArgumentException) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::PHONE_INVALID], 422);
+        }
+        $customer = $this->mutatingCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+
+        return $this->profileSaved($response, Customers::updateOwn($this->services->pdo(), $customer, $changes, $this->services->clock->now()), 'Vos coordonnées sont enregistrées.');
+    }
+
+    /** Envoie un code à la nouvelle adresse : rien ne change avant qu'il soit recopié. */
+    public function requestNewEmail(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            $email = Identity::normalizeEmail(Input::from($request)->string('email', 254));
+        } catch (InvalidInput | InvalidArgumentException) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_INVALID], 422);
+        }
+        $customer = $this->mutatingCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+        if ($email === $customer->email) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_SAME], 422);
+        }
+        if (Sql::int($this->services->pdo(), 'SELECT COUNT(*) FROM customer WHERE emailNormalized = ?', [$email]) > 0) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_TAKEN], 409);
+        }
+        $now = $this->services->clock->now();
+        if (!$this->mayReceiveCode($customer->id, $now)) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CODE_TOO_MANY], 429);
+        }
+        $code = $this->services->loginCodes()->issue($customer->id, $now, $email);
+        $sent = $this->notifySafely(fn (): ?string => $this->services->notifier->newEmailCode($customer->id, $email, $customer->firstName ?? $customer->lastName, $code));
+
+        return $sent === null
+            ? Json::write($response, ['ok' => false, 'message' => Messages::CODE_UNAVAILABLE], 503)
+            : Json::write($response, ['ok' => true, 'message' => '']);
+    }
+
+    public function confirmNewEmail(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            $input = Input::from($request);
+            $email = Identity::normalizeEmail($input->string('email', 254));
+            $code = (string) preg_replace('/\D/', '', $input->string('code', 20));
+        } catch (InvalidInput | InvalidArgumentException) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CODE_WRONG], 422);
+        }
+        $customer = $this->mutatingCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
+        $now = $this->services->clock->now();
+        $outcome = $this->services->loginCodes()->redeem($customer->id, $code, $now, $email);
+        if ($outcome !== 'OK') {
+            return Json::write($response, ['ok' => false, 'message' => $outcome === 'CODE_EXPIRED' ? Messages::CODE_EXPIRED : Messages::CODE_WRONG], 409);
+        }
+        $updated = Customers::updateOwn($this->services->pdo(), $customer, ['email' => $email], $now);
+        if ($updated !== null) {
+            $this->notifySafely(fn (): ?string => $this->services->notifier->emailChanged($customer->id, $customer->email, $customer->firstName ?? $customer->lastName));
+        }
+
+        return $this->profileSaved($response, $updated, 'Votre adresse e-mail est changée.');
+    }
+
+    /** Ouvert par un lien : sans session, la page redemande un code. */
+    public function downloadData(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return $response->withStatus(303)->withHeader('Location', self::MANAGE_PATH)->withHeader('Cache-Control', 'no-store');
+        }
+        $now = $this->services->clock->now();
+        // L'indicateur UTF-8 évite les accents illisibles dans le Bloc-notes.
+        $response->getBody()->write("\u{FEFF}" . CustomerData::text($this->services->pdo(), $customer, $now));
+
+        return $response
+            ->withHeader('Content-Type', 'text/plain; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="arbeaute-mes-donnees-' . LocalTime::localDateKey($now) . '.txt"')
+            ->withHeader('Cache-Control', 'private, no-store, max-age=0');
+    }
+
+    /** Changer d'adresse ou de numéro ferme les sessions ouvertes : celle-ci est renouvelée. */
+    private function profileSaved(ResponseInterface $response, ?Customer $customer, string $message): ResponseInterface
+    {
+        return $customer === null
+            ? Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_TAKEN], 409)
+            : $this->services->sessions()->withCustomer(Json::write($response, ['ok' => true, 'message' => $message]), $customer->id, $customer->identityVersion);
+    }
+
+    /** Le plafond du jour garde des envois pour les confirmations et les rappels. */
+    private function mayReceiveCode(string $customerId, DateTimeImmutable $now): bool
+    {
+        $limiter = $this->services->rateLimiter();
+
+        return $limiter->check('login-code-email', $customerId, 5, self::HOUR, $now)->allowed
+            && $limiter->check('login-code-day', 'all', self::CODES_PER_DAY, 24 * self::HOUR, $now)->allowed;
     }
 
     public function bookablePackages(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

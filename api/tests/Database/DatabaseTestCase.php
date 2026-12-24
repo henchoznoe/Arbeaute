@@ -137,8 +137,6 @@ abstract class DatabaseTestCase extends TestCase
             'serviceDurationMinutes' => 60,
             'startsAt' => $startsAt,
             'endsAt' => $endsAt,
-            'occupiedStartsAt' => $startsAt,
-            'occupiedEndsAt' => $endsAt,
             'customerLastName' => 'Dupont',
             'customerSearchName' => 'dupont',
             'source' => 'PUBLIC',

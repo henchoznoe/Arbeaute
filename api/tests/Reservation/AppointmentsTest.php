@@ -155,8 +155,8 @@ final class AppointmentsTest extends DatabaseTestCase
 
         self::assertSame('2026-08-10T12:00:00.000Z', LocalTime::toIso($moved->startsAt));
         self::assertSame(self::MONDAY_8, $moved->previousStartsAt === null ? null : LocalTime::toIso($moved->previousStartsAt));
-        $row = Sql::rows($this->pdo, "SELECT occupiedStartsAt, occupiedEndsAt FROM appointment WHERE id = ?", [$moved->id])[0] ?? [];
-        self::assertSame(['2026-08-10 12:00:00.000', '2026-08-10 12:30:00.000'], [Row::string($row, 'occupiedStartsAt'), Row::string($row, 'occupiedEndsAt')]);
+        $row = Sql::rows($this->pdo, "SELECT startsAt, endsAt FROM appointment WHERE id = ?", [$moved->id])[0] ?? [];
+        self::assertSame(['2026-08-10 12:00:00.000', '2026-08-10 12:30:00.000'], [Row::string($row, 'startsAt'), Row::string($row, 'endsAt')]);
         $activity = Sql::rows($this->pdo, "SELECT appointmentStartsAt, previousAppointmentStartsAt FROM appointment_activity WHERE type = 'RESCHEDULED'")[0] ?? [];
         self::assertSame(['2026-08-10 12:00:00.000', '2026-08-10 06:00:00.000'], [Row::string($activity, 'appointmentStartsAt'), Row::string($activity, 'previousAppointmentStartsAt')]);
     }

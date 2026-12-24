@@ -58,6 +58,20 @@ final class MailNotifier implements Notifier
             : null;
     }
 
+    public function newEmailCode(string $customerId, string $newEmail, string $greeting, string $code): ?string
+    {
+        return $this->config->emailsEnabled()
+            ? $this->queue('LOGIN_CODE', $newEmail, Templates::newEmailCode($greeting, $code, LoginCodes::VALID_MINUTES, $this->config->siteOrigin), customerId: $customerId)
+            : null;
+    }
+
+    public function emailChanged(string $customerId, string $oldEmail, string $greeting): ?string
+    {
+        return $this->config->emailsEnabled()
+            ? $this->queue('EMAIL_CHANGED', $oldEmail, Templates::emailChanged($greeting, $this->config->siteOrigin), customerId: $customerId)
+            : null;
+    }
+
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {
         return $this->forAppointment($appointment, 'BOOKING_CONFIRMATION', $package);
@@ -151,9 +165,11 @@ final class MailNotifier implements Notifier
             'BOOKING_CANCELLED' => Templates::cancelled($data, $site),
             default => Templates::confirmation($data, $site),
         };
-        // Un rendez-vous annulé n'a plus rien à mettre dans un agenda.
+        if ($kind === 'BOOKING_CANCELLED') {
+            return ['mail' => $mail, 'attachments' => $this->cancellationFile([$appointment], [])];
+        }
         $label = ($package === null ? '' : $package['name'] . ' — ') . $data['serviceLabel'];
-        $attachments = $kind === 'BOOKING_CANCELLED' ? [] : self::calendarFile(fn (): string => Calendar::appointment($appointment->visitId ?? $appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $this->clock->now()));
+        $attachments = self::calendarFile(fn (): string => Calendar::appointment($appointment->visitId ?? $appointment->id, $label, $appointment->startsAt, $appointment->endsAt, $this->clock->now()));
 
         return ['mail' => $mail, 'attachments' => $attachments];
     }
@@ -192,13 +208,14 @@ final class MailNotifier implements Notifier
 
     /**
      * @param non-empty-list<Appointment> $members
+     * @param bool $eve le second rappel, la veille
      * @return array{subject: string, text: string, html: string}
      */
-    public function buildReminder(array $members, ?\DateTimeImmutable $changeDeadline): array
+    public function buildReminder(array $members, ?\DateTimeImmutable $changeDeadline, bool $eve = false): array
     {
         return count($members) === 1
-            ? Templates::reminder($this->mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin)
-            : Templates::visitReminder($this->visitData($members), $changeDeadline, $this->config->siteOrigin);
+            ? Templates::reminder($this->mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin, $eve)
+            : Templates::visitReminder($this->visitData($members), $changeDeadline, $this->config->siteOrigin, $eve);
     }
 
     /**
@@ -210,7 +227,24 @@ final class MailNotifier implements Notifier
     {
         $data = fn (Appointment $appointment): array => $this->mailData($appointment, $this->packageContext($appointment->id));
 
-        return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin), 'attachments' => []];
+        return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin), 'attachments' => $this->cancellationFile($cancelled, $kept)];
+    }
+
+    /**
+     * Ce qui met l'agenda à jour : l'événement retiré, ou la visite telle
+     * qu'elle reste. Un soin annulé garde l'identifiant de sa visite.
+     *
+     * @param non-empty-list<Appointment> $cancelled
+     * @param list<Appointment> $kept
+     * @return list<array{filename: string, contentType: string, content: string}>
+     */
+    private function cancellationFile(array $cancelled, array $kept): array
+    {
+        $now = $this->clock->now();
+
+        return $kept === []
+            ? self::calendarFile(static fn (): string => Calendar::cancellation($cancelled, $now), 'annulation.ics', 'CANCEL')
+            : self::calendarFile(static fn (): string => Calendar::visits([$kept], $now));
     }
 
     /**
@@ -242,10 +276,10 @@ final class MailNotifier implements Notifier
      * @param Closure(): string $content
      * @return list<array{filename: string, contentType: string, content: string}>
      */
-    private static function calendarFile(Closure $content): array
+    private static function calendarFile(Closure $content, string $filename = 'rendez-vous.ics', string $method = 'PUBLISH'): array
     {
         try {
-            return [['filename' => 'rendez-vous.ics', 'contentType' => 'text/calendar; charset=utf-8; method=PUBLISH', 'content' => $content()]];
+            return [['filename' => $filename, 'contentType' => "text/calendar; charset=utf-8; method={$method}", 'content' => $content()]];
         } catch (Throwable) {
             // Un message sans pièce jointe vaut mieux qu'un message qui ne part pas.
             return [];
@@ -303,7 +337,16 @@ final class MailNotifier implements Notifier
             'previousStartsAt' => $appointment->previousStartsAt,
             'manageUrl' => $this->manageUrl($appointment->customerId, $appointment->customerEmail),
             'package' => $package,
+            'consentFormUrl' => $this->consentFormUrl($appointment->serviceId),
         ];
+    }
+
+    /** Un lien et non une pièce jointe : c'est toujours la dernière version. */
+    private function consentFormUrl(string $serviceId): ?string
+    {
+        $url = Row::nullableString(Sql::rows(($this->pdo)(), 'SELECT consentFormUrl FROM service WHERE id = ?', [$serviceId])[0] ?? ['consentFormUrl' => null], 'consentFormUrl');
+
+        return $url !== null && str_starts_with($url, '/') ? $this->config->siteOrigin . $url : $url;
     }
 
     /**

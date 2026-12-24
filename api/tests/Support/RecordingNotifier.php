@@ -23,6 +23,21 @@ final class RecordingNotifier implements Notifier
         return $email;
     }
 
+    public function newEmailCode(string $customerId, string $newEmail, string $greeting, string $code): string
+    {
+        $this->loginCode = $code;
+        $this->sent[] = "new-email-code:{$newEmail}";
+
+        return $newEmail;
+    }
+
+    public function emailChanged(string $customerId, string $oldEmail, string $greeting): string
+    {
+        $this->sent[] = "email-changed:{$oldEmail}";
+
+        return $oldEmail;
+    }
+
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {
         $this->sent[] = 'confirmed:' . ($package === null ? 'simple' : ($package['isInitialAppointment'] ? 'package-first' : 'package-session'));

@@ -23,7 +23,7 @@ use DateTimeImmutable;
  * @phpstan-type AppointmentMail array{
  *   customerFirstName: ?string, customerLastName: string, serviceLabel: string,
  *   startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool,
- *   previousStartsAt?: ?DateTimeImmutable, manageUrl: string, package?: ?PackageContext
+ *   previousStartsAt?: ?DateTimeImmutable, manageUrl: string, package?: ?PackageContext, consentFormUrl?: ?string
  * }
  * @phpstan-type LateRequestMail array{
  *   customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string,
@@ -73,8 +73,8 @@ final class Templates
             $opensPackage ? 'Votre forfait est confirmé' : 'Votre rendez-vous est confirmé',
             'taken',
             ['when' => self::moment($data['startsAt']), 'lines' => self::serviceLines($data)],
-            [self::CHANGE_RULE],
-            [self::calendarAction($data), self::manageAction($data['manageUrl'])],
+            [...self::consentNotes([$data]), self::CHANGE_RULE],
+            [self::calendarAction($data), self::manageAction($data['manageUrl']), ...self::consentActions([$data])],
         );
     }
 
@@ -95,8 +95,8 @@ final class Templates
                 'before' => isset($data['previousStartsAt']) ? self::moment($data['previousStartsAt']) : null,
                 'lines' => self::serviceLines($data),
             ],
-            [self::CHANGE_RULE],
-            [self::calendarAction($data), self::manageAction($data['manageUrl'])],
+            [...self::consentNotes([$data]), self::CHANGE_RULE],
+            [self::calendarAction($data), self::manageAction($data['manageUrl']), ...self::consentActions([$data])],
         );
     }
 
@@ -128,7 +128,9 @@ final class Templates
             count($cancelled) === 1 => ['Soin annulé', 'Votre soin est annulé'],
             default => ['Soins annulés', 'Vos soins sont annulés'],
         };
-        $notes = [];
+        $notes = [$kept === []
+            ? 'Noté dans votre agenda ? Ouvrez la pièce jointe pour l’en retirer, ou effacez-le à la main.'
+            : 'Noté dans votre agenda ? Ouvrez la pièce jointe pour le mettre à jour, ou changez l’heure à la main.'];
         if (array_filter($cancelled, static fn (array $data): bool => isset($data['package'])) !== []) {
             $notes[] = 'Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».';
         }
@@ -165,10 +167,12 @@ final class Templates
                 'Votre rendez-vous est confirmé',
                 'taken',
                 ['when' => self::moment($first['startsAt']), 'lines' => self::visitLines($visits[0])],
-                [self::CHANGE_RULE],
-                [self::calendarAction(self::wholeVisit($visits[0])), self::manageAction($first['manageUrl'])],
+                [...self::consentNotes($visits[0]['services']), self::CHANGE_RULE],
+                [self::calendarAction(self::wholeVisit($visits[0])), self::manageAction($first['manageUrl']), ...self::consentActions($visits[0]['services'])],
             );
         }
+
+        $services = array_merge(...array_column($visits, 'services'));
 
         return self::compose(
             $site,
@@ -177,8 +181,8 @@ final class Templates
             "Vos {$count} rendez-vous sont confirmés",
             'taken',
             ['visits' => array_map(static fn (array $visit): array => ['date' => self::moment($visit['services'][0]['startsAt']), 'lines' => self::visitLines($visit)], $visits), 'lines' => []],
-            [self::CHANGE_RULE],
-            [self::manageAction($first['manageUrl'])],
+            [...self::consentNotes($services), self::CHANGE_RULE],
+            [self::manageAction($first['manageUrl']), ...self::consentActions($services)],
         );
     }
 
@@ -201,50 +205,53 @@ final class Templates
                 'before' => isset($first['previousStartsAt']) ? self::moment($first['previousStartsAt']) : null,
                 'lines' => self::visitLines($visit),
             ],
-            [self::CHANGE_RULE],
-            [self::calendarAction(self::wholeVisit($visit)), self::manageAction($first['manageUrl'])],
+            [...self::consentNotes($visit['services']), self::CHANGE_RULE],
+            [self::calendarAction(self::wholeVisit($visit)), self::manageAction($first['manageUrl']), ...self::consentActions($visit['services'])],
         );
     }
 
     /**
      * Le rappel, deux jours ouvrables avant. « Demain » est absent : un rattrapage
-     * peut partir le jour même sans annoncer une fausse date.
+     * peut partir le jour même sans annoncer une fausse date. Il est réservé au
+     * second, `$eve`, que la file écarte s'il ne part pas la veille.
      *
      * @param AppointmentMail $data
      * @return Mail
      */
-    public static function reminder(array $data, ?DateTimeImmutable $changeDeadline, string $site): array
+    public static function reminder(array $data, ?DateTimeImmutable $changeDeadline, string $site, bool $eve = false): array
     {
-        return self::composeReminder($data, self::serviceLines($data), $changeDeadline, $site);
+        return self::composeReminder([$data], self::serviceLines($data), $changeDeadline, $site, $eve);
     }
 
     /**
      * @param VisitMail $visit
      * @return Mail
      */
-    public static function visitReminder(array $visit, ?DateTimeImmutable $changeDeadline, string $site): array
+    public static function visitReminder(array $visit, ?DateTimeImmutable $changeDeadline, string $site, bool $eve = false): array
     {
-        return self::composeReminder($visit['services'][0], self::visitLines($visit), $changeDeadline, $site);
+        return self::composeReminder($visit['services'], self::visitLines($visit), $changeDeadline, $site, $eve);
     }
 
     /**
-     * @param AppointmentMail $data le premier soin
+     * @param non-empty-list<AppointmentMail> $services
      * @param list<string> $lines
      * @return Mail
      */
-    private static function composeReminder(array $data, array $lines, ?DateTimeImmutable $changeDeadline, string $site): array
+    private static function composeReminder(array $services, array $lines, ?DateTimeImmutable $changeDeadline, string $site, bool $eve): array
     {
+        $data = $services[0];
+
         return self::compose(
             $site,
-            'Rappel : rendez-vous ' . self::shortMoment($data['startsAt']),
+            $eve ? 'À demain, ' . LocalTime::formatSlotTime($data['startsAt']) : 'Rappel : rendez-vous ' . self::shortMoment($data['startsAt']),
             self::greeting($data),
-            'Votre rendez-vous approche',
+            $eve ? 'À demain' : 'Votre rendez-vous approche',
             'taken',
             ['when' => self::moment($data['startsAt']), 'lines' => $lines],
-            [$changeDeadline !== null
+            [...self::consentNotes($services), $changeDeadline !== null
                 ? 'Un empêchement ? Vous pouvez déplacer ou annuler jusqu’au ' . self::moment($changeDeadline) . '. Après, la séance est due à 100 %.'
                 : 'Un empêchement ? Appelez Arzu dès que possible. En cas d’absence, la séance est due à 100 %.'],
-            [$changeDeadline !== null ? self::manageAction($data['manageUrl']) : self::callAction()],
+            [$changeDeadline !== null ? self::manageAction($data['manageUrl']) : self::callAction(), ...self::consentActions($services)],
         );
     }
 
@@ -267,8 +274,8 @@ final class Templates
             "Vos {$count} rendez-vous sont confirmés",
             'taken',
             ['dates' => array_map(self::moment(...), $occurrences), 'lines' => self::serviceLines($data, perSession: true)],
-            [self::CHANGE_RULE],
-            [self::manageAction($data['manageUrl'])],
+            [...self::consentNotes([$data]), self::CHANGE_RULE],
+            [self::manageAction($data['manageUrl']), ...self::consentActions([$data])],
         );
     }
 
@@ -398,6 +405,45 @@ final class Templates
         );
     }
 
+    /**
+     * Le code qui confirme une nouvelle adresse.
+     *
+     * @return Mail
+     */
+    public static function newEmailCode(string $greeting, string $code, int $validMinutes, string $site): array
+    {
+        return self::compose(
+            $site,
+            'Votre code pour changer d’adresse',
+            $greeting,
+            'Confirmez votre nouvelle adresse',
+            'waiting',
+            ['when' => $code, 'lines' => ["Valable {$validMinutes} minutes"]],
+            ['Recopiez-le dans « Mes rendez-vous ». Vos prochains messages arriveront alors ici.', 'Vous n’avez rien demandé ? Ignorez cet e-mail, rien ne changera.'],
+            [],
+        );
+    }
+
+    /**
+     * À l'ancienne adresse. Il ne cite pas la nouvelle : cette boîte n'est
+     * peut-être plus lue par la même personne.
+     *
+     * @return Mail
+     */
+    public static function emailChanged(string $greeting, string $site): array
+    {
+        return self::compose(
+            $site,
+            'Votre adresse e-mail a changé',
+            $greeting,
+            'Votre adresse e-mail a changé',
+            'plain',
+            ['lines' => []],
+            ['Vos confirmations et vos rappels arriveront à votre nouvelle adresse, plus ici.', 'Ce n’est pas vous ? Appelez Arzu dès que possible.'],
+            [self::callAction()],
+        );
+    }
+
     /** « lundi 17 août 2026 à 14:00 ». */
     private static function moment(DateTimeImmutable $instant): string
     {
@@ -522,6 +568,52 @@ final class Templates
     private static function manageAction(string $url): array
     {
         return ['label' => 'Déplacer ou annuler', 'url' => $url];
+    }
+
+    /**
+     * Les formulaires à apporter, chacun une fois.
+     *
+     * @param list<AppointmentMail> $services
+     * @return array<string, string> le soin, par adresse du formulaire
+     */
+    private static function consentForms(array $services): array
+    {
+        $forms = [];
+        foreach ($services as $data) {
+            if (isset($data['consentFormUrl'])) {
+                $forms[$data['consentFormUrl']] ??= $data['serviceLabel'];
+            }
+        }
+
+        return $forms;
+    }
+
+    /**
+     * @param list<AppointmentMail> $services
+     * @return list<string>
+     */
+    private static function consentNotes(array $services): array
+    {
+        return match (count(self::consentForms($services))) {
+            0 => [],
+            1 => ['Un formulaire est à apporter : imprimez-le, remplissez-le et prenez-le avec vous. Sans lui, le soin ne peut pas commencer.'],
+            default => ['Des formulaires sont à apporter : imprimez-les, remplissez-les et prenez-les avec vous. Sans eux, les soins ne peuvent pas commencer.'],
+        };
+    }
+
+    /**
+     * @param list<AppointmentMail> $services
+     * @return list<Action>
+     */
+    private static function consentActions(array $services): array
+    {
+        $forms = self::consentForms($services);
+        $actions = [];
+        foreach ($forms as $url => $service) {
+            $actions[] = ['label' => count($forms) === 1 ? 'Ouvrir le formulaire' : "Formulaire : {$service}", 'url' => $url];
+        }
+
+        return $actions;
     }
 
     /** @return Action */

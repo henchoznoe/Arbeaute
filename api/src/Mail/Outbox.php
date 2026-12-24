@@ -124,19 +124,21 @@ final class Outbox
             }
             $id = Row::string($row, 'id');
             $attempts = Row::int($row, 'attempts');
-            if (Row::string($row, 'kind') === 'APPOINTMENT_REMINDER') {
+            if (in_array(Row::string($row, 'kind'), ['APPOINTMENT_REMINDER', 'EVE_REMINDER'], true)) {
                 $key = explode('/', Row::nullableString($row, 'deduplicationKey') ?? '');
                 $visitId = ($key[1] ?? '') === 'visit' ? $key[2] ?? null : null;
-                $valid = $visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now);
+                $startsAt = Row::nullableString($row, 'appointmentStartsAt');
+                // « À demain » ne part que la veille.
+                $valid = (Row::string($row, 'kind') !== 'EVE_REMINDER' || ($startsAt !== null && ScheduledMail::isTomorrow(LocalTime::fromDatabase($startsAt), $now)))
+                    && ($visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now));
                 if (!$valid) {
                     // Écarter et refaire vont ensemble : une panne entre les deux perdrait le rappel.
                     try {
-                        Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
+                        Transaction::run($pdo, static function (PDO $pdo) use ($startsAt, $id, $attempts, $visitId, $config, $now): void {
                             // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
                             // La clé est libérée, sinon le rappel refait à la même heure serait refusé.
                             $skipped = Sql::run($pdo, "UPDATE email_delivery SET status = 'SKIPPED', payload = NULL, deduplicationKey = NULL, updatedAt = ? WHERE id = ? AND status = 'PENDING' AND attempts = ?", [LocalTime::toDatabase($now), $id, $attempts])->rowCount();
                             // Une visite qui a changé est refaite ; seul celui qui a écarté la remet en file.
-                            $startsAt = Row::nullableString($row, 'appointmentStartsAt');
                             if ($skipped === 1 && $visitId !== null) {
                                 ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
                             }

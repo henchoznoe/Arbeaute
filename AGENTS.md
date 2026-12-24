@@ -87,6 +87,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
 - Domain refusals are exceptions carrying a stable `reason`
   (`ReservationException`, `LateRequestException`, `PackagePurchaseException`);
   trigger signals are mapped to them with `Database\DatabaseSignal`.
+- Hostinger refuses more than 20 new MySQL connections per second (`[2002]
+  Operation not permitted`): `api/index.php` therefore uses a persistent
+  connection. Never leave session state behind (`SET SESSION`, `GET_LOCK`,
+  temporary tables) in web code: the next request inherits it.
 - Pass `now` explicitly; never call `new DateTimeImmutable()` inside domain code.
 - Mark methods that read the database `@phpstan-impure` when a test calls them
   twice with the same arguments.

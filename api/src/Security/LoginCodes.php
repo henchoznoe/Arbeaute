@@ -24,25 +24,34 @@ final readonly class LoginCodes
     {
     }
 
-    /** Remplace le code précédent. */
-    public function issue(string $customerId, DateTimeImmutable $now): string
+    /**
+     * Remplace le code précédent.
+     *
+     * @param ?string $newEmail l'adresse que ce code confirme ; `null` pour ouvrir l'espace
+     */
+    public function issue(string $customerId, DateTimeImmutable $now, ?string $newEmail = null): string
     {
         $code = sprintf('%06d', random_int(0, 999_999));
         Sql::run(
             $this->pdo,
-            'INSERT INTO login_code (customerId, codeHash, attempts, expiresAt) VALUES (?, ?, 0, ?)
-             ON DUPLICATE KEY UPDATE codeHash = VALUES(codeHash), attempts = 0, expiresAt = VALUES(expiresAt)',
-            [$customerId, $this->hash($customerId, $code), LocalTime::toDatabase($now->modify('+' . self::VALID_MINUTES . ' minutes'))],
+            'INSERT INTO login_code (customerId, codeHash, attempts, expiresAt, newEmail) VALUES (?, ?, 0, ?, ?)
+             ON DUPLICATE KEY UPDATE codeHash = VALUES(codeHash), attempts = 0, expiresAt = VALUES(expiresAt), newEmail = VALUES(newEmail)',
+            [$customerId, $this->hash($customerId, $code), LocalTime::toDatabase($now->modify('+' . self::VALID_MINUTES . ' minutes')), $newEmail],
         );
 
         return $code;
     }
 
-    /** @return 'OK'|'CODE_WRONG'|'CODE_EXPIRED' */
-    public function redeem(string $customerId, string $code, DateTimeImmutable $now): string
+    /**
+     * Un code ne vaut que pour l'usage demandé : celui qui confirme une adresse
+     * n'ouvre pas l'espace.
+     *
+     * @return 'OK'|'CODE_WRONG'|'CODE_EXPIRED'
+     */
+    public function redeem(string $customerId, string $code, DateTimeImmutable $now, ?string $newEmail = null): string
     {
-        return Transaction::run($this->pdo, function (PDO $pdo) use ($customerId, $code, $now): string {
-            $row = Sql::rows($pdo, 'SELECT codeHash, attempts, expiresAt FROM login_code WHERE customerId = ? FOR UPDATE', [$customerId])[0] ?? null;
+        return Transaction::run($this->pdo, function (PDO $pdo) use ($customerId, $code, $now, $newEmail): string {
+            $row = Sql::rows($pdo, 'SELECT codeHash, attempts, expiresAt FROM login_code WHERE customerId = ? AND newEmail <=> ? FOR UPDATE', [$customerId, $newEmail])[0] ?? null;
             if ($row === null || Row::int($row, 'attempts') >= self::MAX_ATTEMPTS || LocalTime::fromDatabase(Row::string($row, 'expiresAt')) <= $now) {
                 return 'CODE_EXPIRED';
             }

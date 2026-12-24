@@ -67,6 +67,10 @@ final class ApplicationFactory
             $api->post('/session', $customer->signIn(...));
             $api->delete('/session', $customer->signOut(...));
             $api->get('/me', $customer->dashboard(...));
+            $api->post('/me/profile', $customer->saveProfile(...));
+            $api->post('/me/email', $customer->requestNewEmail(...));
+            $api->post('/me/email/confirm', $customer->confirmNewEmail(...));
+            $api->get('/me/data', $customer->downloadData(...));
             $api->get('/me/packages', $customer->bookablePackages(...));
             $api->post('/me/package-sessions', $customer->bookPackageSession(...));
             $api->get('/me/appointments/{id}/availability', $customer->moveAvailability(...));

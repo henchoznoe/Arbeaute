@@ -21,7 +21,7 @@ import type { EmailsResponse } from '@/pages/admin/emails'
 const sentByTheSite = [
   'La confirmation, dès qu’un rendez-vous est pris',
   'Le changement d’heure ou l’annulation',
-  'Le rappel, la veille au matin',
+  'Les rappels : deux jours ouvrables avant, puis la veille',
   'La réponse à une demande de dernière minute',
   'Pour vous : chaque demande de dernière minute, et le bilan du dimanche soir',
 ]

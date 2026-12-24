@@ -18,6 +18,16 @@ final class SilentNotifier implements Notifier
         return null;
     }
 
+    public function newEmailCode(string $customerId, string $newEmail, string $greeting, string $code): ?string
+    {
+        return null;
+    }
+
+    public function emailChanged(string $customerId, string $oldEmail, string $greeting): ?string
+    {
+        return null;
+    }
+
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {
         return null;

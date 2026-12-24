@@ -99,7 +99,7 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 **Tâches planifiées** (lancées à la main par SSH, puis vérifiées dans les journaux des crons)
 
 - [ ] `outbox`, `reminders` (rappels redirigés vers toi), `weekly-digest`, `backup` (archive dans `domains/<x>.hostingersite.com/backups`), `publish`.
-- [ ] `reminders` avec une visite de deux soins prévue le lendemain : un seul message, qui liste les deux soins ; relancée, la tâche n'en prépare pas d'autre.
+- [ ] `reminders` avec une visite de deux soins prévue le lendemain : un seul message « À demain », qui liste les deux soins ; relancée, la tâche n'en prépare pas d'autre.
 
 **Délivrabilité**
 
