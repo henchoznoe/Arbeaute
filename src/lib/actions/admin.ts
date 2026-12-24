@@ -45,6 +45,17 @@ export const changeAdminAppointmentStatus = async (input: {
     ),
   )
 
+export const setAppointmentPrice = async (
+  appointmentId: string,
+  priceCents: number,
+): Promise<ActionResult> =>
+  result(
+    await apiSend<ActionResult>(
+      `/api/admin/appointments/${encodeURIComponent(appointmentId)}/price`,
+      { priceCents },
+    ),
+  )
+
 export const setAppointmentRealdeals = async (
   appointmentId: string,
   realdeals: boolean,

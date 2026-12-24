@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Admin;
 
 use Arbeaute\Audit\Audit;
+use Arbeaute\Database\BookingLock;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
@@ -178,6 +179,81 @@ final class AdminCustomers
             ]);
 
             return $updated;
+        });
+    }
+
+    /**
+     * Les fiches qui sont peut-être la même personne : même numéro ou même nom.
+     *
+     * @return list<array{id: string, name: string, email: string, phone: string}>
+     */
+    public static function lookalikes(PDO $pdo, string $customerId): array
+    {
+        return array_map(static fn (array $row): array => [
+            'id' => Row::string($row, 'id'),
+            'name' => trim(Row::nullableString($row, 'firstName') . ' ' . Row::string($row, 'lastName')),
+            'email' => Row::string($row, 'email'),
+            'phone' => Row::string($row, 'phone'),
+        ], Sql::rows($pdo, 'SELECT o.id, o.firstName, o.lastName, o.email, o.phone FROM customer c
+              JOIN customer o ON o.id <> c.id AND (o.phoneNormalized = c.phoneNormalized OR o.searchName = c.searchName)
+             WHERE c.id = ? AND o.anonymizedAt IS NULL ORDER BY o.lastSeenAt DESC LIMIT 5', [$customerId]));
+    }
+
+    /**
+     * Réunit deux fiches de la même personne : tout ce que porte `$otherId`
+     * passe à `$keptId`, qui garde ses coordonnées, puis l'autre disparaît.
+     * Comme pour une correction, les rendez-vous à venir prennent les
+     * coordonnées gardées et les passés gardent celles d'alors.
+     *
+     * @return int Le nombre de rendez-vous repris.
+     */
+    public static function merge(PDO $pdo, string $keptId, string $otherId, DateTimeImmutable $now): int
+    {
+        return Transaction::run($pdo, static function (PDO $pdo) use ($keptId, $otherId, $now): int {
+            BookingLock::acquire($pdo);
+            $found = [];
+            foreach (Sql::rows($pdo, 'SELECT * FROM customer WHERE id IN (?, ?) AND anonymizedAt IS NULL ORDER BY id FOR UPDATE', [$keptId, $otherId]) as $row) {
+                $found[Row::string($row, 'id')] = $row;
+            }
+            $kept = $found[$keptId] ?? null;
+            $other = $found[$otherId] ?? null;
+            if ($kept === null || $other === null || $keptId === $otherId) {
+                throw new AdminException(AdminException::NOT_FOUND);
+            }
+            // Les forfaits d'abord : un trigger refuse une séance dont le forfait
+            // serait à quelqu'un d'autre.
+            Sql::run($pdo, 'UPDATE customer_package SET customerId = ? WHERE customerId = ?', [$keptId, $otherId]);
+            $moved = Sql::run($pdo, 'UPDATE appointment SET customerId = ? WHERE customerId = ?', [$keptId, $otherId])->rowCount();
+            Sql::run($pdo, 'UPDATE appointment_request SET customerId = ? WHERE customerId = ?', [$keptId, $otherId]);
+            // `updatedAt` règle les nouvelles tentatives d'envoi : il ne doit pas bouger.
+            Sql::run($pdo, 'UPDATE email_delivery SET customerId = ?, updatedAt = updatedAt WHERE customerId = ?', [$keptId, $otherId]);
+            Sql::run(
+                $pdo,
+                "UPDATE appointment SET customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?
+                  WHERE customerId = ? AND status = 'CONFIRMED' AND startsAt >= ?",
+                [Row::nullableString($kept, 'firstName'), Row::string($kept, 'lastName'), Row::string($kept, 'searchName'), Row::string($kept, 'email'), Row::string($kept, 'phone'), $keptId, LocalTime::toDatabase($now)],
+            );
+            $join = static fn (string $column): ?string => implode("\n", array_unique(array_filter([
+                trim((string) Row::nullableString($kept, $column)),
+                trim((string) Row::nullableString($other, $column)),
+            ], static fn (string $text): bool => $text !== ''))) ?: null;
+            Sql::run(
+                $pdo,
+                'UPDATE customer SET internalNote = ?, preferences = ?, allergies = ?, remindersEnabled = ?, firstSeenAt = ?, lastSeenAt = ?, recontactedAt = ? WHERE id = ?',
+                [
+                    $join('internalNote'), $join('preferences'), $join('allergies'),
+                    // Un refus des rappels vaut pour la personne entière.
+                    Row::bool($kept, 'remindersEnabled') && Row::bool($other, 'remindersEnabled') ? 1 : 0,
+                    min(Row::string($kept, 'firstSeenAt'), Row::string($other, 'firstSeenAt')),
+                    max(Row::string($kept, 'lastSeenAt'), Row::string($other, 'lastSeenAt')),
+                    max(Row::nullableString($kept, 'recontactedAt'), Row::nullableString($other, 'recontactedAt')),
+                    $keptId,
+                ],
+            );
+            Sql::run($pdo, 'DELETE FROM customer WHERE id = ?', [$otherId]);
+            Audit::write($pdo, 'ADMIN', 'admin', 'CUSTOMER', $keptId, 'MERGED', after: ['mergedCustomerId' => $otherId, 'sourceAppointmentCount' => $moved]);
+
+            return $moved;
         });
     }
 

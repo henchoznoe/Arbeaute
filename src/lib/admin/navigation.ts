@@ -12,6 +12,7 @@ const SETTINGS_PATHS = [
   '/admin/services',
   '/admin/packages',
   '/admin/activity',
+  '/admin/bilan',
 ]
 
 /**
@@ -24,6 +25,7 @@ export const getActiveAdminNavigationItem = (
   if (pathname.startsWith('/admin/packages/credits')) return 'agenda'
   if (
     pathname.startsWith('/admin/customers') ||
+    pathname.startsWith('/admin/recontacter') ||
     pathname.startsWith('/admin/customer-packages')
   )
     return 'customers'

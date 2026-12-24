@@ -17,12 +17,14 @@ final readonly class Slot implements JsonSerializable
         public string $startsAt,
         public string $label,
         public bool $onRequest,
+        /** L'heure touche un autre rendez-vous : la choisir ne laisse pas de trou. */
+        public bool $suggested = false,
     ) {
     }
 
-    /** @return array{startsAt: string, label: string, state: 'OPEN'|'ON_REQUEST'} */
+    /** @return array{startsAt: string, label: string, state: 'OPEN'|'ON_REQUEST', suggested?: true} */
     public function jsonSerialize(): array
     {
-        return ['startsAt' => $this->startsAt, 'label' => $this->label, 'state' => $this->onRequest ? 'ON_REQUEST' : 'OPEN'];
+        return ['startsAt' => $this->startsAt, 'label' => $this->label, 'state' => $this->onRequest ? 'ON_REQUEST' : 'OPEN', ...($this->suggested ? ['suggested' => true] : [])];
     }
 }

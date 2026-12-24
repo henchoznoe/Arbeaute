@@ -50,6 +50,8 @@ export interface CustomerResponse {
   }[]
   packageTemplates: { id: string; name: string }[]
   emails: EmailDelivery[]
+  /** Même nom ou même numéro : peut-être la même personne. */
+  lookalikes: { id: string; name: string; email: string; phone: string }[]
 }
 
 export const clientLoader = async ({ params }: ClientLoaderFunctionArgs) =>

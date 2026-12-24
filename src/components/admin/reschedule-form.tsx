@@ -137,6 +137,7 @@ export const RescheduleForm = ({
       <h2 className="mb-5 font-heading text-2xl">À quelle date ?</h2>
       <WeekAvailabilityPicker
         announcement=""
+        suggestedTitle="Juste avant ou après un autre rendez-vous"
         availability={days}
         date={date}
         loading={loading}

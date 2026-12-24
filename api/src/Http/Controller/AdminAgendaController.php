@@ -541,7 +541,7 @@ final readonly class AdminAgendaController
     }
 
     /**
-     * @return array{customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool, acknowledgeOverlap: bool}|string
+     * @return array{customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool, acknowledgeOverlap: bool, priceCents: ?int}|string
      */
     private function appointmentInput(ServerRequestInterface $request, ?string $appointmentId = null): array|string
     {
@@ -563,11 +563,13 @@ final readonly class AdminAgendaController
                 'comment' => $input->optionalString('comment', 1000),
                 'acknowledgeOutsideHours' => $input->bool('acknowledgeOutsideHours'),
                 'acknowledgeOverlap' => $input->bool('acknowledgeOverlap'),
+                'priceCents' => $input->value('priceCents') === null ? null : $input->int('priceCents'),
             ];
         } catch (InvalidInput) {
             return self::INVALID_FORM;
         }
-        if (!LocalTime::isDateKey($date) || preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $time) !== 1) {
+        if (!LocalTime::isDateKey($date) || preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $time) !== 1
+            || ($fields['priceCents'] !== null && ($fields['priceCents'] < 0 || $fields['priceCents'] > AdminController::MAX_PRICE_CENTS))) {
             return self::INVALID_FORM;
         }
         if (!self::isQuarterTime($time) && !$this->keepsTime($appointmentId, $date, $time)) {
@@ -589,7 +591,7 @@ final readonly class AdminAgendaController
     }
 
     /**
-     * @return array{serviceId: string, customerPackageId: ?string, hasRealdeals: bool, date: string, minute: int, occurrenceCount: int, intervalWeeks: int, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool}|string
+     * @return array{serviceId: string, customerPackageId: ?string, hasRealdeals: bool, date: string, minute: int, occurrenceCount: int, intervalWeeks: int, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool, priceCents: ?int}|string
      */
     private function seriesInput(ServerRequestInterface $request): array|string
     {
@@ -623,6 +625,7 @@ final readonly class AdminAgendaController
             'phone' => $form['phone'],
             'comment' => $form['comment'],
             'acknowledgeOutsideHours' => $form['acknowledgeOutsideHours'],
+            'priceCents' => $form['priceCents'],
         ];
     }
 

@@ -7,6 +7,7 @@ namespace Arbeaute\Http\Controller;
 use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AppointmentStatus;
+use Arbeaute\Admin\AdminReport;
 use Arbeaute\Admin\AdminSettings;
 use Arbeaute\Admin\Conflicts;
 use Arbeaute\Admin\ServiceOptions;
@@ -41,6 +42,7 @@ final readonly class AdminController
     private const string STATUS_PACKAGE = 'Cette séance ne peut plus revenir dans son forfait : il n’y reste aucune séance, ou il est terminé. Ajoutez plutôt un nouveau rendez-vous.';
     private const string STATUS_STALE = 'Ce rendez-vous a changé entre-temps. Revenez à l’agenda et rouvrez-le pour voir son état actuel.';
     private const string NOT_FOUND = 'Ce rendez-vous n’existe plus. Revenez à l’agenda.';
+    public const int MAX_PRICE_CENTS = 10_000_000;
     private const int QUARTER_HOUR = 15 * 60 * 1000;
 
     /**
@@ -186,6 +188,16 @@ final readonly class AdminController
                 'endMinute' => Row::int($row, 'endMinute'),
             ], $weekly),
         ]);
+    }
+
+    /** Le bilan d'un mois ou d'une année ; le mois en cours par défaut. */
+    public function report(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $now = $this->services->clock->now();
+        $period = $request->getQueryParams()['period'] ?? null;
+        $period = is_string($period) && AdminReport::isPeriod($period) ? $period : substr(LocalTime::localDateKey($now), 0, 7);
+
+        return Json::write($response, ['ok' => true, ...AdminReport::build($this->services->pdo(), $period, $now)]);
     }
 
     /** @param array<string, string> $args */
@@ -346,6 +358,28 @@ final readonly class AdminController
         }
 
         return Json::write($response, ['ok' => true]);
+    }
+
+    /** @param array<string, string> $args */
+    public function setPrice(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        try {
+            $priceCents = Input::from($request)->int('priceCents');
+        } catch (InvalidInput) {
+            $priceCents = -1;
+        }
+        if ($priceCents < 0 || $priceCents > self::MAX_PRICE_CENTS) {
+            return Json::write($response, ['ok' => false, 'message' => 'Ce prix n’est pas valable. Écrivez un montant en francs, par exemple 80 ou 75.50.'], 400);
+        }
+        try {
+            AppointmentStatus::setPrice($this->services->pdo(), $args['id'] ?? '', $priceCents);
+        } catch (AdminException $exception) {
+            return $exception->reason === AdminException::PACKAGE_UNAVAILABLE
+                ? Json::write($response, ['ok' => false, 'message' => 'Ce soin est compris dans un forfait : il n’a pas de prix à lui.'], 409)
+                : Json::write($response, ['ok' => false, 'message' => self::NOT_FOUND], 404);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => 'Le prix est maintenant de ' . French::price($priceCents) . '. Aucun e-mail ne part.']);
     }
 
     /** @return array{pendingRequestCount: int, conflictGroupCount: int, conflictAppointmentCount: int, packageCreditCount: int, totalCount: int} */

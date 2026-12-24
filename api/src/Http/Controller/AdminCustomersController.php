@@ -8,6 +8,7 @@ use Arbeaute\Admin\AdminCustomers;
 use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AdminPackages;
+use Arbeaute\Admin\AdminRecontact;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
 use Arbeaute\Http\Json;
@@ -61,7 +62,44 @@ final readonly class AdminCustomersController
             'customerPackages' => AdminPackages::forCustomer($pdo, $args['id'] ?? ''),
             'packageTemplates' => AdminPackages::offerable($pdo),
             'emails' => AdminEmails::forCustomer($pdo, $args['id'] ?? ''),
+            'lookalikes' => AdminCustomers::lookalikes($pdo, $args['id'] ?? ''),
         ]);
+    }
+
+    /** @param array<string, string> $args */
+    public function merge(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        try {
+            $moved = AdminCustomers::merge($this->services->pdo(), $args['id'] ?? '', Input::from($request)->string('otherId', 191), $this->services->clock->now());
+        } catch (InvalidInput | AdminException) {
+            return Json::write($response, ['ok' => false, 'message' => 'Une des deux fiches a changé ou n’existe plus. Rechargez la page.'], 409);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => 'Les deux fiches n’en font plus qu’une.' . match ($moved) {
+            0 => '',
+            1 => ' Un rendez-vous a été repris.',
+            default => " {$moved} rendez-vous ont été repris.",
+        }]);
+    }
+
+    public function toRecontact(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $pdo = $this->services->pdo();
+        $now = $this->services->clock->now();
+
+        return Json::write($response, ['ok' => true, 'packages' => AdminRecontact::endingPackages($pdo, $now), 'away' => AdminRecontact::away($pdo, $now)]);
+    }
+
+    /** @param array<string, string> $args */
+    public function markRecontacted(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        try {
+            AdminRecontact::mark($this->services->pdo(), $args['id'] ?? '', Input::from($request)->bool('done'), $this->services->clock->now());
+        } catch (InvalidInput | AdminException) {
+            return Json::write($response, ['ok' => false, 'message' => self::NOT_FOUND], 404);
+        }
+
+        return Json::write($response, ['ok' => true, 'message' => 'C’est noté.']);
     }
 
     /** @param array<string, string> $args */

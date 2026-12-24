@@ -324,4 +324,17 @@ final class AvailabilityTest extends TestCase
 
         self::assertSame(array_values(array_unique($starts)), $starts);
     }
+
+    /** Avant ou après un rendez-vous, sans trou plus court que le pas de la grille. */
+    public function testSuggestsTheHoursThatTouchAnotherAppointment(): void
+    {
+        // 10:00–10:40, heure suisse ; un soin de 30 minutes.
+        $loader = new FakeWindowLoader(durationMinutes: 30, appointments: [self::appointment('2026-08-10T08:00:00.000Z', '2026-08-10T08:40:00.000Z')]);
+        $slots = (new Availability($loader))->slotsForDay(self::day(self::MONDAY), self::earlySunday(), BookingSettings::defaults());
+
+        // 10:45 laisse cinq minutes, mais aucune heure de la grille ne fait mieux.
+        self::assertSame(['09:30', '10:45'], self::labels(array_values(array_filter($slots, static fn (Slot $slot): bool => $slot->suggested))));
+        $json = json_encode($slots[0], JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString('suggested', $json);
+    }
 }

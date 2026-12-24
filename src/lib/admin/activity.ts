@@ -107,10 +107,7 @@ const auditActionLabels: Record<string, string> = {
   FILE_ASSIGNED: 'Fichier ajouté',
   FILE_REMOVED: 'Fichier retiré',
   ANONYMIZED: 'Coordonnées effacées',
-  // Plus aucun écran ne fusionne : l'adresse e-mail identifie une personne et
-  // une seule depuis la v1.10. Le libellé reste pour les lignes anciennes —
-  // retirer une valeur d'énumération serait une migration destructive.
-  MERGED: 'Fusion',
+  MERGED: 'Deux fiches réunies',
   ACCEPTED: 'Demande acceptée',
   DECLINED: 'Demande refusée',
   EMAIL_RESENT: 'E-mail renvoyé',
@@ -190,7 +187,8 @@ const changeFieldLabels: Record<string, string> = {
   preferencesChanged: 'Préférences modifiées',
   allergiesChanged: 'Allergies modifiées',
   sourceCustomerId: 'Client source',
-  sourceAppointmentCount: 'Rendez-vous fusionnés',
+  sourceAppointmentCount: 'Rendez-vous repris',
+  recontacted: 'Recontact noté',
   sessionDetached: 'Séance sortie du forfait',
   emailKind: 'Message',
 }

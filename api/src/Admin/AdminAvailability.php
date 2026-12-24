@@ -134,7 +134,12 @@ final class AdminAvailability
 
         return Transaction::run($pdo, static function (PDO $pdo) use ($rows, $label): int {
             foreach ($rows as $row) {
-                $overlap = Sql::int($pdo, 'SELECT COUNT(*) FROM availability_exception WHERE startsAt < ? AND endsAt > ? FOR UPDATE', [LocalTime::toDatabase($row['endsAt']), LocalTime::toDatabase($row['startsAt'])]);
+                // Une pause se pose dans une ouverture exceptionnelle : la fermeture l'emporte.
+                $overlap = Sql::int(
+                    $pdo,
+                    'SELECT COUNT(*) FROM availability_exception WHERE startsAt < ? AND endsAt > ?' . ($row['type'] === 'UNAVAILABLE' ? " AND type = 'UNAVAILABLE'" : '') . ' FOR UPDATE',
+                    [LocalTime::toDatabase($row['endsAt']), LocalTime::toDatabase($row['startsAt'])],
+                );
                 if ($overlap > 0) {
                     throw new AdminException('overlap-exception');
                 }
@@ -159,6 +164,46 @@ final class AdminAvailability
             ]);
 
             return count($rows);
+        });
+    }
+
+    /**
+     * Ferme ce qui reste ouvert d'une journée, à partir de `$from` : une pause
+     * déjà posée ne doit pas empêcher de fermer le reste.
+     */
+    public static function closeDay(PDO $pdo, string $dateKey, string $label, DateTimeImmutable $from): void
+    {
+        ['start' => $dayStart, 'end' => $dayEnd] = LocalTime::localDayBounds($dateKey);
+        Transaction::run($pdo, static function (PDO $pdo) use ($label, $from, $dayStart, $dayEnd): void {
+            $cursor = max($dayStart, $from);
+            $gaps = [];
+            $closures = Sql::rows($pdo, "SELECT startsAt, endsAt FROM availability_exception WHERE type = 'UNAVAILABLE' AND startsAt < ? AND endsAt > ? ORDER BY startsAt FOR UPDATE", [LocalTime::toDatabase($dayEnd), LocalTime::toDatabase($cursor)]);
+            foreach ($closures as $closure) {
+                $start = LocalTime::fromDatabase(Row::string($closure, 'startsAt'));
+                if ($start > $cursor) {
+                    $gaps[] = [$cursor, $start];
+                }
+                $cursor = max($cursor, LocalTime::fromDatabase(Row::string($closure, 'endsAt')));
+            }
+            if ($cursor < $dayEnd) {
+                $gaps[] = [$cursor, $dayEnd];
+            }
+            if ($gaps === []) {
+                return;
+            }
+            $groupId = Id::generate();
+            $firstId = '';
+            foreach ($gaps as [$start, $end]) {
+                $id = Id::generate();
+                $firstId = $firstId === '' ? $id : $firstId;
+                Sql::run($pdo, "INSERT INTO availability_exception (id, groupId, type, startsAt, endsAt, label) VALUES (?, ?, 'UNAVAILABLE', ?, ?, ?)", [$id, $groupId, LocalTime::toDatabase($start), LocalTime::toDatabase($end), $label]);
+            }
+            Audit::write($pdo, 'ADMIN', 'admin', 'AVAILABILITY_EXCEPTION', $firstId, 'CREATED', $label, after: [
+                'type' => 'UNAVAILABLE',
+                'from' => LocalTime::toIso($gaps[0][0]),
+                'to' => LocalTime::toIso($gaps[count($gaps) - 1][1]),
+                'count' => 1,
+            ]);
         });
     }
 

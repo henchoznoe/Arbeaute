@@ -261,7 +261,7 @@ export const AdminWeekGrid = ({
                     </p>
                   ) : null}
 
-                  {day.openings.map(opening => (
+                  {(closed ? [] : day.openings).map(opening => (
                     <div
                       key={opening.startMinute}
                       className="absolute inset-x-0 bg-card"
@@ -286,17 +286,17 @@ export const AdminWeekGrid = ({
                           bounds.endMinute,
                         )
                         return start < end ? (
-                          <div
+                          <Link
                             key={closure.id}
+                            href={`/admin/availability?month=${day.dateKey.slice(0, 7)}`}
                             className="absolute inset-x-0 z-10 overflow-hidden bg-muted px-2 py-1.5 text-sm leading-snug text-muted-foreground"
                             style={{
                               top: offset(start),
                               height: (end - start) * PIXELS_PER_MINUTE,
                             }}
                           >
-                            Fermé
-                            {closure.label ? ` · ${closure.label}` : ''}
-                          </div>
+                            {closure.label ?? 'Fermé'}
+                          </Link>
                         ) : null
                       })}
 

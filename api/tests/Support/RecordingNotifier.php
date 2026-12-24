@@ -73,11 +73,18 @@ final class RecordingNotifier implements Notifier
         return $members[0]->customerEmail;
     }
 
-    public function visitCancelled(array $cancelled, array $kept): ?string
+    public function visitCancelled(array $cancelled, array $kept, ?string $message = null): ?string
     {
-        $this->sent[] = 'visit-cancelled:' . count($cancelled) . '/' . count($kept);
+        $this->sent[] = 'visit-cancelled:' . count($cancelled) . '/' . count($kept) . ($message === null ? '' : ":{$message}");
 
         return $cancelled[0]->customerEmail;
+    }
+
+    public function dayMessage(array $members, string $message): ?string
+    {
+        $this->sent[] = 'day-message:' . count($members) . ":{$message}";
+
+        return $members[0]->customerEmail;
     }
 
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): string

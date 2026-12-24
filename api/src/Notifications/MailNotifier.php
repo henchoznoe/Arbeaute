@@ -120,9 +120,17 @@ final class MailNotifier implements Notifier
         return $this->send('BOOKING_RESCHEDULED', $members[0], fn (): array => $this->buildRescheduled($members));
     }
 
-    public function visitCancelled(array $cancelled, array $kept): ?string
+    public function visitCancelled(array $cancelled, array $kept, ?string $message = null): ?string
     {
-        return $this->send('BOOKING_CANCELLED', $cancelled[0], fn (): array => $this->buildCancelled($cancelled, $kept));
+        return $this->send('BOOKING_CANCELLED', $cancelled[0], fn (): array => $this->buildCancelled($cancelled, $kept, $message));
+    }
+
+    public function dayMessage(array $members, string $message): ?string
+    {
+        return $this->send('DAY_MESSAGE', $members[0], fn (): array => [
+            'mail' => Templates::dayMessage($this->visitData($members), $message, $this->config->siteOrigin),
+            'attachments' => [],
+        ]);
     }
 
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): ?string
@@ -223,11 +231,11 @@ final class MailNotifier implements Notifier
      * @param list<Appointment> $kept
      * @return Built
      */
-    public function buildCancelled(array $cancelled, array $kept): array
+    public function buildCancelled(array $cancelled, array $kept, ?string $message = null): array
     {
         $data = fn (Appointment $appointment): array => $this->mailData($appointment, $this->packageContext($appointment->id));
 
-        return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin), 'attachments' => $this->cancellationFile($cancelled, $kept)];
+        return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin, $message), 'attachments' => $this->cancellationFile($cancelled, $kept)];
     }
 
     /**
@@ -265,7 +273,7 @@ final class MailNotifier implements Notifier
             }
         }
         $price = $paid === [] ? null : Visit::priceLabel($paid);
-        if ($price !== null && !in_array(true, array_column($paid, 'hasRealdeals'), true)) {
+        if ($price !== null && $price !== Visit::FREE && !in_array(true, array_column($paid, 'hasRealdeals'), true)) {
             $price .= ', à payer sur place';
         }
 

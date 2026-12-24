@@ -102,6 +102,30 @@ final class AppointmentStatus
     }
 
     /**
+     * Un prix convenu avec cette personne : rabais, geste, soin raccourci. Une
+     * séance de forfait n'a pas de prix à elle.
+     */
+    public static function setPrice(PDO $pdo, string $appointmentId, int $priceCents): void
+    {
+        Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $priceCents): void {
+            $current = Sql::rows(
+                $pdo,
+                'SELECT a.servicePriceCents, a.serviceNameSnapshot, ps.id AS packageSessionId FROM appointment a LEFT JOIN package_session ps ON ps.appointmentId = a.id WHERE a.id = ? FOR UPDATE',
+                [$appointmentId],
+            )[0] ?? throw new AdminException(AdminException::NOT_FOUND);
+            if (Row::nullableString($current, 'packageSessionId') !== null) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
+            $before = Row::int($current, 'servicePriceCents');
+            if ($before === $priceCents) {
+                return;
+            }
+            Sql::run($pdo, 'UPDATE appointment SET servicePriceCents = ? WHERE id = ?', [$priceCents, $appointmentId]);
+            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $appointmentId, 'UPDATED', Row::string($current, 'serviceNameSnapshot'), ['priceCents' => $before], ['priceCents' => $priceCents]);
+        });
+    }
+
+    /**
      * Note ou retire un bon Realdeals. Sans effet sur une séance de forfait, ni
      * quand rien ne change.
      */

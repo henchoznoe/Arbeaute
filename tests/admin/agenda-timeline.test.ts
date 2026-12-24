@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addMinutesToTime,
   assignTimelineLanes,
   buildAdminTimelineDay,
   formatTimelineMinute,
   getFreeTimelineRuns,
   getFreeTimelineStarts,
   getQuickAddTouchPadding,
+  getTimelinePauses,
   getWeekTimelineBounds,
   isAdminAppointmentTime,
   MINIMUM_TOUCH_TARGET_PX,
@@ -35,6 +37,39 @@ const buildDay = (
     appointments: [],
     ...overrides,
   })
+
+describe('pauses de la journée', () => {
+  const closure = (startsAt: string, endsAt: string) => ({
+    id: startsAt,
+    type: 'UNAVAILABLE' as const,
+    startsAt: new Date(startsAt),
+    endsAt: new Date(endsAt),
+    label: 'Pause',
+  })
+
+  it('montre une pause, et borne une fermeture aux heures ouvertes', () => {
+    const minutes = (startsAt: string, endsAt: string) =>
+      getTimelinePauses(
+        buildDay({ exceptions: [closure(startsAt, endsAt)] }),
+      ).map(({ startMinute, endMinute }) => [startMinute, endMinute])
+
+    expect(
+      minutes('2026-08-10T10:00:00.000Z', '2026-08-10T11:00:00.000Z'),
+    ).toEqual([[720, 780]])
+    expect(
+      minutes('2026-08-09T22:00:00.000Z', '2026-08-10T22:00:00.000Z'),
+    ).toEqual([[480, 1080]])
+    // 20 h : l'institut est déjà fermé, il n'y a rien à dire.
+    expect(
+      minutes('2026-08-10T18:00:00.000Z', '2026-08-10T19:00:00.000Z'),
+    ).toEqual([])
+  })
+
+  it('propose une heure de pause sans passer minuit', () => {
+    expect(addMinutesToTime('12:15', 60)).toBe('13:15')
+    expect(addMinutesToTime('23:30', 60)).toBe('23:45')
+  })
+})
 
 describe('admin daily timeline', () => {
   it('selects today and merges an exceptional opening in memory', () => {

@@ -8,6 +8,8 @@ import {
   type AdminTimelineDay,
   formatTimelineMinute,
   getFreeTimelineRuns,
+  getFreeTimelineStarts,
+  getTimelinePauses,
 } from '@/lib/admin/agenda-timeline'
 import { formatAppointmentCountdown } from '@/lib/admin/next-appointment'
 import { cn } from '@/lib/utils/cn'
@@ -36,10 +38,14 @@ export const AdminDayList = ({
   const addHref = `/admin/appointments/new?date=${day.dateKey}`
 
   if (!day.appointments.length && !free.length) {
-    const closed = !day.openings.length
+    const closed = !getFreeTimelineStarts(day).length
+    const reason = day.exceptions.find(
+      exception => exception.type === 'UNAVAILABLE' && exception.label,
+    )?.label
     return (
       <EmptyState
         title={closed ? 'L’institut est fermé' : 'Aucun rendez-vous'}
+        description={(closed && reason) || undefined}
         action={
           isPast ? null : (
             <Button asChild variant="outline">
@@ -70,6 +76,11 @@ export const AdminDayList = ({
       kind: 'free' as const,
       startMinute: run.startMinute,
       endMinute: run.endMinute,
+    })),
+    ...getTimelinePauses(day).map(pause => ({
+      kind: 'pause' as const,
+      startMinute: pause.startMinute,
+      pause,
     })),
   ].sort((first, second) => first.startMinute - second.startMinute)
 
@@ -108,6 +119,27 @@ export const AdminDayList = ({
                 Libre jusqu’à {formatTimelineMinute(row.endMinute)}
                 <span className="inline-flex items-center gap-1 font-medium text-primary">
                   <Plus className="size-4" aria-hidden="true" /> Ajouter
+                </span>
+              </Link>
+            </li>
+          )
+
+        if (row.kind === 'pause')
+          return (
+            <li key={row.pause.id} className="flex gap-3">
+              <span className="w-12 shrink-0 pt-3.5 text-muted-foreground tabular-nums">
+                {time}
+              </span>
+              <span aria-hidden="true" className="relative w-3 shrink-0">
+                {insideVisit ? <VisitThread className="inset-y-0" /> : null}
+              </span>
+              <Link
+                href={`/admin/availability?month=${day.dateKey.slice(0, 7)}`}
+                className="my-1 flex min-h-12 min-w-0 flex-1 items-center rounded-lg bg-muted px-3 text-muted-foreground"
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  {row.pause.label ?? 'Fermé'}, jusqu’à{' '}
+                  {formatTimelineMinute(row.pause.endMinute)}
                 </span>
               </Link>
             </li>

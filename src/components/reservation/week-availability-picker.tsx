@@ -28,6 +28,8 @@ interface WeekAvailabilityPickerProps {
   /** Absent là où la recherche du prochain jour libre n'existe pas. */
   onFindNext?: () => void
   findingNext?: boolean
+  /** Le titre des heures qui touchent un autre rendez-vous. */
+  suggestedTitle?: string
   onSelectDate: (dateKey: string) => void
   onSelectSlot: (startsAt: string) => void
   ready: boolean
@@ -92,6 +94,7 @@ export const WeekAvailabilityPicker = ({
   onChangeWeek,
   onFindNext,
   findingNext = false,
+  suggestedTitle = 'Ces heures arrangent Arzu',
   onSelectDate,
   onSelectSlot,
   ready,
@@ -109,7 +112,10 @@ export const WeekAvailabilityPicker = ({
   const slots = availability[date]?.slots ?? []
   // Une même journée peut porter les deux natures d'heures : une heure sur
   // demande ne doit jamais passer pour une heure qui se réserve.
-  const open = splitSlotsByHalfDay(slots.filter(slot => slot.state === 'OPEN'))
+  const openSlots = slots.filter(slot => slot.state === 'OPEN')
+  // Une fois chacune : en tête, ou à sa place dans la journée.
+  const suggested = openSlots.filter(slot => slot.suggested)
+  const open = splitSlotsByHalfDay(openSlots.filter(slot => !slot.suggested))
   const requestSlots = slots.filter(slot => slot.state === 'ON_REQUEST')
   const weekHasSlots = weekDates.some(
     dateKey => (availability[dateKey]?.slots.length ?? 0) > 0,
@@ -218,6 +224,12 @@ export const WeekAvailabilityPicker = ({
           <p className="mt-7 font-medium">
             {capitalizeFirst(formatCalendarDayTitle(date, true))}
           </p>
+          <SlotGroup
+            title={suggestedTitle}
+            slots={suggested}
+            startsAt={startsAt}
+            onSelectSlot={onSelectSlot}
+          />
           <SlotGroup
             title="Matin"
             slots={open.morning}

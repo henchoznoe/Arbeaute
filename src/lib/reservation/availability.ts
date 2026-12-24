@@ -8,6 +8,8 @@ interface AvailableSlot {
   label: string
   /** `ON_REQUEST` : libre, mais trop proche pour être réservée en ligne. */
   state: 'OPEN' | 'ON_REQUEST'
+  /** L'heure touche un autre rendez-vous : elle ne laisse pas de trou. */
+  suggested?: true
 }
 
 export type AvailabilityDayState =

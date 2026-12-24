@@ -23,6 +23,8 @@ interface AdminAppointmentFormInput {
   email: string
   phone: string
   comment?: string
+  /** Un prix convenu ; sans lui, celui du catalogue. */
+  priceCents?: number
   acknowledgeOutsideHours?: boolean
   acknowledgeOverlap?: boolean
 }
@@ -132,6 +134,22 @@ export const moveAdminAppointment = async (input: {
       },
     ),
   )
+
+export interface DayMessageResult {
+  ok: boolean
+  message: string
+  /** Les personnes à qui aucun e-mail ne part. */
+  toCall?: { name: string; phone: string | null }[]
+}
+
+export const sendDayMessage = async (input: {
+  date: string
+  action: 'cancel' | 'write'
+  appointmentIds: string[]
+  message: string
+  closeDay: boolean
+}): Promise<DayMessageResult> =>
+  orNetworkError(await apiSend<DayMessageResult>('/api/admin/day', input))
 
 export const acceptLateRequest = async (input: {
   requestId: string
