@@ -1,3 +1,32 @@
+# [1.4.0](https://github.com/henchoznoe/Arbeaute/compare/v1.3.1...v1.4.0) (2026-12-24)
+
+### Bug Fixes
+
+* **admin:** montrer les refus dans le dialogue et toute une réservation sur la fiche ([defdf5d](https://github.com/henchoznoe/Arbeaute/commit/defdf5d18950a07cce936a74cad2a33466d778d2))
+* **admin:** ne pas laisser la remarque d'un client sur la fiche d'un autre ([f2ed9dc](https://github.com/henchoznoe/Arbeaute/commit/f2ed9dc565b05298cbfcb6b5bed1cc3798620d32))
+* **api:** rogner les identifiants de soin d'une visite ([de12006](https://github.com/henchoznoe/Arbeaute/commit/de12006f585f285db57da4d80145f409b05ecd12))
+* **client:** garder le message d'un refus et ne resserrer que les vrais trous ([3452753](https://github.com/henchoznoe/Arbeaute/commit/34527534d12025634da0ca97afa5052de0ec8191))
+* **mail:** annoncer un soin annulé quand la visite continue, et ne perdre aucun rappel ([58bcd2d](https://github.com/henchoznoe/Arbeaute/commit/58bcd2d7f36fde9cc286eba29f815b7653f304ae))
+* **mail:** ne pas laisser un rappel en échec retenir la file ([4a8ecd5](https://github.com/henchoznoe/Arbeaute/commit/4a8ecd58149db1a530910f2ef9ca2dca4b5bf09a))
+* **reservation:** figer la relecture pendant l'envoi ([31d72a9](https://github.com/henchoznoe/Arbeaute/commit/31d72a9f8e85492fa8084163e680fb1b25e1f198))
+* **reservation:** oublier les recherches des soins d'avant ([d2c5c23](https://github.com/henchoznoe/Arbeaute/commit/d2c5c23e834dd2767938ed5b9aedf2f93cb414f1))
+
+### Features
+
+* **admin:** afficher les visites dans l'agenda ([ed0237e](https://github.com/henchoznoe/Arbeaute/commit/ed0237ea5233b010a4a011784427d4afc91e7536))
+* **admin:** agir sur toute une visite ([ff9d477](https://github.com/henchoznoe/Arbeaute/commit/ff9d47789afae2698de04343ec3af68e4507fb91))
+* **admin:** montrer et corriger une visite ([ec655a4](https://github.com/henchoznoe/Arbeaute/commit/ec655a4747cfe3d2bdeeb9ccd1579940ed15afc1))
+* **api:** accepter plusieurs dates dans une réservation ([7ec4925](https://github.com/henchoznoe/Arbeaute/commit/7ec492563dc920b67995465ce7e148961f1509ee))
+* **api:** déplacer et annuler une visite entière ([bc614d1](https://github.com/henchoznoe/Arbeaute/commit/bc614d17c67eb3181f5ccef9f64814e454343b78))
+* **api:** proposer les heures où plusieurs soins tiennent à la suite ([4e986bd](https://github.com/henchoznoe/Arbeaute/commit/4e986bd852e83d82e42c91f5e9bbcf786914030d))
+* **api:** relier les soins d'une même visite ([1ca3532](https://github.com/henchoznoe/Arbeaute/commit/1ca3532067d8c64d384b09a3fa9a6cdd630f0f8b))
+* **api:** réserver plusieurs soins et dates, tout ou rien ([fc9b584](https://github.com/henchoznoe/Arbeaute/commit/fc9b5845f15129bbcd888f93024078b35be1d73c))
+* **client:** gérer une visite de plusieurs soins ([080b6d7](https://github.com/henchoznoe/Arbeaute/commit/080b6d7ce8d8408817a441ce9eca17d21a163d31))
+* **emails:** confirmer une réservation entière en un message ([ab2bd15](https://github.com/henchoznoe/Arbeaute/commit/ab2bd151b5365303739c0077a16fb2ed8ad78779))
+* **emails:** un seul rappel par visite ([5f0495b](https://github.com/henchoznoe/Arbeaute/commit/5f0495bc6c1b7d75ebf70bc6b8f2054f03fa2d8e))
+* **reservation:** choisir plusieurs dates en une fois ([cf0a5d1](https://github.com/henchoznoe/Arbeaute/commit/cf0a5d15c662e52cd54936bbea3e9f14c6f00b47))
+* **reservation:** prendre plusieurs soins à la suite ([3754a7b](https://github.com/henchoznoe/Arbeaute/commit/3754a7be129c48a2ddd0e9be1016fff9383ba810))
+
 ## [1.3.1](https://github.com/henchoznoe/Arbeaute/compare/v1.3.0...v1.3.1) (2026-12-23)
 
 ### Bug Fixes
