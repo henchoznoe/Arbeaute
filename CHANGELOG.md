@@ -1,3 +1,9 @@
+# [1.6.0](https://github.com/henchoznoe/Arbeaute/compare/v1.5.1...v1.6.0) (2026-12-24)
+
+### Features
+
+* rappeler deux jours ouvrables avant et ne pas compter le week-end pour annuler ([bedcf2a](https://github.com/henchoznoe/Arbeaute/commit/bedcf2a05930feafeb1c15bdfad269aaf6384b83))
+
 ## [1.5.1](https://github.com/henchoznoe/Arbeaute/compare/v1.5.0...v1.5.1) (2026-12-24)
 
 ### Bug Fixes
