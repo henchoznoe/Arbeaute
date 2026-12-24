@@ -13,7 +13,7 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 1. **R1, R2** : une seule règle d'annulation, et des rappels qui laissent le
    temps d'annuler.
 2. **S1** : fermer l'accès aux rendez-vous d'autrui avec sa seule adresse.
-3. **B1 à B4** : quatre bugs reproduits, corrections courtes.
+3. ~~**B1 à B9** : les bugs.~~ Faits.
 4. **C1, C2** : le forfait d'épilation et les textes des soins, sans code.
 5. **G1 à G3** : fiche Google, ancien site et annuaires, sans code.
 6. **A1, A2** : prévenir Arzu, et accepter une personne sans e-mail.
@@ -102,37 +102,39 @@ Arzu reçoit surtout le lundi et le mardi. Le rappel part à 6 h en hiver (7 h e
 
 ## Bugs
 
-- [ ] **B1. Corriger un téléphone change le prix.** _Testé._ Taille P.
+B1 à B9 : corrigés dans la [PR 10](https://github.com/henchoznoe/Arbeaute/pull/10).
+
+- [x] **B1. Corriger un téléphone change le prix.** _Testé._ Taille P.
       « Corriger les informations » reprend le prix et la durée actuels de la
       prestation : un rendez-vous pris à 90 CHF passe à 120 CHF sans que rien ne
       le dise. Garder les valeurs d'origine si le soin ne change pas
       (`AdminAppointments::save`).
-- [ ] **B2. Déplacer une séance après la fin du forfait.** _Testé._ Taille P. Le
+- [x] **B2. Déplacer une séance après la fin du forfait.** _Testé._ Taille P. Le
       calendrier propose ces dates, puis affiche un « problème technique »,
       côté client comme côté Arzu. Arrêter le calendrier à la date de fin et
       donner un message clair.
-- [ ] **B3. Rétablir une séance déjà redonnée et reprise.** _Testé._ Taille P.
+- [x] **B3. Rétablir une séance déjà redonnée et reprise.** _Testé._ Taille P.
       Même erreur technique ; dire que le forfait n'a plus de séance libre
       (`AppointmentStatus::change`).
-- [ ] **B4. Demandes restées sans réponse.** _Testé._ Taille P. Deux demandes
+- [x] **B4. Demandes restées sans réponse.** _Testé._ Taille P. Deux demandes
       dont l'heure est passée empêchent la personne d'en refaire une, sans
       limite de temps (`LateRequests::create`). Elles restent aussi affichées
       « en attente » chez elle. L'API permet encore d'en accepter une pour une
       heure passée.
-- [ ] **B5. Déplacement et durée raccourcie.** _Testé._ Taille P. Si un soin
+- [x] **B5. Déplacement et durée raccourcie.** _Testé._ Taille P. Si un soin
       devient plus court au catalogue, un ancien rendez-vous peut être déplacé à
       une heure où il finit après la fermeture (19:00 au lieu de 18:30 dans le
       test). `Visit::moveRequest` doit suivre la durée enregistrée.
-- [ ] **B6. Demandes précédentes tronquées.** _Lu._ Taille P. La liste s'arrête à
+- [x] **B6. Demandes précédentes tronquées.** _Lu._ Taille P. La liste s'arrête à
       50, de la plus ancienne à la plus récente : les nouvelles finiront par ne
       plus apparaître.
-- [ ] **B7. E-mail bloqué « En attente ».** _Lu._ Taille P. Si le serveur
+- [x] **B7. E-mail bloqué « En attente ».** _Lu._ Taille P. Si le serveur
       s'arrête pendant le troisième essai, le message n'est ni repris ni déclaré
       en échec (`Outbox::drain`).
-- [ ] **B8. Conditions générales sur les forfaits.** _Lu._ Taille P. Elles disent
+- [x] **B8. Conditions générales sur les forfaits.** _Lu._ Taille P. Elles disent
       que les séances se planifient avec Arzu, alors qu'elles se réservent en
       ligne.
-- [ ] **B9. Petites choses.** _Lu._ Taille P. `/favicon.ico` répond 404 ;
+- [x] **B9. Petites choses.** _Lu._ Taille P. `/favicon.ico` répond 404 ;
       `/api/health` annonce la version « dev » ; un commentaire du code renvoie à
       un `SECURITY.md` qui n'existe pas.
 
