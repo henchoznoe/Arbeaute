@@ -1,3 +1,9 @@
+# [1.11.0](https://github.com/henchoznoe/Arbeaute/compare/v1.10.0...v1.11.0) (2026-12-24)
+
+### Features
+
+* **admin:** pauses, prix convenu, bilan, rappels, journée et fiches réunies ([307eb19](https://github.com/henchoznoe/Arbeaute/commit/307eb19e92d2cc3e866f09c4956810e0df198825))
+
 # [1.10.0](https://github.com/henchoznoe/Arbeaute/compare/v1.9.0...v1.10.0) (2026-12-24)
 
 ### Features
