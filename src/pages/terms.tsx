@@ -69,11 +69,11 @@ const TermsPage = () => {
       <section>
         <h2>Forfaits</h2>
         <p>
-          Les séances restantes sont planifiées directement avec {contact.owner}
-          et doivent être utilisées avant la date affichée dans « Mes
-          rendez-vous ». Une séance annulée ou une absence n’est rendue au
-          forfait qu’après décision de l’institut, selon les conditions
-          d’annulation ci-dessous.
+          Les séances restantes se réservent en ligne dans « Mes rendez-vous »,
+          ou par téléphone, et doivent être utilisées avant la date qui y est
+          affichée. Une séance annulée ou une absence n’est rendue au forfait
+          qu’après décision de l’institut, selon les conditions d’annulation
+          ci-dessous.
         </p>
       </section>
 

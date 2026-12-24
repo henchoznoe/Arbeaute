@@ -7,7 +7,7 @@
  * ment autant que le texte. À remettre à jour quand le contenu change, pas
  * quand le fichier change.
  */
-export const LEGAL_LAST_UPDATED = '20 août 2026'
+export const LEGAL_LAST_UPDATED = '24 décembre 2026'
 
 /**
  * Ce que le placeholder attend : Arzu n'est pas assujettie à la TVA à ce jour,

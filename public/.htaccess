@@ -38,6 +38,9 @@ RewriteRule (^|/)\. - [F,L]
 # L'image de partage de la version Next.js avait une adresse générée.
 RewriteRule ^opengraph-image$ /og.jpg [R=301,L]
 
+# Les navigateurs et Google la demandent à la racine.
+RewriteRule ^favicon\.ico$ favicon/favicon.ico [END]
+
 # Les adresses explicites en index.html redirigent vers l'adresse propre.
 RewriteCond %{THE_REQUEST} \s/+[^?\ ]*index\.html[?\ ]
 RewriteRule ^(?:(.+)/)?index\.html$ /$1 [R=301,L,NE]
