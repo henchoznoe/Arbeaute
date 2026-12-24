@@ -209,6 +209,8 @@ premier sur son nom.
 
 ### Dans le site
 
+G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
+
 - [ ] **G6. Une page par famille de soins.** _Lu._ Taille M. « Épilation laser à
       Bulle » n'a aucune page : seulement une ancre dans `/prestations` et neuf
       pages presque vides. Créer `/prestations/epilation-laser`, etc., avec
