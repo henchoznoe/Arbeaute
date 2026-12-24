@@ -10,6 +10,7 @@ use Arbeaute\Mail\Mailer;
 use Arbeaute\Mail\SmtpMailer;
 use Arbeaute\Media\MediaStore;
 use Arbeaute\Notifications\Notifier;
+use Arbeaute\Security\LoginCodes;
 use Arbeaute\Security\RateLimiter;
 use Arbeaute\Support\Clock;
 use Closure;
@@ -52,6 +53,11 @@ final class Services
     public function media(): MediaStore
     {
         return new MediaStore($this->config->mediaDirectory());
+    }
+
+    public function loginCodes(): LoginCodes
+    {
+        return new LoginCodes($this->pdo(), $this->config->customerSessionSecret);
     }
 
     public function rateLimiter(): RateLimiter

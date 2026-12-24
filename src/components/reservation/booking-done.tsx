@@ -137,14 +137,15 @@ export const BookingDone = ({
       ))}
       <ConfirmationActions appointments={visits} calendar={calendar} />
       <p className="mt-8 border-t pt-6 leading-relaxed" data-no-print>
-        Un empêchement ? Déplacez ou annulez dans{' '}
+        Un empêchement ? Utilisez le bouton de l’e-mail de confirmation, ou
+        ouvrez{' '}
         <Link
           href="/mes-rendez-vous"
           className="font-medium underline underline-offset-4"
         >
           Mes rendez-vous
         </Link>
-        , avec votre adresse e-mail.
+        .
       </p>
     </section>
   )

@@ -86,18 +86,22 @@ const PrivacyPage = () => (
     <section>
       <h2>L’espace « Mes rendez-vous »</h2>
       <p>
-        Il s’ouvre avec <strong>votre adresse e-mail seule</strong>. Ni mot de
-        passe, ni code : l’exigence antérieure d’un numéro de téléphone
-        strictement identique enfermait dehors des personnes qui l’avaient noté
-        autrement, et les obligeait à téléphoner — précisément ce que cet espace
-        existe pour éviter.
+        Il s’ouvre avec un <strong>code reçu par e-mail</strong>, ou avec le
+        bouton « Déplacer ou annuler » de nos messages. Dans les deux cas, il
+        faut lire votre boîte : connaître votre adresse ne suffit pas. Ne
+        transférez pas ces messages, leur bouton ouvre votre espace pendant 30
+        jours.
       </p>
       <p>
-        Ce choix a un prix, et il est assumé : quelqu’un qui connaît votre
-        adresse peut voir vos rendez-vous, en déplacer un ou l’annuler. Rien
-        n’est détruit pour autant — une annulation libère un créneau et reste
-        visible côté institut. Le site ne conserve aucun moyen de paiement,
-        aucune donnée bancaire et aucune donnée de santé.
+        Le code sert une seule fois, pendant 15 minutes. Le site n’en garde
+        qu’une empreinte, effacée dès qu’il a servi. L’appareil reste ensuite
+        reconnu 30 jours, sauf si vous choisissez « Se déconnecter » : faites-le
+        sur un appareil partagé.
+      </p>
+      <p>
+        Une réservation peut être faite avec votre adresse sans ouvrir votre
+        espace ni changer votre fiche. Vous en recevez alors la confirmation. Le
+        site ne conserve aucun moyen de paiement ni aucune donnée bancaire.
       </p>
       <p>
         L’espace affiche vos rendez-vous à venir, vos demandes en attente de
@@ -122,7 +126,7 @@ const PrivacyPage = () => (
       <ul>
         <li>
           <strong>arbeaute_customer_session</strong> — ouvre l’espace « Mes
-          rendez-vous ». Durée : <strong>15 minutes</strong>.
+          rendez-vous ». Durée : <strong>30 jours</strong>.
         </li>
         <li>
           <strong>arbeaute_admin_session</strong> — réservé à {contact.owner}{' '}

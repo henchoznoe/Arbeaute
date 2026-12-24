@@ -8,16 +8,15 @@ import {
 import { SiteHeader } from '@/components/layout/site-header'
 import { CustomerAppointmentCard } from '@/components/reservation/customer-appointment-card'
 import { CustomerAppointmentHistoryCard } from '@/components/reservation/customer-appointment-history-card'
-import { Honeypot } from '@/components/reservation/customer-fields'
 import { PendingRequestCard } from '@/components/reservation/pending-request-card'
+import { SignInForm } from '@/components/reservation/sign-in-form'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { SessionBeads } from '@/components/sections/session-beads'
 import { Button } from '@/components/ui/button'
-import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MAIN_CONTENT_ID } from '@/components/ui/skip-link'
-import { identifyCustomer, logoutCustomer } from '@/lib/actions/reservation'
+import { logoutCustomer } from '@/lib/actions/reservation'
 import { apiGet } from '@/lib/api/client'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
@@ -108,10 +107,7 @@ const CustomerAppointmentsSkeleton = () => (
 
 export const HydrateFallback = CustomerAppointmentsSkeleton
 
-const IdentifyForm = ({
-  failed,
-  message,
-}: Readonly<{ failed: boolean; message: string | null }>) => (
+const IdentifyForm = ({ message }: Readonly<{ message: string | null }>) => (
   <>
     <SiteHeader
       actions={
@@ -122,44 +118,22 @@ const IdentifyForm = ({
     />
     <main id={MAIN_CONTENT_ID} className={mainClass}>
       <section className="mx-auto max-w-md">
-        <h1 className="font-heading text-display">Mes rendez-vous</h1>
-        {message && !failed ? <ErrorNote>{message}</ErrorNote> : null}
-        <form action={identifyCustomer} className="mt-8 space-y-5">
-          <FormField
-            controlId="customer-email"
-            label="Votre adresse e-mail"
-            help="Celle utilisée pour réserver"
-            helpId="customer-email-help"
-            className="text-base [&>span]:text-base"
+        <h1 className="mb-8 font-heading text-display">Mes rendez-vous</h1>
+        <SignInForm
+          notice={message}
+          onSignedIn={() => window.location.assign('/mes-rendez-vous')}
+        />
+        <p className="mt-8 leading-relaxed text-muted-foreground">
+          Le bouton « Déplacer ou annuler » de vos e-mails ouvre aussi cette
+          page, sans code. Un souci ? Appelez le{' '}
+          <a
+            href={`tel:${contact.phoneRaw}`}
+            className="font-medium whitespace-nowrap underline underline-offset-4"
           >
-            <input
-              id="customer-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              aria-describedby="customer-email-help"
-              className={formControlClass}
-            />
-          </FormField>
-          <Honeypot />
-          {failed ? (
-            <ErrorNote>
-              Nous ne trouvons pas de rendez-vous avec cette adresse.
-              Vérifiez-la dans votre e-mail de confirmation, ou appelez le{' '}
-              <a
-                href={`tel:${contact.phoneRaw}`}
-                className="font-medium whitespace-nowrap underline underline-offset-4"
-              >
-                {contact.phone}
-              </a>
-              .
-            </ErrorNote>
-          ) : null}
-          <Button type="submit" size="lg" className="w-full">
-            Voir mes rendez-vous
-          </Button>
-        </form>
+            {contact.phone}
+          </a>
+          .
+        </p>
       </section>
     </main>
   </>
@@ -199,8 +173,10 @@ const CustomerAppointmentsPage = () => {
   if (!dashboard)
     return (
       <IdentifyForm
-        failed={Boolean(error)}
-        message={failure?.message ?? null}
+        message={
+          failure?.message ??
+          (error ? 'Ce lien n’est plus valable. Demandez un code ici.' : null)
+        }
       />
     )
 

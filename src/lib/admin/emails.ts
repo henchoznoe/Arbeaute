@@ -13,6 +13,7 @@ export type EmailKind =
   | 'LATE_REQUEST_SUBMITTED'
   | 'LATE_REQUEST_RECEIVED'
   | 'LATE_REQUEST_DECLINED'
+  | 'LOGIN_CODE'
 type EmailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
 
 /** Un envoi tel que le renvoie l'API. */
@@ -40,12 +41,13 @@ export const emailKindLabels: Record<EmailKind, string> = {
   BOOKING_CONFIRMATION: 'Confirmation de rendez-vous',
   BOOKING_RESCHEDULED: 'Rendez-vous déplacé',
   BOOKING_CANCELLED: 'Rendez-vous annulé',
-  APPOINTMENT_REMINDER: 'Rappel de la veille',
+  APPOINTMENT_REMINDER: 'Rappel',
   DAILY_DIGEST: 'Votre récapitulatif du soir',
   WEEKLY_DIGEST: 'Votre bilan de la semaine',
   LATE_REQUEST_SUBMITTED: 'Demande de dernière minute, pour vous',
   LATE_REQUEST_RECEIVED: 'Demande de dernière minute bien reçue',
   LATE_REQUEST_DECLINED: 'Demande de dernière minute refusée',
+  LOGIN_CODE: 'Code pour ouvrir « Mes rendez-vous »',
 }
 
 const emailStates = {

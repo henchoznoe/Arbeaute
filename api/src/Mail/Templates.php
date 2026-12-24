@@ -10,7 +10,7 @@ use Arbeaute\Support\French;
 use DateTimeImmutable;
 
 /**
- * Les neuf e-mails, en texte et en HTML, dans la même composition : ce qui se
+ * Les e-mails, en texte et en HTML, dans la même composition : ce qui se
  * passe en titre, quand et quoi dans un bloc, une phrase, puis quoi faire.
  *
  * Fonctions pures, sans base ni réseau : chaque gabarit est vérifié par
@@ -23,11 +23,11 @@ use DateTimeImmutable;
  * @phpstan-type AppointmentMail array{
  *   customerFirstName: ?string, customerLastName: string, serviceLabel: string,
  *   startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool,
- *   previousStartsAt?: ?DateTimeImmutable, customerEmail: ?string, package?: ?PackageContext
+ *   previousStartsAt?: ?DateTimeImmutable, manageUrl: string, package?: ?PackageContext
  * }
  * @phpstan-type LateRequestMail array{
  *   customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string,
- *   requestedStartsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment?: ?string, customerEmail: ?string
+ *   requestedStartsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment?: ?string, manageUrl: string
  * }
  * @phpstan-type WeeklyDigest array{
  *   periodLabel: string, visitCount: int, workedLabel: string, revenueCents: int,
@@ -74,7 +74,7 @@ final class Templates
             'taken',
             ['when' => self::moment($data['startsAt']), 'lines' => self::serviceLines($data)],
             [self::CHANGE_RULE],
-            [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])],
+            [self::calendarAction($data), self::manageAction($data['manageUrl'])],
         );
     }
 
@@ -96,7 +96,7 @@ final class Templates
                 'lines' => self::serviceLines($data),
             ],
             [self::CHANGE_RULE],
-            [self::calendarAction($data), self::manageAction($site, $data['customerEmail'])],
+            [self::calendarAction($data), self::manageAction($data['manageUrl'])],
         );
     }
 
@@ -166,7 +166,7 @@ final class Templates
                 'taken',
                 ['when' => self::moment($first['startsAt']), 'lines' => self::visitLines($visits[0])],
                 [self::CHANGE_RULE],
-                [self::calendarAction(self::wholeVisit($visits[0])), self::manageAction($site, $first['customerEmail'])],
+                [self::calendarAction(self::wholeVisit($visits[0])), self::manageAction($first['manageUrl'])],
             );
         }
 
@@ -178,7 +178,7 @@ final class Templates
             'taken',
             ['visits' => array_map(static fn (array $visit): array => ['date' => self::moment($visit['services'][0]['startsAt']), 'lines' => self::visitLines($visit)], $visits), 'lines' => []],
             [self::CHANGE_RULE],
-            [self::manageAction($site, $first['customerEmail'])],
+            [self::manageAction($first['manageUrl'])],
         );
     }
 
@@ -202,7 +202,7 @@ final class Templates
                 'lines' => self::visitLines($visit),
             ],
             [self::CHANGE_RULE],
-            [self::calendarAction(self::wholeVisit($visit)), self::manageAction($site, $first['customerEmail'])],
+            [self::calendarAction(self::wholeVisit($visit)), self::manageAction($first['manageUrl'])],
         );
     }
 
@@ -244,7 +244,7 @@ final class Templates
             [$changeDeadline !== null
                 ? 'Un empêchement ? Vous pouvez déplacer ou annuler jusqu’au ' . self::moment($changeDeadline) . '. Après, la séance est due à 100 %.'
                 : 'Un empêchement ? Appelez Arzu dès que possible. En cas d’absence, la séance est due à 100 %.'],
-            [$changeDeadline !== null ? self::manageAction($site, $data['customerEmail']) : self::callAction()],
+            [$changeDeadline !== null ? self::manageAction($data['manageUrl']) : self::callAction()],
         );
     }
 
@@ -268,7 +268,7 @@ final class Templates
             'taken',
             ['dates' => array_map(self::moment(...), $occurrences), 'lines' => self::serviceLines($data, perSession: true)],
             [self::CHANGE_RULE],
-            [self::manageAction($site, $data['customerEmail'])],
+            [self::manageAction($data['manageUrl'])],
         );
     }
 
@@ -352,7 +352,7 @@ final class Templates
             'waiting',
             ['when' => self::moment($data['requestedStartsAt']), 'lines' => self::requestLines($data)],
             ['Ce n’est pas encore un rendez-vous. Arzu vous répond par e-mail dès que possible : attendez sa réponse avant de venir.'],
-            [['label' => 'Voir ma demande', 'url' => self::manageUrl($site, $data['customerEmail'])], self::callAction()],
+            [['label' => 'Voir ma demande', 'url' => $data['manageUrl']], self::callAction()],
         );
     }
 
@@ -378,12 +378,24 @@ final class Templates
         );
     }
 
-    /** Sans adresse, le lien retombe sur l'écran d'identification ordinaire. */
-    public static function manageUrl(string $site, ?string $email): string
+    /**
+     * Le code de connexion. L'objet reste dans le journal des envois : le code
+     * n'y figure pas.
+     *
+     * @return Mail
+     */
+    public static function loginCode(string $greeting, string $code, int $validMinutes, string $site): array
     {
-        $address = trim((string) $email);
-
-        return $address === '' ? $site . '/mes-rendez-vous' : $site . '/mes-rendez-vous/connexion?' . http_build_query(['email' => $address]);
+        return self::compose(
+            $site,
+            'Votre code pour « Mes rendez-vous »',
+            $greeting,
+            'Votre code de connexion',
+            'waiting',
+            ['when' => $code, 'lines' => ["Valable {$validMinutes} minutes"]],
+            ['Recopiez-le sur le site. Ne le donnez à personne : ni Arzu ni le site ne vous le demanderont par téléphone ou par message.', 'Vous n’avez rien demandé ? Ignorez cet e-mail, votre espace reste fermé.'],
+            [],
+        );
     }
 
     /** « lundi 17 août 2026 à 14:00 ». */
@@ -507,9 +519,9 @@ final class Templates
     }
 
     /** @return array{label: string, url: string} */
-    private static function manageAction(string $site, ?string $email): array
+    private static function manageAction(string $url): array
     {
-        return ['label' => 'Déplacer ou annuler', 'url' => self::manageUrl($site, $email)];
+        return ['label' => 'Déplacer ou annuler', 'url' => $url];
     }
 
     /** @return Action */
@@ -555,7 +567,7 @@ final class Templates
         ];
         $links = array_map(static fn (array $action): string => $action['label'] . ' : ' . (string) preg_replace('/^tel:/', '', $action['url']), $actions);
         $footer = $forOwner ? Contact::NAME : Contact::NAME . "\n" . Contact::ADDRESS . "\n" . Contact::PHONE . "\nUne question ? Répondez à cet e-mail.";
-        $parts = ["Bonjour {$greeting},", $title . '.', ...($lead === null ? [] : [$lead]), implode("\n", $block), ...$notes, implode("\n", $links), $footer];
+        $parts = ["Bonjour {$greeting},", $title . '.', ...($lead === null ? [] : [$lead]), implode("\n", $block), ...$notes, ...($links === [] ? [] : [implode("\n", $links)]), $footer];
 
         return implode("\n\n", $parts);
     }
@@ -572,7 +584,10 @@ final class Templates
     {
         $p = static fn (string $html, string $style = ''): string => "<p style=\"margin:0;{$style}\">{$html}</p>";
         $struck = $kind === 'gone' ? 'text-decoration:line-through;color:' . self::MUTED . ';' : '';
-        $date = 'font-family:' . self::SERIF . ';font-size:24px;line-height:1.3;' . $struck;
+        // Un code se recopie : en Georgia, ses zéros se lisent « o ».
+        $date = ctype_digit($card['when'] ?? '')
+            ? 'font-family:' . self::SANS . ';font-size:30px;line-height:1.3;font-weight:600;letter-spacing:4px'
+            : 'font-family:' . self::SERIF . ';font-size:24px;line-height:1.3;' . $struck;
         $block = '';
         if (isset($card['when'])) {
             $block .= $p(self::e(str_replace(' à ', ' à ', mb_ucfirst($card['when']))), $date);

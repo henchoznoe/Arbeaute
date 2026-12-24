@@ -99,13 +99,14 @@ final class AdminEmails
     }
 
     /**
-     * Les derniers e-mails d'une personne, pour sa fiche.
+     * Les derniers e-mails d'une personne, pour sa fiche ; sans les codes de
+     * connexion, qui chasseraient les autres.
      *
      * @return list<array<string, mixed>>
      */
     public static function forCustomer(PDO $pdo, string $customerId): array
     {
-        return self::select($pdo, 'd.customerId = ?', [$customerId], 5);
+        return self::select($pdo, "d.customerId = ? AND d.kind <> 'LOGIN_CODE'", [$customerId], 5);
     }
 
     /**

@@ -27,8 +27,9 @@ final class Customers
     }
 
     /**
-     * Rattache une identité à partir de son e-mail seul. L'adresse désigne la
-     * personne : le téléphone et le nom la suivent. L'index unique sur
+     * Rattache une identité à partir de son e-mail seul. Arzu peut ainsi corriger
+     * le nom et le téléphone ; le site public, jamais : rien ne prouve que qui
+     * réserve est la personne de cette adresse. L'index unique sur
      * `emailNormalized` rend l'écriture atomique, même pour deux réservations
      * simultanées depuis la même adresse.
      */
@@ -42,6 +43,12 @@ final class Customers
 
         $existing = Sql::rows($pdo, 'SELECT id, firstName, lastName, phoneNormalized FROM customer WHERE emailNormalized = ? FOR UPDATE', [$emailNormalized])[0] ?? null;
 
+        if ($existing !== null && $actorType !== 'ADMIN') {
+            Sql::run($pdo, 'UPDATE customer SET lastSeenAt = CURRENT_TIMESTAMP(3) WHERE emailNormalized = ?', [$emailNormalized]);
+
+            return self::byEmail($pdo, $emailNormalized);
+        }
+
         Sql::run(
             $pdo,
             'INSERT INTO customer (id, firstName, lastName, searchName, email, emailNormalized, phone, phoneNormalized)
@@ -50,7 +57,7 @@ final class Customers
                email = VALUES(email), phone = VALUES(phone), phoneNormalized = VALUES(phoneNormalized), lastSeenAt = CURRENT_TIMESTAMP(3)',
             [Id::generate(), $first, $last, $searchName, $emailNormalized, $emailNormalized, $phoneNormalized, $phoneNormalized],
         );
-        $customer = Customer::fromRow(Sql::rows($pdo, 'SELECT ' . self::COLUMNS . ' FROM customer WHERE emailNormalized = ?', [$emailNormalized])[0] ?? []);
+        $customer = self::byEmail($pdo, $emailNormalized);
 
         $nameChanged = $existing !== null && (Row::nullableString($existing, 'firstName') !== $first || Row::string($existing, 'lastName') !== $last);
         $phoneChanged = $existing !== null && Row::string($existing, 'phoneNormalized') !== $phoneNormalized;
@@ -79,6 +86,11 @@ final class Customers
         }
 
         return $customer;
+    }
+
+    private static function byEmail(PDO $pdo, string $emailNormalized): Customer
+    {
+        return Customer::fromRow(Sql::rows($pdo, 'SELECT ' . self::COLUMNS . ' FROM customer WHERE emailNormalized = ?', [$emailNormalized])[0] ?? []);
     }
 
     /**

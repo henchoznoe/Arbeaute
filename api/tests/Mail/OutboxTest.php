@@ -468,4 +468,40 @@ final class OutboxTest extends DatabaseTestCase
         self::assertSame(['lundi'], $reminded('2026-08-13T07:00:00.000Z'));
         self::assertSame(['lundi', 'mardi', 'nouveau'], $reminded('2026-08-14T07:00:00.000Z'));
     }
+
+    public function testALoginCodeGoesFirstAndIsNotSentLate(): void
+    {
+        Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', 'a@example.ch', self::MAIL);
+        Outbox::queue($this->pdo, 'LOGIN_CODE', 'b@example.ch', self::MAIL);
+        Outbox::queue($this->pdo, 'LOGIN_CODE', 'tard@example.ch', self::MAIL);
+        $this->pdo->exec("UPDATE email_delivery SET createdAt = '2026-08-16 05:59:00'");
+        $this->pdo->exec("UPDATE email_delivery SET createdAt = '2026-08-16 05:44:00' WHERE recipient = 'tard@example.ch'");
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+
+        self::assertSame(['b@example.ch', 'a@example.ch'], array_column($this->mailer->sent, 'to'));
+        self::assertSame(1, $this->rowCount('email_delivery', "recipient = 'tard@example.ch' AND status = 'SKIPPED' AND payload IS NULL"));
+    }
+
+    /** Le lien ouvre l'espace : il ne part qu'à l'adresse que la personne utilise aujourd'hui. */
+    public function testThePersonalLinkOnlyGoesToTheCurrentAddress(): void
+    {
+        $this->customer('cus', 'a@example.ch');
+        $this->appointment('rdv', '2026-08-17 06:00:00', '2026-08-17 06:30:00', ['customerId' => 'cus', 'customerEmail' => 'a@example.ch']);
+        $pdo = $this->pdo;
+        $secret = str_repeat('s', 32);
+        $notifier = new MailNotifier(static fn () => $pdo, new Config('test', 'https://site.test', 'test', customerSessionSecret: $secret, mailHost: 'smtp.test'), new FixedClock($this->now));
+        $text = function () use ($notifier): string {
+            $appointment = Appointment::find($this->pdo, 'rdv');
+            self::assertNotNull($appointment);
+
+            return $notifier->buildForAppointment($appointment, 'BOOKING_CONFIRMATION')['mail']['text'];
+        };
+
+        self::assertStringContainsString('Déplacer ou annuler : https://site.test/mes-rendez-vous/connexion?jeton=', $text());
+        self::assertStringNotContainsString('a%40example.ch', $text());
+
+        $this->pdo->exec("UPDATE customer SET email = 'nouvelle@example.ch', emailNormalized = 'nouvelle@example.ch'");
+        self::assertStringContainsString("Déplacer ou annuler : https://site.test/mes-rendez-vous\n", $text());
+    }
 }

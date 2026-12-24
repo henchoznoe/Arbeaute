@@ -51,7 +51,7 @@ abstract class DatabaseTestCase extends TestCase
     {
         $this->pdo = self::connection();
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        foreach (['package_session', 'customer_package_service', 'customer_package', 'appointment_request', 'appointment_activity', 'email_delivery', 'appointment', 'customer', 'package_service', 'package', 'service', 'service_category', 'weekly_availability', 'availability_exception', 'rate_limit_bucket'] as $table) {
+        foreach (['package_session', 'customer_package_service', 'customer_package', 'appointment_request', 'appointment_activity', 'email_delivery', 'appointment', 'customer', 'package_service', 'package', 'service', 'service_category', 'weekly_availability', 'availability_exception', 'rate_limit_bucket', 'login_code'] as $table) {
             $this->pdo->exec("DELETE FROM {$table}");
         }
         $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');

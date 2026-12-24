@@ -36,5 +36,9 @@ final class Messages
     public const string CANCEL_INVALID = 'Ce rendez-vous n’a pas pu être identifié. Rechargez « Mes rendez-vous », puis recommencez.';
     public const string CANCEL_UNAVAILABLE = 'Ce rendez-vous ne peut plus être modifié : il a déjà été annulé, ou il est passé.';
     public const string WITHDRAW_UNAVAILABLE = 'Cette demande a déjà reçu une réponse. Rechargez la page pour la voir.';
+    public const string CODE_WRONG = 'Ce code n’est pas le bon. Vérifiez-le dans l’e-mail.';
+    public const string CODE_EXPIRED = 'Ce code ne fonctionne plus. Demandez-en un nouveau.';
+    public const string CODE_TOO_MANY = 'Trop d’essais en peu de temps. Réessayez plus tard, ou appelez l’institut.';
+    public const string CODE_UNAVAILABLE = 'Le code n’a pas pu être envoyé. Réessayez plus tard, ou appelez l’institut.';
     public const string UNKNOWN_EMAIL = 'Aucun rendez-vous ne correspond à cette adresse. Elle est écrite dans l’e-mail de confirmation que vous avez reçu : recopiez-la telle quelle. Si vous n’avez pas encore de rendez-vous, prenez-en un.';
 }

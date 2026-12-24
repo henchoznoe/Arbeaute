@@ -11,7 +11,7 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 ## Par où commencer
 
 1. ~~**R1, R2** : règle d'annulation et rappels.~~ Faits.
-2. **S1** : fermer l'accès aux rendez-vous d'autrui avec sa seule adresse.
+2. ~~**S1** : fermer l'accès aux rendez-vous d'autrui.~~ Fait.
 3. ~~**B1 à B9** : les bugs.~~ Faits.
 4. **C1, C2** : le forfait d'épilation et les textes des soins, sans code.
 5. **G1 à G3** : fiche Google, ancien site et annuaires, sans code.
@@ -49,37 +49,19 @@ R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
 
 ## Comptes client et sécurité
 
-- [ ] **S1. Vérifier l'adresse avant d'ouvrir « Mes rendez-vous ».** _Lu._
-      Taille M. Aujourd'hui, connaître l'adresse de quelqu'un suffit pour voir
-      ses soins, les déplacer ou les annuler. Réserver avec cette adresse ouvre
-      aussi son espace, et peut remplacer son nom et son téléphone
-      (`BookingController::book`, `Customers::upsert`). C'était un choix assumé
-      dans la politique de confidentialité ; les soins affichés sont pourtant
-      intimes (épilation du maillot, par exemple).
+Décidé avec Noé le 24.12.2026 : **un code reçu par e-mail, pas de mot de passe**,
+et l'appareil reconnu 30 jours. Un mot de passe peut s'ajouter plus tard.
 
-      | Option                      | Pour                                              | Contre                                                                   |
-      | --------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------ |
-      | **A. Code reçu par e-mail** | Rien à retenir, prouve que l'adresse est la sienne | Attendre un e-mail ; compte dans la limite d'envoi                       |
-      | B. Mot de passe             | Familier, immédiat                                | Vite oublié pour deux visites par an ; il faut aussi « mot de passe oublié » |
-      | C. Les deux                 | Chacun son choix                                  | Deux fois plus d'écrans et de cas à tester                               |
-
-      **Conseil : A**, avec « Rester connecté sur cet appareil ». Le compte existe
-      déjà, il ne lui manque qu'une preuve. B peut s'ajouter plus tard. Réserver
-      doit rester possible sans compte.
-
-- [ ] **S2. Liens d'e-mail signés.** _Lu._ Taille P, avec S1. Le lien « Déplacer
-      ou annuler » contient l'adresse en clair et marche pour n'importe quelle
-      adresse. Le remplacer par un jeton signé, limité dans le temps. Garder
-      l'ancien lien quelque temps : il mènerait au code.
-- [ ] **S3. Nom et téléphone protégés.** Taille P, avec S1. Une réservation non
-      vérifiée ne doit plus modifier la fiche d'une personne connue.
-- [ ] **S4. Mon profil.** Taille M, après S1. Changer soi-même son téléphone, son
+- [x] **S1. Code avant d'ouvrir « Mes rendez-vous ».** Réserver n'ouvre plus
+      l'espace.
+- [x] **S2. Liens d'e-mail signés**, valables 30 jours. Les anciens liens mènent à
+      la demande de code.
+- [x] **S3. Nom et téléphone protégés** : une réservation ne modifie plus la fiche
+      d'une personne connue.
+- [ ] **S4. Mon profil.** Taille M. Changer soi-même son téléphone, son
       adresse et ses rappels ; télécharger ses données.
-- [ ] **S5. Limites de tentatives derrière le CDN.** _À vérifier._ Taille P. Le
-      site répond par le CDN de Hostinger (`server: hcdn`). Si PHP reçoit
-      l'adresse du CDN au lieu de celle du visiteur, tout le monde partage les
-      mêmes limites : cinq réservations par heure pour tout le site. À contrôler
-      en notant `REMOTE_ADDR` pour deux connexions différentes.
+- [x] **S5. Limites de tentatives derrière le CDN.** Rien à changer : d'après la
+      documentation de Hostinger, `REMOTE_ADDR` est bien l'adresse du visiteur.
 - [ ] **S6. Sauvegarde hors de Hostinger.** _Lu._ Taille M. Les copies de la nuit
       sont chez le même hébergeur que la base. En garder une ailleurs, chiffrée,
       et essayer une restauration.

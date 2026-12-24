@@ -13,6 +13,15 @@ final class RecordingNotifier implements Notifier
 {
     /** @var list<string> */
     public array $sent = [];
+    /** Le dernier code de connexion envoyé. */
+    public string $loginCode = '';
+
+    public function loginCode(string $customerId, string $email, string $greeting, string $code): string
+    {
+        $this->loginCode = $code;
+
+        return $email;
+    }
 
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {

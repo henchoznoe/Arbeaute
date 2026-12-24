@@ -7,12 +7,14 @@ namespace Arbeaute\Notifications;
 use Arbeaute\Config;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Http\Session\Sessions;
 use Arbeaute\Mail\Outbox;
 use Arbeaute\Mail\Templates;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\Calendar;
 use Arbeaute\Reservation\LateRequest;
 use Arbeaute\Reservation\Visit;
+use Arbeaute\Security\LoginCodes;
 use Arbeaute\Support\Clock;
 use Arbeaute\Support\French;
 use Closure;
@@ -49,6 +51,13 @@ final class MailNotifier implements Notifier
         return $this->queued;
     }
 
+    public function loginCode(string $customerId, string $email, string $greeting, string $code): ?string
+    {
+        return $this->config->emailsEnabled()
+            ? $this->queue('LOGIN_CODE', $email, Templates::loginCode($greeting, $code, LoginCodes::VALID_MINUTES, $this->config->siteOrigin), customerId: $customerId)
+            : null;
+    }
+
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {
         return $this->forAppointment($appointment, 'BOOKING_CONFIRMATION', $package);
@@ -80,7 +89,7 @@ final class MailNotifier implements Notifier
         if (!$this->config->emailsEnabled() || $first->customerEmail === null) {
             return null;
         }
-        $mail = Templates::series(self::mailData($first, $this->packageContext($first->id)), array_map(static fn (Appointment $appointment): \DateTimeImmutable => $appointment->startsAt, $appointments), $this->config->siteOrigin);
+        $mail = Templates::series($this->mailData($first, $this->packageContext($first->id)), array_map(static fn (Appointment $appointment): \DateTimeImmutable => $appointment->startsAt, $appointments), $this->config->siteOrigin);
 
         return $this->queue('BOOKING_CONFIRMATION', $first->customerEmail, $mail, $first->id, customerId: $first->customerId);
     }
@@ -107,7 +116,7 @@ final class MailNotifier implements Notifier
         if (!$this->config->emailsEnabled()) {
             return null;
         }
-        $data = self::requestData($request, $customerEmail, $firstName, $lastName, $phone);
+        $data = $this->requestData($request, $customerEmail, $firstName, $lastName, $phone);
         // Sans boîte de l'institut, la demande reste visible dans « Demandes ».
         if ($this->config->adminNotificationEmail !== '') {
             $this->queue('LATE_REQUEST_SUBMITTED', $this->config->adminNotificationEmail, Templates::lateRequestSubmitted($data, $this->config->siteOrigin));
@@ -122,7 +131,7 @@ final class MailNotifier implements Notifier
             return null;
         }
 
-        return $this->queue('LATE_REQUEST_DECLINED', $customerEmail, Templates::lateRequestDeclined(self::requestData($request, $customerEmail, $firstName, $lastName, ''), $declineReason, $this->config->siteOrigin), customerId: $request->customerId);
+        return $this->queue('LATE_REQUEST_DECLINED', $customerEmail, Templates::lateRequestDeclined($this->requestData($request, $customerEmail, $firstName, $lastName, ''), $declineReason, $this->config->siteOrigin), customerId: $request->customerId);
     }
 
     /**
@@ -135,7 +144,7 @@ final class MailNotifier implements Notifier
     public function buildForAppointment(Appointment $appointment, string $kind, ?array $package = null): array
     {
         $package ??= $this->packageContext($appointment->id);
-        $data = self::mailData($appointment, $package);
+        $data = $this->mailData($appointment, $package);
         $site = $this->config->siteOrigin;
         $mail = match ($kind) {
             'BOOKING_RESCHEDULED' => Templates::rescheduled($data, $site),
@@ -188,7 +197,7 @@ final class MailNotifier implements Notifier
     public function buildReminder(array $members, ?\DateTimeImmutable $changeDeadline): array
     {
         return count($members) === 1
-            ? Templates::reminder(self::mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin)
+            ? Templates::reminder($this->mailData($members[0], $this->packageContext($members[0]->id)), $changeDeadline, $this->config->siteOrigin)
             : Templates::visitReminder($this->visitData($members), $changeDeadline, $this->config->siteOrigin);
     }
 
@@ -199,7 +208,7 @@ final class MailNotifier implements Notifier
      */
     public function buildCancelled(array $cancelled, array $kept): array
     {
-        $data = fn (Appointment $appointment): array => self::mailData($appointment, $this->packageContext($appointment->id));
+        $data = fn (Appointment $appointment): array => $this->mailData($appointment, $this->packageContext($appointment->id));
 
         return ['mail' => Templates::visitCancelled(array_map($data, $cancelled), array_map($data, $kept), $this->config->siteOrigin), 'attachments' => []];
     }
@@ -216,7 +225,7 @@ final class MailNotifier implements Notifier
         $paid = [];
         foreach ($members as $member) {
             $package = $this->packageContext($member->id);
-            $services[] = self::mailData($member, $package);
+            $services[] = $this->mailData($member, $package);
             if ($package === null) {
                 $paid[] = $member;
             }
@@ -281,7 +290,7 @@ final class MailNotifier implements Notifier
      * @param PackageContext|null $package
      * @return AppointmentMail
      */
-    public static function mailData(Appointment $appointment, ?array $package): array
+    private function mailData(Appointment $appointment, ?array $package): array
     {
         return [
             'customerFirstName' => $appointment->customerFirstName,
@@ -292,9 +301,24 @@ final class MailNotifier implements Notifier
             'priceCents' => $appointment->priceCents,
             'hasRealdeals' => $appointment->hasRealdeals,
             'previousStartsAt' => $appointment->previousStartsAt,
-            'customerEmail' => $appointment->customerEmail,
+            'manageUrl' => $this->manageUrl($appointment->customerId, $appointment->customerEmail),
             'package' => $package,
         ];
+    }
+
+    /**
+     * Le lien personnel vers « Mes rendez-vous ». Il ouvre l'espace : il ne part
+     * qu'à l'adresse actuelle de la personne, jamais à une ancienne.
+     */
+    private function manageUrl(?string $customerId, ?string $email): string
+    {
+        $page = $this->config->siteOrigin . '/mes-rendez-vous';
+        $version = Sql::rows(($this->pdo)(), 'SELECT identityVersion FROM customer WHERE id = ? AND email = ? AND anonymizedAt IS NULL', [$customerId, $email])[0] ?? null;
+        if ($customerId === null || $version === null || strlen($this->config->customerSessionSecret) < 32) {
+            return $page;
+        }
+
+        return $page . '/connexion?jeton=' . Sessions::linkToken($customerId, Row::int($version, 'identityVersion'), $this->config->customerSessionSecret, $this->clock->now());
     }
 
     /** @param PackageContext|null $package */
@@ -317,8 +341,8 @@ final class MailNotifier implements Notifier
         return $to;
     }
 
-    /** @return array{customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string, requestedStartsAt: \DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment: ?string, customerEmail: ?string} */
-    private static function requestData(LateRequest $request, string $email, ?string $firstName, string $lastName, string $phone): array
+    /** @return array{customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string, requestedStartsAt: \DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment: ?string, manageUrl: string} */
+    private function requestData(LateRequest $request, string $email, ?string $firstName, string $lastName, string $phone): array
     {
         return [
             'customerFirstName' => $firstName,
@@ -329,7 +353,7 @@ final class MailNotifier implements Notifier
             'priceCents' => $request->priceCents,
             'hasRealdeals' => $request->hasRealdeals,
             'comment' => $request->comment,
-            'customerEmail' => $email,
+            'manageUrl' => $this->manageUrl($request->customerId, $email),
         ];
     }
 }

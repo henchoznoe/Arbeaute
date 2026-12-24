@@ -40,11 +40,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Throwable;
 
 /**
- * « Mes rendez-vous » : l'adresse e-mail seule ouvre l'espace personnel, pour
- * quinze minutes. Le compromis est expliqué dans la politique de
- * confidentialité (`src/pages/privacy.tsx`) ; il repose sur
- * la limite de tentatives, la durée courte de la session, et l'absence de
- * paiement ou de donnée de santé.
+ * « Mes rendez-vous » : s'ouvre avec un code reçu par e-mail, ou par le lien
+ * personnel d'un message. L'appareil reste reconnu trente jours. Réserver
+ * n'ouvre jamais l'espace : l'adresse saisie peut être celle d'une autre.
  */
 final readonly class CustomerController
 {
@@ -53,28 +51,70 @@ final readonly class CustomerController
     private const int MUTATION_LIMIT = 10;
     private const int QUARTER_HOUR = 15 * 60 * 1000;
     private const int HOUR = 3_600_000;
+    private const int CODES_PER_DAY = 50;
 
     public function __construct(private Services $services)
     {
     }
 
-    public function signIn(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    /**
+     * Envoie un code. Une adresse inconnue est dite telle quelle : la
+     * reconnaissance d'adresse de la réservation le révèle déjà, et la
+     * personne corrige sa faute de frappe.
+     */
+    public function sendCode(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $customer = null;
+        $now = $this->services->clock->now();
+        $limiter = $this->services->rateLimiter();
+        $tooMany = ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CODE_TOO_MANY];
         try {
             $input = Input::from($request);
             $input->honeypot();
-            $limit = $this->services->rateLimiter()->check('customer-identification', ClientIp::of($request), 10, self::QUARTER_HOUR, $this->services->clock->now());
-            if ($limit->allowed) {
-                $customer = $this->byEmail($input->string('email', 254));
+            $email = $input->string('email', 254);
+            if (!$limiter->check('login-code-ip', ClientIp::of($request), 10, self::QUARTER_HOUR, $now)->allowed) {
+                return Json::write($response, $tooMany, 429);
+            }
+            $customer = $this->byEmail($email);
+        } catch (InvalidInput | InvalidArgumentException) {
+            $customer = null;
+        }
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'reason' => 'UNKNOWN_EMAIL', 'message' => Messages::UNKNOWN_EMAIL], 401);
+        }
+        // Le plafond du jour garde des envois pour les confirmations et les rappels.
+        if (!$limiter->check('login-code-email', $customer['id'], 5, self::HOUR, $now)->allowed
+            || !$limiter->check('login-code-day', 'all', self::CODES_PER_DAY, 24 * self::HOUR, $now)->allowed) {
+            return Json::write($response, $tooMany, 429);
+        }
+
+        $code = $this->services->loginCodes()->issue($customer['id'], $now);
+        $sent = $this->notifySafely(fn (): ?string => $this->services->notifier->loginCode($customer['id'], $customer['email'], $customer['greeting'], $code));
+
+        return $sent === null
+            ? Json::write($response, ['ok' => false, 'reason' => 'UNAVAILABLE', 'message' => Messages::CODE_UNAVAILABLE], 503)
+            : Json::write($response, ['ok' => true]);
+    }
+
+    public function signIn(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $now = $this->services->clock->now();
+        $customer = null;
+        $outcome = 'CODE_WRONG';
+        try {
+            $input = Input::from($request);
+            $code = (string) preg_replace('/\D/', '', $input->string('code', 20));
+            if (!$this->services->rateLimiter()->check('customer-identification', ClientIp::of($request), 10, self::QUARTER_HOUR, $now)->allowed) {
+                return Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CODE_TOO_MANY], 429);
+            }
+            $customer = $this->byEmail($input->string('email', 254));
+            if ($customer !== null) {
+                $outcome = $this->services->loginCodes()->redeem($customer['id'], $code, $now);
             }
         } catch (InvalidInput | InvalidArgumentException) {
             $customer = null;
         }
-
-        // Une adresse inconnue est indiscernable d'une limite atteinte.
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::UNKNOWN_EMAIL], 401);
+        if ($customer === null || $outcome !== 'OK') {
+            return Json::write($response, ['ok' => false, 'reason' => $outcome, 'message' => $outcome === 'CODE_EXPIRED' ? Messages::CODE_EXPIRED : Messages::CODE_WRONG], 401);
         }
 
         return $this->services->sessions()->withCustomer(Json::write($response, ['ok' => true]), $customer['id'], $customer['identityVersion']);
@@ -86,33 +126,24 @@ final readonly class CustomerController
     }
 
     /**
-     * Le lien « Déplacer ou annuler » des e-mails : la personne a prouvé
-     * qu'elle lit cette boîte. La session s'ouvre puis la page redirige sans
-     * le paramètre, pour que l'adresse ne reste ni dans l'historique ni dans
-     * le `Referer`. Pas de contrôle d'origine : un client de messagerie n'en
-     * envoie pas. La limite de débit est le garde-fou.
+     * Le lien « Déplacer ou annuler » des e-mails : son jeton signé prouve que la
+     * personne lit cette boîte. La session s'ouvre puis la page redirige sans
+     * lui, pour qu'il ne reste ni dans l'historique ni dans le `Referer`. Pas de
+     * contrôle d'origine : un client de messagerie n'en envoie pas. Les anciens
+     * liens, qui ne portaient que l'adresse, mènent à la demande de code.
      */
     public function signInFromLink(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $value = $request->getQueryParams()['email'] ?? null;
-        $customer = null;
-        if (is_string($value) && $value !== '' && strlen($value) <= 254) {
-            $limit = $this->services->rateLimiter()->check('customer-magic-link', ClientIp::of($request), 10, self::QUARTER_HOUR, $this->services->clock->now());
-            if ($limit->allowed) {
-                try {
-                    $customer = $this->byEmail($value);
-                } catch (InvalidArgumentException) {
-                    $customer = null;
-                }
-            }
-        }
+        $token = $request->getQueryParams()['jeton'] ?? null;
+        $link = is_string($token) ? $this->services->sessions()->customerFromLink($token) : null;
+        $customer = $link === null ? null : Customers::findForSession($this->services->pdo(), $link['subject'], $link['version']);
 
         $response = $response->withHeader('Cache-Control', 'no-store')->withHeader('Referrer-Policy', 'no-referrer');
         if ($customer === null) {
-            return $response->withStatus(302)->withHeader('Location', self::MANAGE_PATH . '?error=invalid');
+            return $response->withStatus(302)->withHeader('Location', self::MANAGE_PATH . '?error=lien');
         }
 
-        return $this->services->sessions()->withCustomer($response->withStatus(302)->withHeader('Location', self::MANAGE_PATH), $customer['id'], $customer['identityVersion']);
+        return $this->services->sessions()->withCustomer($response->withStatus(302)->withHeader('Location', self::MANAGE_PATH), $customer->id, $customer->identityVersion);
     }
 
     /** Tout ce qu'affiche « Mes rendez-vous », en une requête. */
@@ -318,12 +349,12 @@ final readonly class CustomerController
         ], 201);
     }
 
-    /** @return array{id: string, identityVersion: int}|null */
+    /** @return array{id: string, identityVersion: int, email: string, greeting: string}|null */
     private function byEmail(string $value): ?array
     {
-        $row = Sql::rows($this->services->pdo(), 'SELECT id, identityVersion FROM customer WHERE emailNormalized = ? AND anonymizedAt IS NULL', [Identity::normalizeEmail($value)])[0] ?? null;
+        $row = Sql::rows($this->services->pdo(), 'SELECT id, identityVersion, email, COALESCE(firstName, lastName) AS greeting FROM customer WHERE emailNormalized = ? AND anonymizedAt IS NULL', [Identity::normalizeEmail($value)])[0] ?? null;
 
-        return $row === null ? null : ['id' => Row::string($row, 'id'), 'identityVersion' => Row::int($row, 'identityVersion')];
+        return $row === null ? null : ['id' => Row::string($row, 'id'), 'identityVersion' => Row::int($row, 'identityVersion'), 'email' => Row::string($row, 'email'), 'greeting' => Row::string($row, 'greeting')];
     }
 
     private function sessionCustomer(ServerRequestInterface $request): ?Customer

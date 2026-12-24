@@ -30,12 +30,14 @@ production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
 | `POST /api/bookings`                                               | Réserver, voir [ci-dessous](#réserver)                                                                                                                                                                                                                                              |
 | `POST /api/late-requests`                                          | Demande de dernière minute, mêmes champs. `reason` : `INVALID_CUSTOMER`, `SLOT_TAKEN`, `TOO_MANY`                                                                                                                                                                                   |
 | `POST /api/package-purchases`                                      | Forfait et première séance : `packageId`, `serviceId`, `startsAt`, `installmentCount` (1, 2 ou 3) et les coordonnées                                                                                                                                                                |
-| `POST /api/session` `{ email, website: "" }`                       | Ouvre « Mes rendez-vous » pour quinze minutes ; 401 si l'adresse est inconnue                                                                                                                                                                                                       |
+| `POST /api/session/code` `{ email, website: "" }`                  | Envoie un code à six chiffres. `reason` : `UNKNOWN_EMAIL` (401), `TOO_MANY` (429), `UNAVAILABLE` (503, envoi désactivé)                                                                                                                                                             |
+| `POST /api/session` `{ email, code }`                              | Ouvre « Mes rendez-vous » pour trente jours. 401 avec `reason` : `CODE_WRONG` ou `CODE_EXPIRED` (quinze minutes, cinq essais, un seul usage)                                                                                                                                        |
 | `DELETE /api/session`                                              | Ferme la session client                                                                                                                                                                                                                                                             |
-| `GET /mes-rendez-vous/connexion?email=`                            | Lien des e-mails : ouvre la session puis redirige vers `/mes-rendez-vous` (ou `?error=invalid`)                                                                                                                                                                                     |
+| `GET /mes-rendez-vous/connexion?jeton=`                            | Lien personnel des e-mails, signé, valable trente jours : ouvre la session puis redirige vers `/mes-rendez-vous`, ou `?error=lien` (périmé, ou ancien lien `?email=`)                                                                                                               |
 
-Les réservations, demandes et ventes réussies ouvrent aussi la session client,
-comme dans la version Next.js.
+Réserver, demander ou acheter un forfait n'ouvre jamais la session et ne modifie
+jamais la fiche d'une adresse déjà connue : rien ne prouve qui réserve. Le
+rendez-vous garde le nom et le téléphone saisis.
 
 ### Réserver
 
@@ -171,16 +173,19 @@ fichier remplacé n'est effacé que si plus aucune fiche ne le nomme.
 
 ## Limites de tentatives
 
-| Action                                    | Clé           | Limite              |
-| ----------------------------------------- | ------------- | ------------------- |
-| Réservation, forfait                      | IP et adresse | 5 par heure chacune |
-| Demande de dernière minute                | IP et adresse | 3 par 24 h chacune  |
-| Reconnaissance d'adresse, connexion, lien | IP            | 10 par 15 min       |
-| Connexion de l'institut                   | IP            | 5 par 15 min        |
-| Déplacement, annulation                   | client        | 10 par heure        |
-| Séance de forfait                         | client / IP   | 20 / 10 par heure   |
+| Action                                   | Clé           | Limite                  |
+| ---------------------------------------- | ------------- | ----------------------- |
+| Réservation, forfait                     | IP et adresse | 5 par heure chacune     |
+| Demande de dernière minute               | IP et adresse | 3 par 24 h chacune      |
+| Reconnaissance d'adresse, saisie du code | IP            | 10 par 15 min           |
+| Envoi d’un code                          | IP / client   | 10 par 15 min / 5 par h |
+| Envoi d’un code, tout le site            | —             | 50 par 24 h             |
+| Connexion de l'institut                  | IP            | 5 par 15 min            |
+| Déplacement, annulation                  | client        | 10 par heure            |
+| Séance de forfait                        | client / IP   | 20 / 10 par heure       |
 
-L'adresse IP est `REMOTE_ADDR` ; `X-Forwarded-For` n'est jamais lu, puisque
+L'adresse IP est `REMOTE_ADDR` (Hostinger y remet celle du visiteur, même
+derrière son CDN) ; `X-Forwarded-For` n'est jamais lu, puisque
 n'importe qui peut l'écrire.
 
 ## Sessions
