@@ -34,19 +34,7 @@ final class AdminCustomers
      */
     public static function searchCustomers(PDO $pdo, string $query, int $requestedPage): array
     {
-        $where = 'c.anonymizedAt IS NULL';
-        $parameters = [];
-        $query = trim($query);
-        if ($query !== '') {
-            $conditions = ['c.searchName LIKE ?', 'c.emailNormalized LIKE ?'];
-            $parameters = ['%' . self::like(Customers::searchName(null, $query)) . '%', '%' . self::like(mb_strtolower($query)) . '%'];
-            $digits = ltrim((string) preg_replace('/\D/', '', $query), '0');
-            if (strlen($digits) >= 2) {
-                $conditions[] = 'c.phoneNormalized LIKE ?';
-                $parameters[] = '%' . $digits . '%';
-            }
-            $where .= ' AND (' . implode(' OR ', $conditions) . ')';
-        }
+        ['sql' => $where, 'parameters' => $parameters] = self::searchCondition($query);
         $total = Sql::int($pdo, "SELECT COUNT(*) FROM customer c WHERE {$where}", $parameters);
         [$page, $totalPages] = self::paging($total, $requestedPage);
         $rows = Sql::rows(
@@ -226,7 +214,30 @@ final class AdminCustomers
         return [min(max(1, $requested), $totalPages), $totalPages];
     }
 
-    private static function like(string $value): string
+    /**
+     * Qui répond à cette recherche, sur l'alias `c` : nom, adresse ou téléphone.
+     *
+     * @return array{sql: string, parameters: list<string>}
+     */
+    public static function searchCondition(string $query): array
+    {
+        $query = trim($query);
+        if ($query === '') {
+            return ['sql' => 'c.anonymizedAt IS NULL', 'parameters' => []];
+        }
+        $conditions = ['c.searchName LIKE ?', 'c.emailNormalized LIKE ?'];
+        $parameters = ['%' . self::like(Customers::searchName(null, $query)) . '%', '%' . self::like(mb_strtolower($query)) . '%'];
+        $digits = ltrim((string) preg_replace('/\D/', '', $query), '0');
+        if (strlen($digits) >= 2) {
+            $conditions[] = 'c.phoneNormalized LIKE ?';
+            $parameters[] = '%' . $digits . '%';
+        }
+
+        return ['sql' => 'c.anonymizedAt IS NULL AND (' . implode(' OR ', $conditions) . ')', 'parameters' => $parameters];
+    }
+
+    /** Pour `LIKE` : `%` et `_` se cherchent tels quels. */
+    public static function like(string $value): string
     {
         return addcslashes($value, '%_\\');
     }

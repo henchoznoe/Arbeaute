@@ -10,6 +10,7 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   appointment: null,
   customer: null,
   serviceExists: false,
+  group: [],
   ...overrides,
 })
 
@@ -39,7 +40,7 @@ describe('describeActivity', () => {
       }),
     )
     expect(item.title).toBe('Rendez-vous déplacé')
-    expect(item.actor).toBe('Depuis le site')
+    expect(item.actor).toBe('le site')
     expect(item.subject).toBe('Léa Müller, Visage — Soin éclat')
     expect(item.details[0]).toMatch(/^Nouvel horaire : /)
     expect(item.details[1]).toMatch(/^Ancien horaire : /)
@@ -49,7 +50,7 @@ describe('describeActivity', () => {
     expect(item.href).toBe('/admin/appointments/rdv')
   })
 
-  it('traduit un changement de statut fait par Arzu', () => {
+  it('traduit un changement de statut fait par l’institut', () => {
     const item = describeActivity(
       row({
         event: {
@@ -65,10 +66,120 @@ describe('describeActivity', () => {
         },
       }),
     )
-    expect(item.actor).toBe('Arzu')
+    expect(item.actor).toBe('l’institut')
     expect(item.details).toContain('Statut : Confirmé → Absence')
     // Rendez-vous disparu : pas de lien vers une fiche absente.
     expect(item.href).toBeNull()
+  })
+
+  const visit = (action: string, previous: boolean) =>
+    describeActivity(
+      row({
+        event: {
+          actorType: 'ADMIN',
+          entityType: 'APPOINTMENT',
+          entityId: 'rdv',
+          entityLabel: 'Soin',
+          action,
+          changes: {
+            before: { startsAt: '2026-08-10T06:00:00.000Z' },
+            after: {
+              startsAt: previous
+                ? '2026-08-11T12:00:00.000Z'
+                : '2026-08-10T06:00:00.000Z',
+            },
+          },
+        },
+        appointment: { id: 'rdv', name: 'Léa Müller', categoryName: 'Visage' },
+        group: [
+          {
+            serviceName: 'Soin',
+            categoryName: 'Visage',
+            startsAt: previous
+              ? '2026-08-11T12:00:00.000Z'
+              : '2026-08-10T06:00:00.000Z',
+            previousStartsAt: previous ? '2026-08-10T06:00:00.000Z' : null,
+          },
+          {
+            serviceName: 'Cils',
+            categoryName: 'Visage',
+            startsAt: previous
+              ? '2026-08-11T12:30:00.000Z'
+              : '2026-08-10T06:30:00.000Z',
+            previousStartsAt: previous ? '2026-08-10T06:30:00.000Z' : null,
+          },
+        ],
+      }),
+    )
+
+  it('réunit les soins d’une visite déplacée', () => {
+    const item = visit('RESCHEDULED', true)
+    expect(item.title).toBe('Rendez-vous déplacé')
+    expect(item.subject).toBe('Léa Müller, 2 soins')
+    expect(item.details).toHaveLength(4)
+    expect(item.details[0]).toMatch(/^Nouvel horaire : .*14:00/)
+    expect(item.details[1]).toMatch(/^Ancien horaire : .*08:00/)
+    expect(item.details.slice(2)).toEqual([
+      'Visage — Soin, 14:00',
+      'Visage — Cils, 14:30',
+    ])
+  })
+
+  it('réunit les soins d’une visite annulée', () => {
+    const item = visit('CANCELLED', false)
+    expect(item.subject).toBe('Léa Müller, 2 soins')
+    expect(item.details).toHaveLength(3)
+    expect(item.details[0]).toMatch(/^Rendez-vous : .*08:00/)
+    expect(item.details.slice(1)).toEqual([
+      'Visage — Soin, 08:00',
+      'Visage — Cils, 08:30',
+    ])
+  })
+
+  it('nomme la liste téléchargée', () => {
+    expect(
+      describeActivity(
+        row({
+          event: {
+            actorType: 'ADMIN',
+            entityType: 'EXPORT',
+            entityId: 'appointments',
+            entityLabel: 'Rendez-vous 2026',
+            action: 'DOWNLOADED',
+            changes: null,
+          },
+        }),
+      ),
+    ).toMatchObject({
+      title: 'Liste téléchargée',
+      subject: 'Rendez-vous 2026',
+      href: null,
+    })
+  })
+
+  it('raconte le renvoi d’un e-mail sur son rendez-vous', () => {
+    const item = describeActivity(
+      row({
+        event: {
+          actorType: 'ADMIN',
+          entityType: 'APPOINTMENT',
+          entityId: 'rdv',
+          entityLabel: 'Soin',
+          action: 'EMAIL_RESENT',
+          changes: {
+            before: {},
+            after: {
+              startsAt: '2026-08-10T06:00:00.000Z',
+              emailKind: 'BOOKING_RESCHEDULED',
+            },
+          },
+        },
+        appointment: { id: 'rdv', name: 'Léa Müller', categoryName: 'Visage' },
+      }),
+    )
+    expect(item.title).toBe('E-mail renvoyé')
+    expect(item.details).toContain('Message : Rendez-vous déplacé')
+    expect(item.href).toBe('/admin/appointments/rdv')
   })
 
   it('retire le lien d’une prestation supprimée et garde une activité orpheline', () => {
@@ -107,7 +218,7 @@ describe('describeActivity', () => {
       ),
     ).toMatchObject({
       title: 'Rendez-vous annulé',
-      actor: 'Depuis le site',
+      actor: 'le site',
       href: null,
     })
   })

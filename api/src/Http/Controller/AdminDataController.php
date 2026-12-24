@@ -8,6 +8,7 @@ use Arbeaute\Admin\AdminActivity;
 use Arbeaute\Admin\AdminData;
 use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
+use Arbeaute\Audit\Audit;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
 use Arbeaute\Http\Json;
@@ -32,11 +33,21 @@ final readonly class AdminDataController
 
     public function activity(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $query = $request->getQueryParams();
-        $topic = is_string($query['topic'] ?? null) && array_key_exists($query['topic'], AdminActivity::TOPICS) ? $query['topic'] : 'all';
-        $page = is_string($query['page'] ?? null) && preg_match('/^\d{1,6}$/', $query['page']) === 1 ? (int) $query['page'] : 1;
+        $topic = self::text($request, 'topic');
+        $actor = self::text($request, 'actor');
+        $from = self::text($request, 'from');
+        $to = self::text($request, 'to');
+        // Une borne illisible ou des bornes inversées : pas de filtre de date.
+        $validDates = ($from === '' || LocalTime::isDateKey($from)) && ($to === '' || LocalTime::isDateKey($to)) && ($from === '' || $to === '' || $from <= $to);
+        $filters = [
+            'topic' => array_key_exists($topic, AdminActivity::TOPICS) ? $topic : 'all',
+            'actor' => array_key_exists($actor, AdminActivity::ACTORS) ? $actor : 'all',
+            'q' => self::text($request, 'q'),
+            'from' => $validDates && $from !== '' ? $from : null,
+            'to' => $validDates && $to !== '' ? $to : null,
+        ];
 
-        return Json::write($response, ['ok' => true, 'topic' => $topic, ...AdminActivity::page($this->services->pdo(), $topic, $page)]);
+        return Json::write($response, ['ok' => true, ...$filters, ...AdminActivity::page($this->services->pdo(), $filters, self::pageNumber($request))]);
     }
 
     /**
@@ -72,15 +83,15 @@ final readonly class AdminDataController
                     return self::redirect($response, '/admin/data?export=statut');
                 }
 
-                return self::csv($response, AdminData::appointmentsCsv($pdo, ['from' => $from, 'to' => $to, 'status' => $status, 'activityOnly' => $year !== null]), $year !== null ? "rendez-vous-{$year}" : 'rendez-vous', $today);
+                return $this->download($response, 'appointments', $year !== null ? "Rendez-vous {$year}" : 'Rendez-vous', AdminData::appointmentsCsv($pdo, ['from' => $from, 'to' => $to, 'status' => $status, 'activityOnly' => $year !== null]), $year !== null ? "rendez-vous-{$year}" : 'rendez-vous', $today);
             case 'customers':
-                return self::csv($response, AdminData::customersCsv($pdo), 'clients', $today);
+                return $this->download($response, 'customers', 'Clients', AdminData::customersCsv($pdo), 'clients', $today);
             case 'catalog':
-                return self::csv($response, AdminData::catalogCsv($pdo), 'catalogue', $today);
+                return $this->download($response, 'catalog', 'Prestations', AdminData::catalogCsv($pdo), 'catalogue', $today);
             case 'packages':
-                return self::csv($response, AdminData::packagesCsv($pdo), 'forfaits', $today);
+                return $this->download($response, 'packages', 'Forfaits', AdminData::packagesCsv($pdo), 'forfaits', $today);
             case 'package-sessions':
-                return self::csv($response, AdminData::packageSessionsCsv($pdo), 'seances-forfaits', $today);
+                return $this->download($response, 'package-sessions', 'Séances de forfaits', AdminData::packageSessionsCsv($pdo), 'seances-forfaits', $today);
             default:
                 return self::redirect($response, '/admin/data?export=introuvable');
         }
@@ -119,7 +130,17 @@ final readonly class AdminDataController
 
     public function emails(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return Json::write($response, ['ok' => true, ...AdminEmails::overview($this->services->pdo(), $this->services->config, $this->services->clock)]);
+        $customer = self::text($request, 'customer');
+
+        return Json::write($response, ['ok' => true, ...AdminEmails::overview(
+            $this->services->pdo(),
+            $this->services->config,
+            $this->services->clock,
+            self::text($request, 'filter'),
+            self::text($request, 'q'),
+            $customer === '' ? null : $customer,
+            self::pageNumber($request),
+        )]);
     }
 
     /** @param array<string, string> $args */
@@ -128,6 +149,29 @@ final readonly class AdminDataController
         $result = AdminEmails::resend($this->services->pdo(), $args['id'] ?? '', $this->services->config, $this->services->clock, $this->services->mailer());
 
         return Json::write($response, $result, $result['ok'] ? 200 : 409);
+    }
+
+    private static function pageNumber(ServerRequestInterface $request): int
+    {
+        $page = self::text($request, 'page');
+
+        return preg_match('/^\d{1,6}$/', $page) === 1 ? (int) $page : 1;
+    }
+
+    /** Un paramètre de l'adresse, vide s'il manque. */
+    private static function text(ServerRequestInterface $request, string $name): string
+    {
+        $value = $request->getQueryParams()[$name] ?? null;
+
+        return is_string($value) ? mb_substr(trim($value), 0, 191) : '';
+    }
+
+    /** Une liste de coordonnées ne sort pas sans laisser de trace : elle s'écrit d'abord. */
+    private function download(ResponseInterface $response, string $type, string $label, string $csv, string $name, string $today): ResponseInterface
+    {
+        Audit::write($this->services->pdo(), 'ADMIN', 'admin', 'EXPORT', $type, 'DOWNLOADED', $label);
+
+        return self::csv($response, $csv, $name, $today);
     }
 
     private static function csv(ResponseInterface $response, string $csv, string $name, string $today): ResponseInterface

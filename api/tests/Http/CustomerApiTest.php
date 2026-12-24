@@ -225,6 +225,14 @@ final class CustomerApiTest extends ApiTestCase
         self::assertTrue(self::at($moved, 'ok'));
         self::assertStringContainsString("DTSTART:20260810T061500Z\r\nDTEND:20260810T071500Z", self::str($moved, 'calendar'));
         self::assertSame(['visit-rescheduled:2'], $this->notifier->sent);
+
+        $this->call('POST', '/api/me/appointments/' . $second . '/cancel', ['scope' => 'visit']);
+        $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test']);
+        $history = self::arrayAt(self::json($this->call('GET', '/api/admin/activity?topic=appointments&actor=site')), 'rows');
+        $lines = array_map(static fn (mixed $row): string => self::str($row, 'event.action') . ' ' . count(self::arrayAt($row, 'group')), $history);
+        sort($lines);
+        // Réservés un par un dans le journal, puis déplacés et annulés ensemble.
+        self::assertSame(['CANCELLED 2', 'CREATED 0', 'CREATED 0', 'RESCHEDULED 2'], $lines);
     }
 
     public function testCancelsOneServiceThenTheRest(): void

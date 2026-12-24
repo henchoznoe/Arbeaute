@@ -149,6 +149,7 @@ final class ScheduledMail
             appointmentStartsAt: $first->startsAt,
             deduplicationKey: "appointment-reminder/{$key}/" . LocalTime::toIso($first->startsAt),
             visitSignature: $first->visitId === null ? null : self::visitSignature($members),
+            customerId: $first->customerId,
         ) !== null;
     }
 

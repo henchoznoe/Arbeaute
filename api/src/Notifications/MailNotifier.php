@@ -82,7 +82,7 @@ final class MailNotifier implements Notifier
         }
         $mail = Templates::series(self::mailData($first, $this->packageContext($first->id)), array_map(static fn (Appointment $appointment): \DateTimeImmutable => $appointment->startsAt, $appointments), $this->config->siteOrigin);
 
-        return $this->queue('BOOKING_CONFIRMATION', $first->customerEmail, $mail, $first->id);
+        return $this->queue('BOOKING_CONFIRMATION', $first->customerEmail, $mail, $first->id, customerId: $first->customerId);
     }
 
     public function bookingConfirmed(array $visits): ?string
@@ -113,7 +113,7 @@ final class MailNotifier implements Notifier
             $this->queue('LATE_REQUEST_SUBMITTED', $this->config->adminNotificationEmail, Templates::lateRequestSubmitted($data, $this->config->siteOrigin));
         }
 
-        return $this->queue('LATE_REQUEST_RECEIVED', $customerEmail, Templates::lateRequestReceived($data, $this->config->siteOrigin));
+        return $this->queue('LATE_REQUEST_RECEIVED', $customerEmail, Templates::lateRequestReceived($data, $this->config->siteOrigin), customerId: $request->customerId);
     }
 
     public function lateRequestDeclined(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, ?string $declineReason): ?string
@@ -122,7 +122,7 @@ final class MailNotifier implements Notifier
             return null;
         }
 
-        return $this->queue('LATE_REQUEST_DECLINED', $customerEmail, Templates::lateRequestDeclined(self::requestData($request, $customerEmail, $firstName, $lastName, ''), $declineReason, $this->config->siteOrigin));
+        return $this->queue('LATE_REQUEST_DECLINED', $customerEmail, Templates::lateRequestDeclined(self::requestData($request, $customerEmail, $firstName, $lastName, ''), $declineReason, $this->config->siteOrigin), customerId: $request->customerId);
     }
 
     /**
@@ -255,7 +255,7 @@ final class MailNotifier implements Notifier
         }
         $built = $build();
 
-        return $this->queue($kind, $first->customerEmail, $built['mail'], $first->id, $built['attachments']);
+        return $this->queue($kind, $first->customerEmail, $built['mail'], $first->id, $built['attachments'], $first->customerId);
     }
 
     /** @return PackageContext|null */
@@ -309,9 +309,9 @@ final class MailNotifier implements Notifier
      * @param array{subject: string, text: string, html: string} $mail
      * @param list<array{filename: string, contentType: string, content: string}> $attachments
      */
-    private function queue(string $kind, string $to, array $mail, ?string $appointmentId = null, array $attachments = []): string
+    private function queue(string $kind, string $to, array $mail, ?string $appointmentId = null, array $attachments = [], ?string $customerId = null): string
     {
-        Outbox::queue(($this->pdo)(), $kind, $to, $mail, $appointmentId, $attachments);
+        Outbox::queue(($this->pdo)(), $kind, $to, $mail, $appointmentId, $attachments, customerId: $customerId);
         $this->queued = true;
 
         return $to;

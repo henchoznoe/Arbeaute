@@ -336,9 +336,11 @@ final class AdminAppointments
             }
             $cancelled = [];
             $kept = [];
+            $groupedWith = null;
             foreach (Visit::ownMembers($pdo, $target, forUpdate: true) as $member) {
                 if ($wholeVisit || $member->id === $appointmentId) {
-                    $cancelled[] = self::cancelOne($pdo, $member, $now);
+                    [$cancelled[], $auditId] = self::cancelOne($pdo, $member, $now, $groupedWith);
+                    $groupedWith ??= $auditId;
                 } else {
                     $kept[] = $member;
                 }
@@ -351,13 +353,17 @@ final class AdminAppointments
         });
     }
 
-    private static function cancelOne(PDO $pdo, Appointment $before, DateTimeImmutable $now): Appointment
+    /**
+     * @param ?string $groupedWith la ligne d'historique du premier soin annulé avec celui-ci
+     * @return array{Appointment, string} le soin annulé et sa ligne d'historique
+     */
+    private static function cancelOne(PDO $pdo, Appointment $before, DateTimeImmutable $now, ?string $groupedWith): array
     {
         Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $before->id]);
         Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$before->id]);
         Milestones::syncForAppointment($pdo, $before->id);
         $cancelled = self::load($pdo, $before->id);
-        Audit::write(
+        $auditId = Audit::write(
             $pdo,
             'ADMIN',
             'admin',
@@ -366,10 +372,10 @@ final class AdminAppointments
             'CANCELLED',
             $cancelled->serviceName,
             [...self::auditValues($before), 'status' => $before->status],
-            [...self::auditValues($cancelled), 'status' => $cancelled->status],
+            [...self::auditValues($cancelled), 'status' => $cancelled->status, ...Audit::group($groupedWith)],
         );
 
-        return $cancelled;
+        return [$cancelled, $auditId];
     }
 
     /**
@@ -463,8 +469,9 @@ final class AdminAppointments
                     throw new AdminException(AdminException::UNAVAILABLE);
                 }
                 $visit = VisitMover::apply($pdo, $members, $startsAt, clearOverlap: true);
+                $groupedWith = null;
                 foreach ($visit as $index => $moved) {
-                    Audit::write(
+                    $auditId = Audit::write(
                         $pdo,
                         'ADMIN',
                         'admin',
@@ -473,8 +480,9 @@ final class AdminAppointments
                         'RESCHEDULED',
                         $moved->serviceName,
                         ['startsAt' => LocalTime::toIso($members[$index]->startsAt), 'endsAt' => LocalTime::toIso($members[$index]->endsAt)],
-                        self::auditValues($moved),
+                        [...self::auditValues($moved), ...Audit::group($groupedWith)],
                     );
+                    $groupedWith ??= $auditId;
                 }
 
                 return $visit;

@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace Arbeaute\Admin;
 
+use Arbeaute\Audit\Audit;
 use Arbeaute\Config;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
 use Arbeaute\Mail\Mailer;
 use Arbeaute\Mail\Outbox;
 use Arbeaute\Notifications\MailNotifier;
 use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\Customers;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\Clock;
+use Arbeaute\Support\French;
 use PDO;
 
 /**
  * Port de `lib/admin/emails.ts` et `lib/actions/admin-emails.ts` : les
- * derniers e-mails, le débit d'envoi du jour, et le renvoi d'un échec.
+ * e-mails envoyés, le débit d'envoi du jour, et le renvoi d'un échec.
  */
 final class AdminEmails
 {
@@ -31,17 +35,77 @@ final class AdminEmails
      */
     public const array RESENDABLE_KINDS = ['BOOKING_CONFIRMATION', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED'];
 
+    /** Les messages reçus par l'institut, jamais rattachés à un client. */
+    public const string INSTITUTE_KINDS = "'LATE_REQUEST_SUBMITTED', 'DAILY_DIGEST', 'WEEKLY_DIGEST'";
+
+    private const string NOT_RESENT = 'NOT EXISTS (SELECT 1 FROM email_delivery n WHERE n.resendOfId = d.id)';
+
+    /** Un échec renvoyé n'attend plus rien : c'est son renvoi qui compte. */
+    private const string FAILED = "d.status = 'FAILED' AND " . self::NOT_RESENT;
+
+    private const array FILTERS = [
+        'all' => '1 = 1',
+        'failed' => self::FAILED,
+        'waiting' => "d.status = 'PENDING'",
+        'confirmations' => "d.kind = 'BOOKING_CONFIRMATION'",
+        'changes' => "d.kind IN ('BOOKING_RESCHEDULED', 'BOOKING_CANCELLED')",
+        'reminders' => "d.kind = 'APPOINTMENT_REMINDER'",
+        'requests' => "d.kind IN ('LATE_REQUEST_RECEIVED', 'LATE_REQUEST_DECLINED')",
+        'institute' => 'd.kind IN (' . self::INSTITUTE_KINDS . ')',
+    ];
+
     /** @return array<string, mixed> */
-    public static function overview(PDO $pdo, Config $config, Clock $clock): array
+    public static function overview(PDO $pdo, Config $config, Clock $clock, string $filter, string $query, ?string $customerId, int $page): array
     {
         $usage = Outbox::usage($pdo, $clock->now());
+        $customer = $customerId === null ? null : Sql::rows($pdo, 'SELECT id, firstName, lastName FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$customerId])[0] ?? null;
+        $filter = array_key_exists($filter, self::FILTERS) ? $filter : 'all';
 
         return [
-            'deliveries' => self::deliveries($pdo, null, self::PAGE_SIZE),
-            'failedCount' => Sql::int($pdo, "SELECT COUNT(*) FROM email_delivery WHERE status = 'FAILED'"),
+            ...self::page($pdo, $filter, $query, $customerId, $page),
+            'filter' => $filter,
+            'q' => $query,
+            'customer' => $customer === null ? null : ['id' => Row::string($customer, 'id'), 'name' => self::name($customer)],
+            'failedCount' => Sql::int($pdo, 'SELECT COUNT(*) FROM email_delivery d WHERE ' . self::FAILED),
             'usage' => ['sentToday' => $usage['sentToday'], 'waiting' => $usage['waiting'], 'dailyLimit' => $config->mailDailyLimit, 'perMinute' => $config->mailPerMinute],
             'emailsEnabled' => $config->emailsEnabled(),
         ];
+    }
+
+    /** @return array{deliveries: list<array<string, mixed>>, page: int, totalPages: int, totalCount: int} */
+    private static function page(PDO $pdo, string $filter, string $query, ?string $customerId, int $requestedPage): array
+    {
+        $where = self::FILTERS[$filter];
+        $parameters = [];
+        if ($customerId !== null) {
+            $where .= ' AND d.customerId = ?';
+            $parameters[] = $customerId;
+        }
+        if ($query !== '') {
+            $where .= ' AND (d.recipient LIKE ? OR c.searchName LIKE ?)';
+            $parameters[] = '%' . AdminCustomers::like($query) . '%';
+            $parameters[] = '%' . AdminCustomers::like(Customers::searchName(null, $query)) . '%';
+        }
+        $totalCount = Sql::int($pdo, 'SELECT COUNT(*) FROM email_delivery d LEFT JOIN customer c ON c.id = d.customerId WHERE ' . $where, $parameters);
+        $totalPages = max(1, (int) ceil($totalCount / self::PAGE_SIZE));
+        $page = min(max(1, $requestedPage), $totalPages);
+
+        return [
+            'deliveries' => self::select($pdo, $where, $parameters, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE),
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'totalCount' => $totalCount,
+        ];
+    }
+
+    /**
+     * Les derniers e-mails d'une personne, pour sa fiche.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function forCustomer(PDO $pdo, string $customerId): array
+    {
+        return self::select($pdo, 'd.customerId = ?', [$customerId], 5);
     }
 
     /**
@@ -51,27 +115,62 @@ final class AdminEmails
      *
      * @return list<array<string, mixed>>
      */
-    public static function deliveries(PDO $pdo, ?string $appointmentId, int $limit): array
+    public static function forAppointment(PDO $pdo, string $appointmentId): array
     {
-        return array_map(static fn (array $row): array => [
-            'id' => Row::string($row, 'id'),
-            'kind' => Row::string($row, 'kind'),
-            'status' => Row::string($row, 'status'),
-            'recipient' => Row::string($row, 'recipient'),
-            'error' => Row::nullableString($row, 'error'),
-            'attempts' => Row::int($row, 'attempts'),
-            'appointmentId' => Row::nullableString($row, 'appointmentId'),
-            'createdAt' => LocalTime::toIso(LocalTime::fromDatabase(Row::string($row, 'createdAt'))),
-        ], Sql::rows(
+        return self::select($pdo, "d.appointmentId = ?
+            OR d.appointmentId IN (SELECT m.id FROM appointment t JOIN appointment m ON m.visitId = t.visitId WHERE t.id = ?)
+            OR (d.kind = 'BOOKING_CONFIRMATION' AND d.appointmentId IN (
+                SELECT m.id FROM appointment t JOIN appointment m ON m.bookingId = t.bookingId AND m.customerId = t.customerId WHERE t.id = ?))",
+            [$appointmentId, $appointmentId, $appointmentId], 5);
+    }
+
+    /**
+     * @param list<string> $parameters
+     * @return list<array<string, mixed>>
+     */
+    private static function select(PDO $pdo, string $where, array $parameters, int $limit, int $offset = 0): array
+    {
+        $iso = static fn (?string $value): ?string => $value === null ? null : LocalTime::toIso(LocalTime::fromDatabase($value));
+
+        return array_map(static function (array $row) use ($iso): array {
+            $service = Row::nullableString($row, 'serviceNameSnapshot');
+
+            return [
+                'id' => Row::string($row, 'id'),
+                'kind' => Row::string($row, 'kind'),
+                'status' => Row::string($row, 'status'),
+                'recipient' => Row::string($row, 'recipient'),
+                'subject' => Row::string($row, 'subject'),
+                'error' => Row::nullableString($row, 'error'),
+                'attempts' => Row::int($row, 'attempts'),
+                'appointmentId' => Row::nullableString($row, 'appointmentId'),
+                'serviceLabel' => $service === null ? null : French::serviceLabel($service, Row::nullableString($row, 'categoryName')),
+                'customer' => Row::nullableString($row, 'knownCustomerId') === null ? null : ['id' => Row::string($row, 'knownCustomerId'), 'name' => self::name($row)],
+                'forInstitute' => Row::bool($row, 'forInstitute'),
+                'resent' => Row::bool($row, 'resent'),
+                'sentAt' => $iso(Row::nullableString($row, 'sentAt')),
+                'createdAt' => $iso(Row::string($row, 'createdAt')),
+            ];
+        }, Sql::rows(
             $pdo,
-            'SELECT id, kind, status, recipient, error, attempts, appointmentId, createdAt FROM email_delivery'
-            . ($appointmentId === null ? '' : " WHERE appointmentId = ?
-                OR appointmentId IN (SELECT m.id FROM appointment t JOIN appointment m ON m.visitId = t.visitId WHERE t.id = ?)
-                OR (kind = 'BOOKING_CONFIRMATION' AND appointmentId IN (
-                    SELECT m.id FROM appointment t JOIN appointment m ON m.bookingId = t.bookingId AND m.customerId = t.customerId WHERE t.id = ?))")
-            . ' ORDER BY createdAt DESC, id DESC LIMIT ' . $limit,
-            $appointmentId === null ? [] : [$appointmentId, $appointmentId, $appointmentId],
+            'SELECT d.id, d.kind, d.status, d.recipient, d.subject, d.error, d.attempts, d.appointmentId, d.sentAt, d.createdAt,
+                    a.serviceNameSnapshot, sc.name AS categoryName,
+                    IF(c.anonymizedAt IS NULL, c.id, NULL) AS knownCustomerId, c.firstName, c.lastName,
+                    d.kind IN (' . self::INSTITUTE_KINDS . ') AS forInstitute, NOT ' . self::NOT_RESENT . ' AS resent
+               FROM email_delivery d
+               LEFT JOIN customer c ON c.id = d.customerId
+               LEFT JOIN appointment a ON a.id = d.appointmentId
+               LEFT JOIN service s ON s.id = a.serviceId
+               LEFT JOIN service_category sc ON sc.id = s.categoryId
+              WHERE ' . $where . " ORDER BY d.createdAt DESC, d.id DESC LIMIT {$limit} OFFSET {$offset}",
+            $parameters,
         ));
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function name(array $row): string
+    {
+        return trim(Row::nullableString($row, 'firstName') . ' ' . Row::string($row, 'lastName'));
     }
 
     /**
@@ -82,29 +181,47 @@ final class AdminEmails
      */
     public static function resend(PDO $pdo, string $deliveryId, Config $config, Clock $clock, Mailer $mailer): array
     {
-        $delivery = Sql::rows($pdo, 'SELECT kind, status, appointmentId FROM email_delivery WHERE id = ?', [$deliveryId])[0] ?? null;
-        if ($delivery === null) {
-            return ['ok' => false, 'message' => 'Cet envoi n’est plus dans la liste. Rafraîchissez la page.'];
+        // L'échec reste verrouillé jusqu'à la mise en file : un double clic ne
+        // renvoie qu'une fois. Le SMTP, lui, attend la fin de la transaction.
+        $queued = Transaction::run($pdo, static function (PDO $pdo) use ($deliveryId, $config, $clock): array {
+            $refuse = static fn (string $message): array => ['id' => null, 'message' => $message];
+            $delivery = Sql::rows($pdo, 'SELECT kind, status, appointmentId FROM email_delivery WHERE id = ? FOR UPDATE', [$deliveryId])[0] ?? null;
+            if ($delivery === null) {
+                return $refuse('Cet envoi n’est plus dans la liste. Rafraîchissez la page.');
+            }
+            $status = Row::string($delivery, 'status');
+            if ($status === 'SENT') {
+                return $refuse('Cet e-mail est déjà parti.');
+            }
+            if ($status !== 'FAILED') {
+                return $refuse('Ce message n’est plus à renvoyer.');
+            }
+            if (Sql::int($pdo, 'SELECT COUNT(*) FROM email_delivery WHERE resendOfId = ?', [$deliveryId]) > 0) {
+                return $refuse('Cet e-mail a déjà été renvoyé.');
+            }
+            $kind = Row::string($delivery, 'kind');
+            $appointmentId = Row::nullableString($delivery, 'appointmentId');
+            if (!in_array($kind, self::RESENDABLE_KINDS, true) || $appointmentId === null) {
+                return $refuse('Ce message ne peut plus être reconstruit. Seules les confirmations, les déplacements et les annulations peuvent repartir.');
+            }
+            if (!$config->emailsEnabled()) {
+                return $refuse('L’envoi d’e-mails n’est pas configuré sur ce site. Vérifiez les réglages SMTP.');
+            }
+            $appointment = Appointment::find($pdo, $appointmentId);
+            if ($appointment === null || $appointment->customerEmail === null) {
+                return $refuse('Le rendez-vous n’a plus d’adresse e-mail. Ajoutez-en une sur son client, puis réessayez.');
+            }
+            $built = self::rebuild($pdo, new MailNotifier(static fn (): PDO => $pdo, $config, $clock), $appointment, $kind);
+            $id = Outbox::queue($pdo, $kind, $appointment->customerEmail, $built['mail'], $appointment->id, $built['attachments'], customerId: $appointment->customerId, resendOfId: $deliveryId);
+            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $appointment->id, 'EMAIL_RESENT', $appointment->serviceName, after: ['startsAt' => LocalTime::toIso($appointment->startsAt), 'emailKind' => $kind]);
+
+            return ['id' => $id, 'message' => ''];
+        });
+        if ($queued['id'] === null) {
+            return ['ok' => false, 'message' => $queued['message']];
         }
-        if (Row::string($delivery, 'status') === 'SENT') {
-            return ['ok' => false, 'message' => 'Cet e-mail est déjà parti.'];
-        }
-        $kind = Row::string($delivery, 'kind');
-        $appointmentId = Row::nullableString($delivery, 'appointmentId');
-        if (!in_array($kind, self::RESENDABLE_KINDS, true) || $appointmentId === null) {
-            return ['ok' => false, 'message' => 'Ce message ne peut plus être reconstruit. Seules les confirmations, les déplacements et les annulations peuvent repartir.'];
-        }
-        if (!$config->emailsEnabled()) {
-            return ['ok' => false, 'message' => 'L’envoi d’e-mails n’est pas configuré sur ce site. Vérifiez les réglages SMTP.'];
-        }
-        $appointment = Appointment::find($pdo, $appointmentId);
-        if ($appointment === null || $appointment->customerEmail === null) {
-            return ['ok' => false, 'message' => 'Le rendez-vous n’a plus d’adresse e-mail. Ajoutez-en une sur son client, puis réessayez.'];
-        }
-        $built = self::rebuild($pdo, new MailNotifier(static fn (): PDO => $pdo, $config, $clock), $appointment, $kind);
-        $id = Outbox::queue($pdo, $kind, $appointment->customerEmail, $built['mail'], $appointment->id, $built['attachments']);
         Outbox::drain($pdo, $mailer, $config, $clock->now(), 5);
-        $status = Sql::rows($pdo, 'SELECT status FROM email_delivery WHERE id = ?', [$id])[0]['status'] ?? null;
+        $status = Sql::rows($pdo, 'SELECT status FROM email_delivery WHERE id = ?', [$queued['id']])[0]['status'] ?? null;
 
         return match ($status) {
             'SENT' => ['ok' => true, 'message' => 'L’e-mail est reparti.'],

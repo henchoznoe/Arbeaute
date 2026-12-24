@@ -1,4 +1,4 @@
-import { useLoaderData } from 'react-router'
+import { Form, useLoaderData } from 'react-router'
 import {
   AdminPage,
   AdminPageHeader,
@@ -7,17 +7,15 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
-import { EmailResendButton } from '@/components/admin/email-resend-button'
+import { EmailList } from '@/components/admin/email-list'
+import { FilterLinks } from '@/components/admin/filter-links'
+import { PageNav } from '@/components/admin/page-nav'
+import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
-import { StatusBadge } from '@/components/ui/status-badge'
-import {
-  describeEmailError,
-  emailKindLabels,
-  emailStatusLabels,
-  emailStatusVariants,
-  isResendableKind,
-} from '@/lib/admin/emails'
-import { formatShortMoment } from '@/lib/reservation/time'
+import { FormField, formControlClass } from '@/components/ui/form-field'
+import { Link } from '@/components/ui/link'
+import { emailFilters } from '@/lib/admin/emails'
+import { filterHref } from '@/lib/admin/filters'
 import type { EmailsResponse } from '@/pages/admin/emails'
 
 const sentByTheSite = [
@@ -29,13 +27,21 @@ const sentByTheSite = [
 ]
 
 const EmailsScreen = () => {
-  const { deliveries, failedCount, usage, emailsEnabled } =
-    useLoaderData<EmailsResponse>()
-  // Ce qui n'est pas parti d'abord : c'est la seule ligne qui attend un geste.
-  const ordered = [
-    ...deliveries.filter(delivery => delivery.status === 'FAILED'),
-    ...deliveries.filter(delivery => delivery.status !== 'FAILED'),
-  ]
+  const {
+    deliveries,
+    page,
+    totalPages,
+    totalCount,
+    filter,
+    q,
+    customer,
+    failedCount,
+    usage,
+    emailsEnabled,
+  } = useLoaderData<EmailsResponse>()
+  const current = { filter, q, customer: customer?.id ?? '' }
+  const href = (change: Record<string, string>) =>
+    filterHref('/admin/emails', current, change)
 
   return (
     <AdminPage>
@@ -58,58 +64,96 @@ const EmailsScreen = () => {
           suivants partiront demain, les réservations continuent normalement.
         </Notice>
       ) : null}
-      {failedCount > 0 ? (
+      {failedCount > 0 && filter !== 'failed' ? (
         <Notice tone="danger" className="mt-5">
           {failedCount > 1
-            ? `${failedCount} e-mails ne sont pas partis. Voici quoi faire pour chacun.`
-            : 'Un e-mail n’est pas parti. Voici quoi faire.'}
+            ? `${failedCount} e-mails ne sont pas partis.`
+            : 'Un e-mail n’est pas parti.'}{' '}
+          <Link
+            href="/admin/emails?filter=failed"
+            className="font-medium underline underline-offset-4"
+          >
+            Voir quoi faire
+          </Link>
         </Notice>
       ) : null}
 
-      {deliveries.length ? (
-        <ul className={`mt-6 ${rowListClass}`}>
-          {ordered.map(delivery => (
-            <li key={delivery.id} className="py-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-lg leading-snug font-medium">
-                    {emailKindLabels[delivery.kind]}
-                  </p>
-                  <p className="wrap-anywhere text-muted-foreground">
-                    {delivery.recipient},{' '}
-                    {formatShortMoment(new Date(delivery.createdAt))}
-                  </p>
-                </div>
-                {delivery.status === 'SENT' ? null : (
-                  <StatusBadge variant={emailStatusVariants[delivery.status]}>
-                    {emailStatusLabels[delivery.status]}
-                  </StatusBadge>
-                )}
-              </div>
-              {delivery.error ? (
-                <>
-                  <p className="mt-2 leading-relaxed text-destructive">
-                    {describeEmailError(delivery.error)}
-                  </p>
-                  <details className="text-sm text-muted-foreground">
-                    <summary className="min-h-11 cursor-pointer content-center">
-                      Message pour Noé
-                    </summary>
-                    <p className="font-mono wrap-anywhere">{delivery.error}</p>
-                  </details>
-                </>
-              ) : null}
-              {delivery.status === 'FAILED' &&
-              isResendableKind(delivery.kind) &&
-              delivery.appointmentId ? (
-                <EmailResendButton deliveryId={delivery.id} />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState title="Aucun e-mail pour le moment" className="mt-6" />
+      {customer ? (
+        <p className="mt-6 text-lg">
+          E-mails de{' '}
+          <Link
+            href={`/admin/customers/${customer.id}`}
+            className="font-medium underline underline-offset-4"
+          >
+            {customer.name}
+          </Link>
+          .{' '}
+          <Link
+            href={href({ customer: '' })}
+            className="underline underline-offset-4"
+          >
+            Voir tous les e-mails
+          </Link>
+        </p>
+      ) : null}
+      <Form method="get" role="search" className="mt-6 flex items-end gap-2">
+        {filter === 'all' ? null : (
+          <input type="hidden" name="filter" value={filter} />
+        )}
+        {customer ? (
+          <input type="hidden" name="customer" value={customer.id} />
+        ) : null}
+        <FormField
+          controlId="email-search"
+          label="Chercher un nom ou une adresse"
+          className="min-w-0 flex-1"
+        >
+          <input
+            // Suit l'adresse sans remonter le formulaire, qui perdrait le focus.
+            key={q}
+            id="email-search"
+            name="q"
+            type="search"
+            defaultValue={q}
+            autoComplete="off"
+            className={formControlClass}
+          />
+        </FormField>
+        <Button type="submit" size="lg" variant="outline">
+          Chercher
+        </Button>
+      </Form>
+      <FilterLinks
+        label="Trier les e-mails"
+        options={emailFilters}
+        current={filter}
+        href={key => href({ filter: key })}
+      />
+
+      <EmailList
+        deliveries={deliveries}
+        on={customer ? 'customer' : 'list'}
+        className="mt-6"
+      />
+      <p role="status" className="sr-only">
+        {totalCount > 1 ? `${totalCount} e-mails` : `${totalCount} e-mail`}
+      </p>
+      {deliveries.length ? null : (
+        <EmptyState
+          title={
+            filter !== 'all' || q || customer
+              ? 'Aucun e-mail ne correspond'
+              : 'Aucun e-mail pour le moment'
+          }
+          className="mt-6"
+        />
       )}
+      <PageNav
+        label="Pages des e-mails"
+        page={page}
+        totalPages={totalPages}
+        href={target => href({ page: String(target) })}
+      />
 
       <AdminSection title="En savoir plus">
         <div className={rowListClass}>
@@ -119,6 +163,12 @@ const EmailsScreen = () => {
                 <li key={message}>{message}</li>
               ))}
             </ul>
+          </DisclosureRow>
+          <DisclosureRow label="Ce que veut dire « Parti »">
+            <p className="pb-5 leading-relaxed">
+              Le serveur d’envoi a accepté le message. Une adresse qui le refuse
+              plus tard répond dans la boîte d’envoi de l’institut.
+            </p>
           </DisclosureRow>
         </div>
       </AdminSection>

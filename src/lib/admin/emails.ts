@@ -13,17 +13,25 @@ export type EmailKind =
   | 'LATE_REQUEST_SUBMITTED'
   | 'LATE_REQUEST_RECEIVED'
   | 'LATE_REQUEST_DECLINED'
-export type EmailStatus = 'PENDING' | 'SENT' | 'FAILED'
+type EmailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
 
 /** Un envoi tel que le renvoie l'API. */
 export interface EmailDelivery {
   id: string
   kind: EmailKind
   status: EmailStatus
+  /** L'adresse utilisée à l'époque. */
   recipient: string
+  subject: string
   error: string | null
   attempts: number
   appointmentId: string | null
+  serviceLabel: string | null
+  customer: { id: string; name: string } | null
+  forInstitute: boolean
+  /** Un renvoi existe. */
+  resent: boolean
+  sentAt: string | null
   createdAt: string
 }
 
@@ -40,17 +48,33 @@ export const emailKindLabels: Record<EmailKind, string> = {
   LATE_REQUEST_DECLINED: 'Demande de dernière minute refusée',
 }
 
-export const emailStatusLabels: Record<EmailStatus, string> = {
-  PENDING: 'En attente',
-  SENT: 'Parti',
-  FAILED: 'Pas parti',
-}
+const emailStates = {
+  PENDING: { label: 'En attente', variant: 'warning' },
+  SENT: { label: 'Parti', variant: 'success' },
+  FAILED: { label: 'Pas parti', variant: 'danger' },
+  SKIPPED: { label: 'Non envoyé', variant: 'neutral' },
+} as const
 
-export const emailStatusVariants = {
-  PENDING: 'warning',
-  SENT: 'success',
-  FAILED: 'danger',
-} as const satisfies Record<EmailStatus, 'warning' | 'success' | 'danger'>
+/** « Parti », jamais « reçu » : le site sait seulement que le serveur l'a accepté. */
+export const describeEmailState = ({
+  status,
+  resent,
+}: Pick<EmailDelivery, 'status' | 'resent'>) =>
+  status === 'FAILED' && resent
+    ? ({ label: 'Renvoyé', variant: 'neutral' } as const)
+    : emailStates[status]
+
+/** Les filtres de la page, dans l'ordre des boutons (voir `AdminEmails::FILTERS`). */
+export const emailFilters = {
+  all: 'Tous',
+  failed: 'Pas partis',
+  waiting: 'En attente',
+  confirmations: 'Confirmations',
+  changes: 'Changements',
+  reminders: 'Rappels',
+  requests: 'Demandes',
+  institute: 'Pour l’institut',
+} as const
 
 /**
  * Seuls les messages d'une réservation se reconstruisent depuis le rendez-vous

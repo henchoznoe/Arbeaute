@@ -158,12 +158,14 @@ final readonly class Appointments
             }
 
             $visit = VisitMover::apply($pdo, $members, $startsAt);
+            $groupedWith = null;
             foreach ($visit as $index => $moved) {
                 $activityId = AppointmentWriter::recordActivity($pdo, 'RESCHEDULED', $moved, $moved->previousStartsAt);
-                Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $moved->id, 'RESCHEDULED', $moved->serviceName,
+                $auditId = Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $moved->id, 'RESCHEDULED', $moved->serviceName,
                     before: self::auditValues($members[$index]),
-                    after: [...self::auditValues($moved), 'activityId' => $activityId],
+                    after: [...self::auditValues($moved), 'activityId' => $activityId, ...Audit::group($groupedWith)],
                 );
+                $groupedWith ??= $auditId;
             }
 
             return $visit;
@@ -183,9 +185,11 @@ final readonly class Appointments
             BookingLock::acquire($pdo);
             $cancelled = [];
             $kept = [];
+            $groupedWith = null;
             foreach (self::changeable($pdo, $appointmentId, $customerId, $now, forUpdate: true) as $member) {
                 if ($wholeVisit || $member->id === $appointmentId) {
-                    $cancelled[] = $this->cancelOne($pdo, $member, $customerId, $now);
+                    [$cancelled[], $auditId] = $this->cancelOne($pdo, $member, $customerId, $now, $groupedWith);
+                    $groupedWith ??= $auditId;
                 } else {
                     $kept[] = $member;
                 }
@@ -198,7 +202,11 @@ final readonly class Appointments
         }));
     }
 
-    private function cancelOne(PDO $pdo, Appointment $current, string $customerId, DateTimeImmutable $now): Appointment
+    /**
+     * @param ?string $groupedWith la ligne d'historique du premier soin annulé avec celui-ci
+     * @return array{Appointment, string} le soin annulé et sa ligne d'historique
+     */
+    private function cancelOne(PDO $pdo, Appointment $current, string $customerId, DateTimeImmutable $now, ?string $groupedWith): array
     {
         Sql::run($pdo, "UPDATE appointment SET status = 'CANCELLED', cancelledAt = ? WHERE id = ?", [LocalTime::toDatabase($now), $current->id]);
         Sql::run($pdo, "UPDATE package_session SET creditState = 'DECISION_REQUIRED' WHERE appointmentId = ?", [$current->id]);
@@ -206,12 +214,12 @@ final readonly class Appointments
 
         $cancelled = Appointment::find($pdo, $current->id) ?? throw new \LogicException('Rendez-vous introuvable.');
         $activityId = AppointmentWriter::recordActivity($pdo, 'CANCELLED', $cancelled);
-        Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $cancelled->id, 'CANCELLED', $cancelled->serviceName,
+        $auditId = Audit::write($pdo, 'CUSTOMER', $customerId, 'APPOINTMENT', $cancelled->id, 'CANCELLED', $cancelled->serviceName,
             before: [...self::auditValues($current), 'status' => $current->status],
-            after: [...self::auditValues($cancelled), 'activityId' => $activityId, 'status' => $cancelled->status],
+            after: [...self::auditValues($cancelled), 'activityId' => $activityId, 'status' => $cancelled->status, ...Audit::group($groupedWith)],
         );
 
-        return $cancelled;
+        return [$cancelled, $auditId];
     }
 
     /**

@@ -204,8 +204,8 @@ final class AdminData
     }
 
     /**
-     * Efface les coordonnées d'une personne, de ses rendez-vous et de leur
-     * activité. L'adresse de remplacement reste unique ; son changement fait
+     * Efface les coordonnées d'une personne, de ses rendez-vous, de leur
+     * activité et des e-mails envoyés. L'adresse de remplacement reste unique ; son changement fait
      * incrémenter `identityVersion` par le trigger : la session ouverte de la
      * personne cesse aussitôt d'être valide.
      *
@@ -214,7 +214,7 @@ final class AdminData
     public static function anonymize(PDO $pdo, string $customerId, string $confirmation): array
     {
         return Transaction::run($pdo, static function (PDO $pdo) use ($customerId, $confirmation): array {
-            $customer = Sql::rows($pdo, 'SELECT id, anonymizedAt FROM customer WHERE id = ? FOR UPDATE', [$customerId])[0] ?? null;
+            $customer = Sql::rows($pdo, 'SELECT id, emailNormalized, anonymizedAt FROM customer WHERE id = ? FOR UPDATE', [$customerId])[0] ?? null;
             if ($customer === null || Row::nullableString($customer, 'anonymizedAt') !== null) {
                 throw new AdminException('customer-unavailable');
             }
@@ -222,6 +222,15 @@ final class AdminData
             if ($confirmation !== self::anonymizationConfirmation($count)) {
                 throw new AdminException('invalid-confirmation');
             }
+            // Avant de vider les rendez-vous : eux et leurs adresses retrouvent les
+            // anciens e-mails restés sans client. Un échec n'a plus d'adresse où
+            // repartir : il cesse d'alerter.
+            Sql::run($pdo, "UPDATE email_delivery SET recipient = 'Coordonnées effacées', error = NULL, payload = NULL,
+                deduplicationKey = IF(status = 'PENDING', NULL, deduplicationKey), status = IF(status IN ('PENDING', 'FAILED'), 'SKIPPED', status)
+                WHERE customerId = ? OR (customerId IS NULL AND kind NOT IN (" . AdminEmails::INSTITUTE_KINDS . ")
+                    AND (recipient = ? OR recipient IN (SELECT customerEmail FROM appointment WHERE customerId = ?)
+                        OR appointmentId IN (SELECT id FROM appointment WHERE customerId = ?)))",
+                [$customerId, Row::string($customer, 'emailNormalized'), $customerId, $customerId]);
             $placeholder = "anonymized-{$customerId}";
             $activities = Sql::run($pdo, "UPDATE appointment_activity aa JOIN appointment a ON a.id = aa.appointmentId
                 SET aa.customerFirstNameSnapshot = NULL, aa.customerLastNameSnapshot = 'Coordonnées effacées' WHERE a.customerId = ?", [$customerId])->rowCount();

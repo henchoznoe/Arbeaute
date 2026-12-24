@@ -33,6 +33,7 @@ final class Outbox
     /**
      * Met un message en file ; rend son identifiant, ou `null` si la clé de
      * déduplication existe déjà (rappel ou bilan déjà préparé).
+     * `$customerId` reste vide pour un message destiné à l'institut.
      *
      * @param array{subject: string, text: string, html: string} $mail
      * @param list<array{filename: string, contentType: string, content: string}> $attachments
@@ -47,6 +48,8 @@ final class Outbox
         ?DateTimeImmutable $appointmentStartsAt = null,
         ?string $deduplicationKey = null,
         ?string $visitSignature = null,
+        ?string $customerId = null,
+        ?string $resendOfId = null,
     ): ?string {
         $id = Id::generate();
         $payload = json_encode([
@@ -57,9 +60,9 @@ final class Outbox
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $inserted = Sql::run(
             $pdo,
-            'INSERT IGNORE INTO email_delivery (id, kind, status, recipient, subject, appointmentId, appointmentStartsAt, deduplicationKey, attempts, payload)
-             VALUES (?, ?, \'PENDING\', ?, ?, ?, ?, ?, 0, ?)',
-            [$id, $kind, $to, mb_substr($mail['subject'], 0, 998), $appointmentId, $appointmentStartsAt === null ? null : LocalTime::toDatabase($appointmentStartsAt), $deduplicationKey, $payload],
+            'INSERT IGNORE INTO email_delivery (id, kind, status, recipient, subject, appointmentId, appointmentStartsAt, deduplicationKey, attempts, payload, customerId, resendOfId)
+             VALUES (?, ?, \'PENDING\', ?, ?, ?, ?, ?, 0, ?, ?, ?)',
+            [$id, $kind, $to, mb_substr($mail['subject'], 0, 998), $appointmentId, $appointmentStartsAt === null ? null : LocalTime::toDatabase($appointmentStartsAt), $deduplicationKey, $payload, $customerId, $resendOfId],
         )->rowCount();
 
         return $inserted === 1 ? $id : null;
@@ -112,14 +115,15 @@ final class Outbox
                 $visitId = ($key[1] ?? '') === 'visit' ? $key[2] ?? null : null;
                 $valid = $visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now);
                 if (!$valid) {
-                    // Supprimer et refaire vont ensemble : une panne entre les deux perdrait le rappel.
+                    // Écarter et refaire vont ensemble : une panne entre les deux perdrait le rappel.
                     try {
                         Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
                             // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
-                            $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
-                            // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
+                            // La clé est libérée, sinon le rappel refait à la même heure serait refusé.
+                            $skipped = Sql::run($pdo, "UPDATE email_delivery SET status = 'SKIPPED', payload = NULL, deduplicationKey = NULL, updatedAt = ? WHERE id = ? AND status = 'PENDING' AND attempts = ?", [LocalTime::toDatabase($now), $id, $attempts])->rowCount();
+                            // Une visite qui a changé est refaite ; seul celui qui a écarté la remet en file.
                             $startsAt = Row::nullableString($row, 'appointmentStartsAt');
-                            if ($deleted === 1 && $visitId !== null) {
+                            if ($skipped === 1 && $visitId !== null) {
                                 ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
                             }
                         });
@@ -151,10 +155,11 @@ final class Outbox
             } catch (Throwable $exception) {
                 $final = $attempts + 1 >= self::MAX_ATTEMPTS;
                 // Abandonné : le corps n'est pas gardé ; un renvoi le reconstruit
-                // depuis le rendez-vous (`Admin\AdminEmails::resend`).
+                // depuis le rendez-vous (`Admin\AdminEmails::resend`). Écarté entre-temps :
+                // des coordonnées viennent d'être effacées, l'erreur citerait l'adresse.
                 Sql::run(
                     $pdo,
-                    'UPDATE email_delivery SET status = ?, error = ?, updatedAt = ?' . ($final ? ', payload = NULL' : '') . ' WHERE id = ?',
+                    'UPDATE email_delivery SET status = ?, error = ?, updatedAt = ?' . ($final ? ', payload = NULL' : '') . " WHERE id = ? AND status = 'PENDING'",
                     [$final ? 'FAILED' : 'PENDING', mb_substr($exception->getMessage(), 0, 2000), LocalTime::toDatabase($now), $id],
                 );
                 $report['failed']++;

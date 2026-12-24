@@ -57,6 +57,10 @@ explication l’emporte, même si elle est plus longue.
 | Désactiver le groupe                                      | Cacher le groupe du site                           |
 | Données et confidentialité                                | Fichiers et sauvegardes                            |
 | visitId                                                   | La même visite (sur le site public : rendez-vous)  |
+| E-mail reçu, délivré                                      | Parti                                              |
+| SKIPPED                                                   | Non envoyé                                         |
+| Admin, vous (auteur d’un changement)                      | L’institut                                         |
+| Échec déjà renvoyé                                        | Renvoyé                                            |
 
 Restent tels quels parce qu’ils appartiennent au français courant et que
 l’interface les enseigne d’elle-même : rendez-vous, prestation, créneau, soin,

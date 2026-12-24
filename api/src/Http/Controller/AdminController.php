@@ -231,7 +231,7 @@ final readonly class AdminController
             ],
             'services' => Row::string($row, 'status') === 'CONFIRMED' ? ServiceOptions::forAppointment($pdo, Row::string($row, 'serviceId')) : [],
             'visit' => $this->otherServices($pdo, Row::nullableString($row, 'visitId'), Row::string($row, 'id')),
-            'emailDeliveries' => AdminEmails::deliveries($pdo, Row::string($row, 'id'), 5),
+            'emailDeliveries' => AdminEmails::forAppointment($pdo, Row::string($row, 'id')),
         ]);
     }
 
