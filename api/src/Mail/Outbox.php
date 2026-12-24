@@ -7,6 +7,7 @@ namespace Arbeaute\Mail;
 use Arbeaute\Config;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\Visit;
 use Arbeaute\Support\Id;
@@ -111,13 +112,16 @@ final class Outbox
                 $visitId = ($key[1] ?? '') === 'visit' ? $key[2] ?? null : null;
                 $valid = $visitId === null ? self::reminderStillValid($pdo, $row, $now) : self::visitReminderStillValid($pdo, $row, $visitId, $now);
                 if (!$valid) {
-                    // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
-                    $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
-                    // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
-                    $startsAt = Row::nullableString($row, 'appointmentStartsAt');
-                    if ($deleted === 1 && $visitId !== null) {
-                        ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
-                    }
+                    // Supprimer et refaire vont ensemble : une panne entre les deux perdrait le rappel.
+                    Transaction::run($pdo, static function (PDO $pdo) use ($row, $id, $attempts, $visitId, $config, $now): void {
+                        // Annulé, déplacé ou déjà passé : un rappel faux est pire que pas de rappel.
+                        $deleted = Sql::run($pdo, "DELETE FROM email_delivery WHERE id = ? AND status = 'PENDING' AND attempts = ?", [$id, $attempts])->rowCount();
+                        // Une visite qui a changé est refaite ; seul celui qui a supprimé la remet en file.
+                        $startsAt = Row::nullableString($row, 'appointmentStartsAt');
+                        if ($deleted === 1 && $visitId !== null) {
+                            ScheduledMail::queueVisitReminder($pdo, $config, $visitId, $now, $startsAt === null ? null : LocalTime::fromDatabase($startsAt));
+                        }
+                    });
                     continue;
                 }
             }

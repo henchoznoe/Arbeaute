@@ -110,8 +110,8 @@ final class Templates
     }
 
     /**
-     * Les soins annulés au même instant, puis ce qui reste de la visite. Un
-     * soin seul donne le message d'une annulation ordinaire.
+     * Les soins annulés au même instant. S'il en reste, le message parle de
+     * soins, pas du rendez-vous, et dit d'abord ce qui est gardé.
      *
      * @param non-empty-list<AppointmentMail> $cancelled
      * @param list<AppointmentMail> $kept
@@ -123,20 +123,26 @@ final class Templates
         $lines = count($cancelled) === 1 ? [$first['serviceLabel']] : array_map(self::timedLabel(...), $cancelled);
         // Sans accord à faire : les soins sont masculins ou féminins.
         $keptLabels = array_map(static fn (array $data): string => "{$data['serviceLabel']} à " . LocalTime::formatSlotTime($data['startsAt']), $kept);
-        $notes = $kept === [] ? [] : ['Vous gardez : ' . implode(', ', $keptLabels) . '.'];
+        [$subject, $title] = match (true) {
+            $kept === [] => ['Rendez-vous annulé', 'Votre rendez-vous est annulé'],
+            count($cancelled) === 1 => ['Soin annulé', 'Votre soin est annulé'],
+            default => ['Soins annulés', 'Vos soins sont annulés'],
+        };
+        $notes = [];
         if (array_filter($cancelled, static fn (array $data): bool => isset($data['package'])) !== []) {
             $notes[] = 'Arzu doit encore décider si cette séance est rendue à votre forfait. Vous verrez les séances qui vous restent dans « Mes rendez-vous ».';
         }
 
         return self::compose(
             $site,
-            'Rendez-vous annulé : ' . self::shortMoment($first['startsAt']),
+            "{$subject} : " . self::shortMoment($first['startsAt']),
             self::greeting($first),
-            'Votre rendez-vous est annulé',
+            $title,
             'gone',
             ['when' => self::moment($first['startsAt']), 'lines' => $lines],
             $notes,
             [['label' => 'Prendre un autre rendez-vous', 'url' => $site . '/reservation']],
+            lead: $kept === [] ? null : 'Vous gardez : ' . implode(', ', $keptLabels) . '.',
         );
     }
 
@@ -514,7 +520,7 @@ final class Templates
 
     /**
      * Le texte et le HTML sortent des mêmes données : ils ne peuvent pas se
-     * contredire.
+     * contredire. `$lead` se lit entre le titre et le bloc.
      *
      * @param 'taken'|'waiting'|'gone'|'plain' $kind
      * @param Card $card
@@ -522,12 +528,12 @@ final class Templates
      * @param list<Action> $actions
      * @return Mail
      */
-    private static function compose(string $site, string $subject, string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner = false): array
+    private static function compose(string $site, string $subject, string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner = false, ?string $lead = null): array
     {
         return [
             'subject' => $subject,
-            'text' => self::text($greeting, $title, $kind, $card, $notes, $actions, $forOwner),
-            'html' => self::html($site, $greeting, $title, $kind, $card, $notes, $actions, $forOwner),
+            'text' => self::text($greeting, $title, $lead, $kind, $card, $notes, $actions, $forOwner),
+            'html' => self::html($site, $greeting, $title, $lead, $kind, $card, $notes, $actions, $forOwner),
         ];
     }
 
@@ -536,7 +542,7 @@ final class Templates
      * @param list<string> $notes
      * @param list<Action> $actions
      */
-    private static function text(string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
+    private static function text(string $greeting, string $title, ?string $lead, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
     {
         $block = [
             ...(isset($card['when']) ? [mb_ucfirst($card['when'])] : []),
@@ -549,7 +555,7 @@ final class Templates
         ];
         $links = array_map(static fn (array $action): string => $action['label'] . ' : ' . (string) preg_replace('/^tel:/', '', $action['url']), $actions);
         $footer = $forOwner ? Contact::NAME : Contact::NAME . "\n" . Contact::ADDRESS . "\n" . Contact::PHONE . "\nUne question ? Répondez à cet e-mail.";
-        $parts = ["Bonjour {$greeting},", $title . '.', implode("\n", $block), ...$notes, implode("\n", $links), $footer];
+        $parts = ["Bonjour {$greeting},", $title . '.', ...($lead === null ? [] : [$lead]), implode("\n", $block), ...$notes, implode("\n", $links), $footer];
 
         return implode("\n\n", $parts);
     }
@@ -562,7 +568,7 @@ final class Templates
      * @param list<string> $notes
      * @param list<Action> $actions
      */
-    private static function html(string $site, string $greeting, string $title, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
+    private static function html(string $site, string $greeting, string $title, ?string $lead, string $kind, array $card, array $notes, array $actions, bool $forOwner): string
     {
         $p = static fn (string $html, string $style = ''): string => "<p style=\"margin:0;{$style}\">{$html}</p>";
         $struck = $kind === 'gone' ? 'text-decoration:line-through;color:' . self::MUTED . ';' : '';
@@ -630,7 +636,7 @@ final class Templates
         ' . $p(self::e(Contact::NAME), 'padding-bottom:28px;font-family:' . self::SERIF . ';font-size:22px') . '
         ' . $knot . $p('Bonjour ' . self::e($greeting) . ',') . '
         <h1 style="margin:4px 0 20px;font-family:' . self::SERIF . ';font-size:28px;font-weight:400;line-height:1.2">' . self::e($title) . '</h1>
-        ' . $block . $body . '
+        ' . ($lead === null ? '' : $p(self::e($lead), 'padding-bottom:20px;font-weight:600')) . $block . $body . '
         <div style="padding-top:24px">' . $buttons . '</div>
         ' . $p($footer, 'margin-top:26px;padding-top:18px;border-top:1px solid ' . self::LINE . ';font-size:14px;color:' . self::MUTED) . '
       </td></tr></table>

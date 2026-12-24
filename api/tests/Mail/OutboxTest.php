@@ -138,6 +138,56 @@ final class OutboxTest extends DatabaseTestCase
         self::assertSame(1, $this->rowCount('email_delivery'));
     }
 
+    public function testRebuildsAReminderWhenAServiceIsReplacedBeforeSending(): void
+    {
+        $this->visit('v1', ['a' => ['2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000'], 'b' => ['2026-08-17 06:30:00.000', '2026-08-17 07:00:00.000']]);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+        $this->service('cils', ['categoryId' => 'cat']);
+        $this->pdo->exec("UPDATE appointment SET serviceId = 'cils', serviceNameSnapshot = 'Cils' WHERE id = 'b'");
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+
+        self::assertCount(1, $this->mailer->sent);
+        self::assertStringContainsString('08:30 Visage — Cils', $this->mailer->sent[0]['text']);
+        self::assertStringNotContainsString('08:30 Visage — Soin', $this->mailer->sent[0]['text']);
+    }
+
+    public function testRemindsOnlyTheNewPersonOfAReassignedVisit(): void
+    {
+        $this->visit('v1', ['a' => ['2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000'], 'b' => ['2026-08-17 06:30:00.000', '2026-08-17 07:00:00.000']]);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+        $this->pdo->exec("UPDATE appointment SET customerFirstName = 'Zoé', customerEmail = 'zoe@example.ch'");
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+
+        self::assertSame(['zoe@example.ch'], array_column($this->mailer->sent, 'to'));
+        self::assertStringContainsString('Bonjour Zoé,', $this->mailer->sent[0]['text']);
+        self::assertSame(0, $this->rowCount('email_delivery', "recipient = 'a@example.ch'"));
+    }
+
+    public function testKeepsAStaleReminderWhenItsReplacementCannotBeQueued(): void
+    {
+        $this->visit('v1', ['a' => ['2026-08-17 08:00:00.000', '2026-08-17 08:30:00.000'], 'b' => ['2026-08-17 08:30:00.000', '2026-08-17 09:00:00.000']]);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+        $this->pdo->exec("UPDATE appointment SET status = 'CANCELLED' WHERE id = 'b'");
+        // Un octet invalide dans l'adresse du site empêche d'écrire le nouveau message.
+        $broken = new Config('test', "https://\xff.test", 'test', mailHost: 'smtp.test');
+
+        try {
+            Outbox::drain($this->pdo, $this->mailer, $broken, $this->now);
+            self::fail('La remise en file aurait dû échouer.');
+        } catch (\JsonException) {
+        }
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'PENDING'"));
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        self::assertCount(1, $this->mailer->sent);
+        self::assertStringNotContainsString('10:30', $this->mailer->sent[0]['text']);
+    }
+
     /** Même arrivée : le message refait part même à moins de deux heures du soin. */
     public function testKeepsTheReminderOfAnUnchangedArrivalRebuiltLate(): void
     {

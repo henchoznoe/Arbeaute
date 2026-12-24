@@ -86,6 +86,7 @@ final class AdminEmailsApiTest extends ApiTestCase
         self::assertStringContainsString('08:00 Visage — Soin', $text);
         self::assertStringContainsString('08:30 Visage — Soin', $text);
         self::assertStringNotContainsString('09:00', $text);
-        self::assertMatchesRegularExpression('/Vous gardez : .+ à 09:30\\./u', $text);
+        self::assertSame('Soins annulés : lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertMatchesRegularExpression('/Vos soins sont annulés\\.\\s+Vous gardez : .+ à 09:30\\./u', $text);
     }
 }

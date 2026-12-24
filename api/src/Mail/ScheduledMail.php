@@ -93,14 +93,14 @@ final class ScheduledMail
     }
 
     /**
-     * Ce qu'un rappel de visite annonce ; s'il change avant l'envoi, le message
-     * est refait.
+     * Ce qu'un rappel de visite annonce, et à qui ; si l'un change avant
+     * l'envoi, le message est refait.
      *
      * @param list<Appointment> $members
      */
     public static function visitSignature(array $members): string
     {
-        return implode(',', array_map(static fn (Appointment $member): string => $member->id . '@' . LocalTime::toIso($member->startsAt), $members));
+        return implode(',', array_map(static fn (Appointment $member): string => implode('@', [$member->id, $member->serviceId, LocalTime::toIso($member->startsAt), $member->customerEmail]), $members));
     }
 
     /**

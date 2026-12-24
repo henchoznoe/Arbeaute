@@ -186,12 +186,23 @@ final class TemplatesTest extends TestCase
     {
         [$first, $second] = self::visit('2026-08-10', null)['services'];
         $partial = Templates::visitCancelled([$first], [$second], self::SITE);
-        self::assertSame('Rendez-vous annulé : lundi 10 août à 08:00', $partial['subject']);
+        self::assertSame('Soin annulé : lundi 10 août à 08:00', $partial['subject']);
+        self::assertBothSay('Votre soin est annulé', $partial);
         self::assertBothSay('Vous gardez : Visage — Sourcils à 08:30.', $partial);
+        self::assertStringNotContainsStringIgnoringCase('rendez-vous est annulé', $partial['text'] . $partial['html']);
+        // Ce qui reste se lit avant ce qui part.
+        foreach (['text', 'html'] as $part) {
+            self::assertLessThan(strpos($partial[$part], 'Lundi 10 août 2026'), strpos($partial[$part], 'Vous gardez'), $part);
+        }
+        $two = Templates::visitCancelled([$first, $second], [self::service('2026-08-10T07:00:00.000Z', 'Visage — Cils')], self::SITE);
+        self::assertSame('Soins annulés : lundi 10 août à 08:00', $two['subject']);
+        self::assertBothSay('Vos soins sont annulés', $two);
         $whole = Templates::visitCancelled([$first, $second], [], self::SITE);
         self::assertBothSay('08:00 Visage — Soin éclat', $whole);
         self::assertBothSay('08:30 Visage — Sourcils', $whole);
         self::assertStringNotContainsString('Vous gardez', $whole['text'] . $whole['html']);
+        self::assertSame('Rendez-vous annulé : lundi 10 août à 08:00', $whole['subject']);
+        self::assertBothSay('Votre rendez-vous est annulé', $whole);
     }
 
     /** @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string} */
