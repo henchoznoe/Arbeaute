@@ -112,10 +112,17 @@ final class PublicApiTest extends ApiTestCase
     public function testRefusesUnbookableOrMalformedChoices(): void
     {
         $this->service('old', ['categoryId' => 'cat', 'isArchived' => 1]);
+        // Courts et réservables : à quatre, seul leur nombre peut les refuser.
+        foreach (['court1', 'court2', 'court3', 'court4'] as $id) {
+            $this->service($id, ['categoryId' => 'cat', 'durationMinutes' => 15]);
+        }
+        foreach (['court1,court2,court3', 'court4'] as $services) {
+            self::assertNotSame([], self::arrayAt(self::json($this->call('GET', "/api/availability?from=2026-08-10&services={$services}")), 'days.2026-08-10.slots'));
+        }
         $queries = [
             'services=svc,old',
             'services=svc,svc',
-            'services=svc,sourcils,a,b',
+            'services=court1,court2,court3,court4',
             'services=',
             'services[]=svc',
             'services=svc&vouchers=svc',

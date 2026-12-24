@@ -120,7 +120,10 @@ final class Visit
     }
 
     /**
-     * Soins confirmés de la même visite, par heure ; lui-même s'il est seul.
+     * Soins confirmés de la même visite, par heure. Un soin annulé ou manqué n'y
+     * est pas, même celui passé en argument : la liste est vide s'il n'en reste
+     * aucun. Un rendez-vous sans visite est rendu tel quel, quel que soit son
+     * état, et `$forUpdate` ne le verrouille pas.
      *
      * @return list<Appointment>
      */
