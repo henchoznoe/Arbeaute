@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Arbeaute\Tests\Mail;
 
 use Arbeaute\Config;
+use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Mail\Outbox;
 use Arbeaute\Mail\ScheduledMail;
 use Arbeaute\Mail\SmtpMailer;
 use Arbeaute\Notifications\MailNotifier;
 use Arbeaute\Reservation\Appointment;
+use Arbeaute\Reservation\LateRequest;
 use Arbeaute\Tests\Database\DatabaseTestCase;
 use Arbeaute\Tests\Support\FakeMailer;
 use Arbeaute\Tests\Support\FixedClock;
@@ -82,7 +84,9 @@ final class OutboxTest extends DatabaseTestCase
         self::assertSame(['a@example.ch'], array_column($this->mailer->sent, 'to'));
         self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
         self::assertStringContainsString('Bonjour Léa,', $this->mailer->sent[0]['text']);
-        self::assertSame(0, $this->rowCount('email_delivery', "appointmentId = 'rdv2'"));
+        // Le rappel devenu faux garde une trace, sans corps et sans bloquer un nouveau rappel.
+        self::assertSame(1, $this->rowCount('email_delivery', "appointmentId = 'rdv2'"));
+        self::assertSame(1, $this->rowCount('email_delivery', "appointmentId = 'rdv2' AND status = 'SKIPPED' AND payload IS NULL AND deduplicationKey IS NULL"));
     }
 
     public function testWeeklyDigestCountsRealisedVisitsOncePerWeek(): void
@@ -135,7 +139,47 @@ final class OutboxTest extends DatabaseTestCase
         self::assertCount(1, $this->mailer->sent);
         self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:30', $this->mailer->sent[0]['subject']);
         self::assertStringNotContainsString('08:00', $this->mailer->sent[0]['text']);
-        self::assertSame(1, $this->rowCount('email_delivery'));
+        self::assertSame(1, $this->rowCount('email_delivery', "status <> 'SKIPPED'"));
+    }
+
+    public function testRebuildsAReminderAtTheSameHourDespiteTheSkippedOne(): void
+    {
+        $this->visit('v1', ['a' => ['2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000'], 'b' => ['2026-08-17 06:30:00.000', '2026-08-17 07:00:00.000']]);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+        $this->pdo->exec("UPDATE appointment SET status = 'CANCELLED' WHERE id = 'b'");
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+
+        self::assertCount(1, $this->mailer->sent);
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'SKIPPED'"));
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'SENT'"));
+    }
+
+    public function testKnowsWhichCustomerEachMessageIsFor(): void
+    {
+        $this->customer('cus', 'a@example.ch');
+        foreach (['rdv' => '06', 'rdv2' => '08'] as $id => $hour) {
+            $this->appointment($id, "2026-08-17 {$hour}:00:00.000", "2026-08-17 {$hour}:30:00.000", ['customerId' => 'cus', 'customerEmail' => 'a@example.ch']);
+        }
+        $pdo = $this->pdo;
+        $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
+        [$first, $second] = array_map(fn (string $id): Appointment => Appointment::find($this->pdo, $id) ?? self::fail(), ['rdv', 'rdv2']);
+        $request = new LateRequest('dem', 'svc', 'cus', new DateTimeImmutable('2026-08-17T06:00:00.000Z'), 'Soin', 'Visage', 9_000, 30, 0, 0, null, false, null, 'PENDING', null, null);
+
+        $notifier->appointmentConfirmed($first);
+        $notifier->appointmentSeriesConfirmed([$first, $second]);
+        $notifier->lateRequestSubmitted($request, 'a@example.ch', 'Léa', 'Dupont', '079 000 00 00');
+        $notifier->lateRequestDeclined($request, 'a@example.ch', 'Léa', 'Dupont', null);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+        ScheduledMail::queueWeeklyDigest($this->pdo, self::config(), $this->now);
+
+        $customers = [];
+        foreach (Sql::rows($this->pdo, 'SELECT DISTINCT kind, customerId FROM email_delivery') as $row) {
+            $customers[Row::string($row, 'kind')] = $row['customerId'];
+        }
+        ksort($customers);
+        self::assertSame(['APPOINTMENT_REMINDER' => 'cus', 'BOOKING_CONFIRMATION' => 'cus', 'LATE_REQUEST_DECLINED' => 'cus', 'LATE_REQUEST_RECEIVED' => 'cus', 'LATE_REQUEST_SUBMITTED' => null, 'WEEKLY_DIGEST' => null], $customers);
     }
 
     public function testRebuildsAReminderWhenAServiceIsReplacedBeforeSending(): void
@@ -164,7 +208,7 @@ final class OutboxTest extends DatabaseTestCase
 
         self::assertSame(['zoe@example.ch'], array_column($this->mailer->sent, 'to'));
         self::assertStringContainsString('Bonjour Zoé,', $this->mailer->sent[0]['text']);
-        self::assertSame(0, $this->rowCount('email_delivery', "recipient = 'a@example.ch'"));
+        self::assertSame(0, $this->rowCount('email_delivery', "recipient = 'a@example.ch' AND status <> 'SKIPPED'"));
     }
 
     public function testKeepsAStaleReminderWhenItsReplacementCannotBeQueued(): void
@@ -215,7 +259,7 @@ final class OutboxTest extends DatabaseTestCase
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
 
         self::assertSame([], $this->mailer->sent);
-        self::assertSame(0, $this->rowCount('email_delivery'));
+        self::assertSame(0, $this->rowCount('email_delivery', "status <> 'SKIPPED'"));
     }
 
     public function testDropsTheReminderOfAFullyCancelledVisit(): void
@@ -227,7 +271,7 @@ final class OutboxTest extends DatabaseTestCase
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
 
         self::assertSame([], $this->mailer->sent);
-        self::assertSame(0, $this->rowCount('email_delivery'));
+        self::assertSame(0, $this->rowCount('email_delivery', "status <> 'SKIPPED'"));
     }
 
     public function testDoesNotRemindForTheRestOfAVisitStartingSoon(): void
