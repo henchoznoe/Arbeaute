@@ -6,6 +6,7 @@ import {
   useLoaderData,
 } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
+import { JsonLd } from '@/components/seo/json-ld'
 import { Button } from '@/components/ui/button'
 import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
@@ -13,6 +14,8 @@ import { loadCatalog } from '@/lib/catalog/catalog.server'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import {
   buildServiceMetaDescription,
+  buildServiceTitle,
+  createServiceJsonLd,
   findServiceBySlug,
 } from '@/lib/catalog/service-page'
 import { createPageMetadata } from '@/lib/config/seo'
@@ -55,15 +58,8 @@ export const meta = ({
   const { service, category } = found
   const serviceLabel = formatServiceLabel(service.name, category.name)
   return createPageMetadata({
-    title: serviceLabel,
-    description: buildServiceMetaDescription({
-      serviceName: service.name,
-      categoryName: category.name,
-      description: service.description,
-      durationMinutes: service.durationMinutes,
-      priceCents: service.priceCents,
-      priceNote: service.priceNote,
-    }),
+    title: buildServiceTitle(service, category),
+    description: buildServiceMetaDescription(service, category),
     path: `/prestations/${slug}`,
     image: service.imageUrl
       ? {
@@ -80,6 +76,7 @@ const ServiceDetailPage = () => {
 
   return (
     <PublicShell>
+      <JsonLd data={createServiceJsonLd(service, category)} />
       <article>
         <section className="px-5 pt-22 pb-14 sm:px-8 md:pt-28 md:pb-20 lg:px-6">
           <div className="mx-auto max-w-6xl">

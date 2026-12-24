@@ -8,7 +8,7 @@ import { contact } from '@/lib/constants/contact'
 
 export const meta = () =>
   createPageMetadata({
-    title: 'Nos prestations',
+    title: 'Prestations et prix à Bulle',
     description:
       'Épilation laser, soins du visage, onglerie, microblading, endosphères : toutes les prestations de l’institut Arbeauté à Bulle, avec leurs tarifs et leurs durées.',
     path: '/prestations',

@@ -6,7 +6,7 @@ import { createPageMetadata } from '@/lib/config/seo'
 
 export const meta = () =>
   createPageMetadata({
-    title: 'Forfaits de soins',
+    title: 'Forfaits de soins à Bulle',
     description:
       'Découvrez les forfaits de plusieurs séances proposés par Arbeauté à Bulle, réservables en ligne et payables sur place.',
     path: '/forfaits',

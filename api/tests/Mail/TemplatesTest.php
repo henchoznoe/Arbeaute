@@ -94,6 +94,8 @@ final class TemplatesTest extends TestCase
         self::assertSame('Rendez-vous annulé : lundi 17 août à 13:30', $cancelled['subject']);
         self::assertBothSay('Lundi 17 août 2026 à 13:30', $cancelled);
         self::assertStringNotContainsString('Ajouter à mon agenda', $cancelled['text']);
+        // Le lien vers la fiche Google porte des « & » : ils s'échappent dans le HTML.
+        self::assertStringContainsString('query=Arbeaut%C3%A9%20Bulle&amp;query_place_id=', $cancelled['html']);
         self::assertStringContainsString('Prendre un autre rendez-vous : https://www.arbeaute-bulle.ch/reservation', $cancelled['text']);
 
         $open = Templates::reminder(self::base(), new DateTimeImmutable('2026-08-14T11:30:00.000Z'), self::SITE);

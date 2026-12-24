@@ -13,7 +13,7 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 1. ~~**R1, R2** : règle d'annulation et rappels.~~ Faits.
 2. ~~**S1** : fermer l'accès aux rendez-vous d'autrui.~~ Fait.
 3. ~~**B1 à B9** : les bugs.~~ Faits.
-4. **C1, C2** : le forfait d'épilation et les textes des soins, sans code.
+4. **C1** : le forfait d'épilation, sans code.
 5. **G1 à G3** : fiche Google, ancien site et annuaires, sans code.
 6. **A2** : accepter une personne sans e-mail.
 
@@ -168,12 +168,9 @@ Se règle dans l'administration, sans développement.
       (290 CHF) y gagnent, et la description ne les cite pas. Prix à revoir, ou
       un forfait par zone. Le soin du dos à l'argile y figure sans doute par
       erreur.
-- [ ] **C2. Textes des soins.** _Lu._ **27 soins sur 38 n'ont aucune
-      description**. Conseils et contre-indications vont dans ce même texte, dont
-      les retours à la ligne s'affichent.
-      Commencer par l'épilation laser, puis le microblading, les peelings et
-      l'onglerie. Je peux préparer des brouillons ; Arzu doit valider tout ce qui
-      touche à la santé.
+- [x] **C2. Textes des soins** : les 38 soins ont un texte, installé par la
+      migration `0009`. Arzu peut les corriger dans l'administration ; à lui faire
+      confirmer, surtout ce qui touche à la santé (laser, peelings, sourcils).
 - [ ] **C3. Fautes et doublons.** _Lu._ « Réhaussement » s'écrit « Rehaussement ».
       Endosphères « Corps » et « Corps + visage » ont le même texte et la même
       photo. Trois soins n'ont pas de photo.
@@ -209,27 +206,25 @@ premier sur son nom.
 
 ### Dans le site
 
+C2, G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
+
 - [ ] **G6. Une page par famille de soins.** _Lu._ Taille M. « Épilation laser à
       Bulle » n'a aucune page : seulement une ancre dans `/prestations` et neuf
       pages presque vides. Créer `/prestations/epilation-laser`, etc., avec
       présentation, prix, questions fréquentes et liens. **Le plus gros gain
-      possible, à condition d'écrire C2.**
-- [ ] **G7. « Bulle » dans les titres.** _Lu._ Taille P. « Épilation laser —
-      Visage | Arbeauté » deviendrait « Épilation laser visage à Bulle |
-      Arbeauté ». Même chose pour « Nos prestations » et « Forfaits de soins ».
-- [ ] **G8. Descriptions de page.** _Lu._ Taille P. Les 27 soins sans texte
-      partagent la même phrase vide. L'épilation diélectrique annonce « 1 min,
-      2 CHF / min ».
-- [ ] **G9. Lien vers la bonne fiche Maps.** _Lu._ Taille P. « Itinéraire », la
-      carte et les données de l'institut visent l'adresse « Rue du Marché 25 »,
-      sans nom ni avis. La fiche Arbeauté existe et porte désormais l'adresse
-      « Place du marché 25 » (identifiant `ChIJadVPbANjjkcRRCAGUiDOG2E`).
+      possible**, les textes de C2 étant écrits.
+- [x] **G7. « Bulle » dans les titres** : « Épilation laser visage à Bulle |
+      Arbeauté », de même pour les prestations, les forfaits, l'institut et le
+      contact.
+- [x] **G8. Descriptions de page** : un soin sans texte prend celui de son groupe,
+      et un soin à la minute n'annonce plus « 1 min ».
+- [x] **G9. Lien vers la bonne fiche Maps** : itinéraire, carte, e-mails et données
+      de l'institut visent la fiche Arbeauté et ses avis.
 - [ ] **G10. Adresses maladroites.** _Lu._ Taille M. `corps-copie` et
       `epilation-dielectrique-tarif` : l'adresse d'une copie ne suit pas son
       nouveau nom. Les corriger avec une redirection de l'ancienne.
-- [ ] **G11. Données structurées des soins.** _Lu._ Taille P. Ajouter le soin, son
-      prix et le fil d'Ariane. Ne pas baliser les avis de l'institut : Google
-      n'affiche pas les étoiles qu'un commerce se donne à lui-même.
+- [x] **G11. Données structurées des soins** : le soin, son prix et le fil d'Ariane.
+      Pas d'avis : Google n'affiche pas les étoiles qu'un commerce se donne.
 - [ ] **G12. Mesurer les visites.** _Lu._ Taille M. Aucune statistique : impossible
       de savoir ce qui amène des réservations. Un outil sans cookie suffit ; la
       politique de confidentialité est à adapter.
