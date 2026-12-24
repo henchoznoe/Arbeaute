@@ -55,11 +55,11 @@ final class AdminAppointments
     {
         $current = $appointmentId === null ? null : Appointment::find($pdo, $appointmentId);
         $service = self::service($pdo, $serviceId, $current) ?? throw new AdminException(AdminException::SERVICE_NOT_FOUND);
-        $occupied = self::occupied($startsAt, $service);
-        $conflict = self::firstConflict($pdo, $occupied, $appointmentId);
+        $interval = self::interval($startsAt, $service);
+        $conflict = self::firstConflict($pdo, $interval, $appointmentId);
 
         return [
-            'insidePublicHours' => self::insidePublicOpening($pdo, $occupied),
+            'insidePublicHours' => self::insidePublicOpening($pdo, $interval),
             'conflictTime' => $conflict === null ? null : LocalTime::formatSlotTime($conflict),
         ];
     }
@@ -87,8 +87,8 @@ final class AdminAppointments
                     throw new AdminException(AdminException::SERVICE_NOT_FOUND);
                 }
 
-                $occupied = self::occupied($input['startsAt'], $service);
-                $conflict = self::firstConflict($pdo, $occupied, $input['appointmentId']);
+                $interval = self::interval($input['startsAt'], $service);
+                $conflict = self::firstConflict($pdo, $interval, $input['appointmentId']);
                 if ($conflict !== null && !$input['acknowledgeOverlap']) {
                     throw new AdminException(AdminException::OVERLAP, LocalTime::formatSlotTime($conflict));
                 }
@@ -110,8 +110,6 @@ final class AdminAppointments
                         'serviceName' => $service['name'],
                         'priceCents' => $service['priceCents'],
                         'durationMinutes' => $service['durationMinutes'],
-                        'preparationMinutes' => $service['preparationMinutes'],
-                        'cleanupMinutes' => $service['cleanupMinutes'],
                         'startsAt' => $input['startsAt'],
                         'firstName' => $input['firstName'],
                         'lastName' => $input['lastName'],
@@ -141,16 +139,15 @@ final class AdminAppointments
                 $before = $current;
                 // Changer l'heure ici fait sortir le soin de sa visite.
                 $visitId = $input['startsAt'] == $before->startsAt ? $before->visitId : null;
-                $bounds = AppointmentWriter::bounds($input['startsAt'], $service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']);
+                $bounds = AppointmentWriter::bounds($input['startsAt'], $service['durationMinutes']);
                 Sql::run(
                     $pdo,
                     'UPDATE appointment SET serviceId = ?, customerId = ?, serviceNameSnapshot = ?, servicePriceCents = ?, serviceDurationMinutes = ?,
-                        preparationMinutes = ?, cleanupMinutes = ?, startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
+                        startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
                         customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?, visitId = ?
                      WHERE id = ?',
                     [
                         $service['id'], $customer->id, $service['name'], $service['priceCents'], $service['durationMinutes'],
-                        $service['preparationMinutes'], $service['cleanupMinutes'],
                         $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
                         $input['firstName'], $input['lastName'], Customers::searchName($input['firstName'], $input['lastName']),
                         $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0, $visitId,
@@ -242,7 +239,7 @@ final class AdminAppointments
      * Les dates d'une répétition et leurs réserves, sans rien écrire.
      *
      * @param array{serviceId: string, customerPackageId: ?string, date: string, minute: int, occurrenceCount: int, intervalWeeks: int} $input
-     * @return array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, occupiedStartsAtTime: string, occupiedEndsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}
+     * @return array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}
      */
     public static function previewSeries(PDO $pdo, array $input): array
     {
@@ -283,8 +280,6 @@ final class AdminAppointments
                         'serviceName' => $service['name'],
                         'priceCents' => $service['priceCents'],
                         'durationMinutes' => $service['durationMinutes'],
-                        'preparationMinutes' => $service['preparationMinutes'],
-                        'cleanupMinutes' => $service['cleanupMinutes'],
                         'startsAt' => $startsAt,
                         'firstName' => $input['firstName'],
                         'lastName' => $input['lastName'],
@@ -431,7 +426,7 @@ final class AdminAppointments
         return (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
             [],
             $serviceId,
-            new ServiceTimings($service['durationMinutes'], $service['preparationMinutes'], $service['cleanupMinutes']),
+            new ServiceTimings($service['durationMinutes']),
             $fromDateKey,
             $toDateKey,
             $now,
@@ -503,7 +498,7 @@ final class AdminAppointments
 
     /**
      * @param array{serviceId: string, customerPackageId: ?string, date: string, minute: int, occurrenceCount: int, intervalWeeks: int} $input
-     * @return array{preview: array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, occupiedStartsAtTime: string, occupiedEndsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}, service: array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}, startsAt: list<DateTimeImmutable>}
+     * @return array{preview: array{occurrences: list<array{index: int, date: string, time: string, endsAtTime: string, conflictTime: string|null, outsidePublicHours: bool}>, conflictCount: int, outsidePublicHoursCount: int}, service: array{id: string, name: string, priceCents: int, durationMinutes: int, isArchived: bool}, startsAt: list<DateTimeImmutable>}
      */
     private static function validateSeries(PDO $pdo, array $input): array
     {
@@ -522,17 +517,15 @@ final class AdminAppointments
 
         $occurrences = [];
         foreach ($startsAt as $index => $start) {
-            $occupied = self::occupied($start, $service);
-            $conflict = self::firstConflict($pdo, $occupied, null);
+            $interval = self::interval($start, $service);
+            $conflict = self::firstConflict($pdo, $interval, null);
             $occurrences[] = [
                 'index' => $index + 1,
                 'date' => LocalTime::localDateKey($start),
                 'time' => LocalTime::formatSlotTime($start),
                 'endsAtTime' => LocalTime::formatSlotTime($start->modify(sprintf('+%d seconds', $service['durationMinutes'] * self::MINUTE))),
-                'occupiedStartsAtTime' => LocalTime::formatSlotTime($occupied['start']),
-                'occupiedEndsAtTime' => LocalTime::formatSlotTime($occupied['end']),
                 'conflictTime' => $conflict === null ? null : LocalTime::formatSlotTime($conflict),
-                'outsidePublicHours' => !self::insidePublicOpening($pdo, $occupied),
+                'outsidePublicHours' => !self::insidePublicOpening($pdo, $interval),
             ];
         }
 
@@ -585,11 +578,11 @@ final class AdminAppointments
      * Le soin du catalogue. Un rendez-vous qui garde son soin garde aussi le
      * nom, le prix et les durées promis à la réservation.
      *
-     * @return array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}|null
+     * @return array{id: string, name: string, priceCents: int, durationMinutes: int, isArchived: bool}|null
      */
     private static function service(PDO $pdo, string $serviceId, ?Appointment $current = null): ?array
     {
-        $row = Sql::rows($pdo, 'SELECT id, name, priceCents, durationMinutes, preparationMinutes, cleanupMinutes, isArchived FROM service WHERE id = ?', [$serviceId])[0] ?? null;
+        $row = Sql::rows($pdo, 'SELECT id, name, priceCents, durationMinutes, isArchived FROM service WHERE id = ?', [$serviceId])[0] ?? null;
 
         if ($row === null) {
             return null;
@@ -601,35 +594,33 @@ final class AdminAppointments
             'name' => $booked->serviceName ?? Row::string($row, 'name'),
             'priceCents' => $booked->priceCents ?? Row::int($row, 'priceCents'),
             'durationMinutes' => $booked->durationMinutes ?? Row::int($row, 'durationMinutes'),
-            'preparationMinutes' => $booked->preparationMinutes ?? Row::int($row, 'preparationMinutes'),
-            'cleanupMinutes' => $booked->cleanupMinutes ?? Row::int($row, 'cleanupMinutes'),
             'isArchived' => Row::bool($row, 'isArchived'),
         ];
     }
 
     /**
-     * @param array{durationMinutes: int, preparationMinutes: int, cleanupMinutes: int} $service
+     * @param array{durationMinutes: int} $service
      * @return array{start: DateTimeImmutable, end: DateTimeImmutable}
      */
-    private static function occupied(DateTimeImmutable $startsAt, array $service): array
+    private static function interval(DateTimeImmutable $startsAt, array $service): array
     {
         return [
-            'start' => $startsAt->modify(sprintf('-%d seconds', $service['preparationMinutes'] * self::MINUTE)),
-            'end' => $startsAt->modify(sprintf('+%d seconds', ($service['durationMinutes'] + $service['cleanupMinutes']) * self::MINUTE)),
+            'start' => $startsAt,
+            'end' => $startsAt->modify(sprintf('+%d seconds', $service['durationMinutes'] * self::MINUTE)),
         ];
     }
 
     /**
      * Le début du premier rendez-vous confirmé qui chevauche, ou `null`.
      *
-     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $occupied
+     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $interval
      */
-    private static function firstConflict(PDO $pdo, array $occupied, ?string $exceptId): ?DateTimeImmutable
+    private static function firstConflict(PDO $pdo, array $interval, ?string $exceptId): ?DateTimeImmutable
     {
         $row = Sql::rows(
             $pdo,
-            "SELECT startsAt FROM appointment WHERE status = 'CONFIRMED' AND id <> ? AND occupiedStartsAt < ? AND occupiedEndsAt > ? ORDER BY startsAt LIMIT 1",
-            [$exceptId ?? '', LocalTime::toDatabase($occupied['end']), LocalTime::toDatabase($occupied['start'])],
+            "SELECT startsAt FROM appointment WHERE status = 'CONFIRMED' AND id <> ? AND startsAt < ? AND endsAt > ? ORDER BY startsAt LIMIT 1",
+            [$exceptId ?? '', LocalTime::toDatabase($interval['end']), LocalTime::toDatabase($interval['start'])],
         )[0] ?? null;
 
         return $row === null ? null : LocalTime::fromDatabase(Row::string($row, 'startsAt'));
@@ -640,11 +631,11 @@ final class AdminAppointments
      * ouverture (horaire de la semaine ou ouverture exceptionnelle), sans
      * toucher une fermeture.
      *
-     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $occupied
+     * @param array{start: DateTimeImmutable, end: DateTimeImmutable} $interval
      */
-    private static function insidePublicOpening(PDO $pdo, array $occupied): bool
+    private static function insidePublicOpening(PDO $pdo, array $interval): bool
     {
-        $dateKey = LocalTime::localDateKey($occupied['start']);
+        $dateKey = LocalTime::localDateKey($interval['start']);
         $bounds = LocalTime::localDayBounds($dateKey);
         $openings = [];
         foreach (Sql::rows($pdo, 'SELECT startMinute, endMinute FROM weekly_availability WHERE dayOfWeek = ?', [LocalTime::localDayOfWeek($dateKey)]) as $range) {
@@ -653,12 +644,12 @@ final class AdminAppointments
         $exceptions = Sql::rows(
             $pdo,
             'SELECT type, startsAt, endsAt FROM availability_exception WHERE startsAt < ? AND endsAt > ?',
-            [LocalTime::toDatabase(max($bounds['end'], $occupied['end'])), LocalTime::toDatabase(min($bounds['start'], $occupied['start']))],
+            [LocalTime::toDatabase(max($bounds['end'], $interval['end'])), LocalTime::toDatabase(min($bounds['start'], $interval['start']))],
         );
         foreach ($exceptions as $exception) {
             $period = [LocalTime::fromDatabase(Row::string($exception, 'startsAt')), LocalTime::fromDatabase(Row::string($exception, 'endsAt'))];
             if (Row::string($exception, 'type') === 'UNAVAILABLE') {
-                if ($period[0] < $occupied['end'] && $period[1] > $occupied['start']) {
+                if ($period[0] < $interval['end'] && $period[1] > $interval['start']) {
                     return false;
                 }
             } else {
@@ -680,7 +671,7 @@ final class AdminAppointments
             }
         }
         foreach ($merged as [$start, $end]) {
-            if ($occupied['start'] >= $start && $occupied['end'] <= $end) {
+            if ($interval['start'] >= $start && $interval['end'] <= $end) {
                 return true;
             }
         }

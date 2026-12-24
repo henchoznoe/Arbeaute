@@ -14,19 +14,7 @@ export interface AdminService {
   categoryId: string | null
   name: string
   description: string | null
-  preparationAdvice: string | null
-  contraindications: string | null
-  expectedResults: string | null
-  aftercareAdvice: string | null
-  faqQuestion1: string | null
-  faqAnswer1: string | null
-  faqQuestion2: string | null
-  faqAnswer2: string | null
-  faqQuestion3: string | null
-  faqAnswer3: string | null
   durationMinutes: number
-  preparationMinutes: number
-  cleanupMinutes: number
   priceCents: number
   priceNote: string | null
   realdealsValidUntil: string | null

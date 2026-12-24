@@ -14,6 +14,7 @@ import {
 } from '@/components/admin/admin-page'
 import { AppointmentEditForm } from '@/components/admin/appointment-edit-form'
 import { AppointmentEmailStatus } from '@/components/admin/appointment-email-status'
+import { MarkerBadges } from '@/components/admin/appointment-markers'
 import { AppointmentStatusActions } from '@/components/admin/appointment-status-actions'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
@@ -48,6 +49,12 @@ const AppointmentScreen = () => {
     appointment.categoryName,
   )
   const customerPackage = appointment.package
+  const { allergies, preferences, internalNote } = appointment.customerNotes
+  const remarks = [
+    ['Sa remarque', appointment.comment],
+    ['Préférences', preferences],
+    ['Votre note', internalNote],
+  ].filter(([, value]) => value)
   const status = unusualStatus[appointment.status]
   const confirmed = appointment.status === 'CONFIRMED'
   /** Ce qu'un geste sur toute la visite touche, celui-ci compris. */
@@ -97,10 +104,30 @@ const AppointmentScreen = () => {
           {customerPackage.sessionCount}
         </p>
       ) : null}
-      {appointment.comment ? (
-        <p className="mt-5 rounded-lg bg-brand-subtle px-4 py-3.5 leading-relaxed whitespace-pre-wrap">
-          {appointment.comment}
-        </p>
+      {/* La remarque et les notes se lisent en entier juste dessous. */}
+      <MarkerBadges
+        className="mt-3"
+        markers={{
+          ...appointment.markers,
+          allergies: false,
+          comment: false,
+          notes: false,
+        }}
+      />
+      {allergies ? (
+        <Notice tone="danger" className="mt-5">
+          <strong className="font-medium">Allergies :</strong> {allergies}
+        </Notice>
+      ) : null}
+      {remarks.length ? (
+        <dl className="mt-5 space-y-3 rounded-lg bg-brand-subtle px-4 py-3.5 leading-relaxed">
+          {remarks.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="wrap-anywhere whitespace-pre-wrap">{value}</dd>
+            </div>
+          ))}
+        </dl>
       ) : null}
       {appointment.customerEmail ? null : (
         <Notice tone="warning" className="mt-5">

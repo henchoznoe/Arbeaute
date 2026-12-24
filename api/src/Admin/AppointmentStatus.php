@@ -39,7 +39,7 @@ final class AppointmentStatus
         try {
             return Transaction::run($pdo, static function (PDO $pdo) use ($appointmentId, $target, $wholeVisit): array {
                 BookingLock::acquire($pdo);
-                $current = Sql::rows($pdo, 'SELECT id, status, customerId, occupiedStartsAt, occupiedEndsAt, allowsOverlap FROM appointment WHERE id = ? FOR UPDATE', [$appointmentId])[0] ?? null;
+                $current = Sql::rows($pdo, 'SELECT id, status, customerId, startsAt, endsAt, allowsOverlap FROM appointment WHERE id = ? FOR UPDATE', [$appointmentId])[0] ?? null;
                 if ($current === null) {
                     throw new AdminException(AdminException::NOT_FOUND);
                 }
@@ -55,8 +55,8 @@ final class AppointmentStatus
                 if ($target === self::CONFIRMED && !Row::bool($current, 'allowsOverlap')) {
                     $conflict = Sql::int(
                         $pdo,
-                        "SELECT COUNT(*) FROM appointment WHERE id <> ? AND status = 'CONFIRMED' AND occupiedStartsAt < ? AND occupiedEndsAt > ?",
-                        [$appointmentId, Row::string($current, 'occupiedEndsAt'), Row::string($current, 'occupiedStartsAt')],
+                        "SELECT COUNT(*) FROM appointment WHERE id <> ? AND status = 'CONFIRMED' AND startsAt < ? AND endsAt > ?",
+                        [$appointmentId, Row::string($current, 'endsAt'), Row::string($current, 'startsAt')],
                     );
                     if ($conflict > 0) {
                         throw new AdminException(AdminException::OVERLAP);

@@ -99,6 +99,7 @@ final class AdminData
             'nom' => static fn (array $row): string => Row::string($row, 'lastName'),
             'email' => static fn (array $row): string => Row::string($row, 'email'),
             'telephone' => static fn (array $row): string => Row::string($row, 'phone'),
+            'allergies' => static fn (array $row): string => Row::nullableString($row, 'allergies') ?? '',
             'preferences' => static fn (array $row): string => Row::nullableString($row, 'preferences') ?? '',
             'note_interne' => static fn (array $row): string => Row::nullableString($row, 'internalNote') ?? '',
             'premiere_activite' => static fn (array $row): string => self::local(Row::string($row, 'firstSeenAt')),
@@ -121,8 +122,6 @@ final class AdminData
             'slug' => static fn (array $row): string => Row::string($row, 'slug'),
             'prix_chf' => static fn (array $row): string => self::chf(Row::int($row, 'priceCents')),
             'duree_minutes' => static fn (array $row): string => (string) Row::int($row, 'durationMinutes'),
-            'preparation_minutes' => static fn (array $row): string => (string) Row::int($row, 'preparationMinutes'),
-            'rangement_minutes' => static fn (array $row): string => (string) Row::int($row, 'cleanupMinutes'),
             'reservable' => static fn (array $row): string => $bool($row['isBookable']),
             'visible' => static fn (array $row): string => $bool($row['isVisible']),
             'archivee' => static fn (array $row): string => $bool($row['isArchived']),
@@ -238,7 +237,7 @@ final class AdminData
             $appointments = Sql::run($pdo, "UPDATE appointment SET customerFirstName = NULL, customerLastName = 'Coordonnées effacées',
                 customerSearchName = 'coordonnees effacees', customerEmail = NULL, customerPhone = NULL, comment = NULL WHERE customerId = ?", [$customerId])->rowCount();
             Sql::run($pdo, "UPDATE customer SET firstName = NULL, lastName = 'Coordonnées effacées', email = ?, emailNormalized = ?, phone = ?, phoneNormalized = ?,
-                searchName = 'coordonnees effacees', internalNote = NULL, preferences = NULL, anonymizedAt = UTC_TIMESTAMP(3) WHERE id = ?",
+                searchName = 'coordonnees effacees', internalNote = NULL, preferences = NULL, allergies = NULL, anonymizedAt = UTC_TIMESTAMP(3) WHERE id = ?",
                 ["{$placeholder}@invalid.local", "{$placeholder}@invalid.local", $placeholder, $placeholder, $customerId]);
             Audit::write($pdo, 'ADMIN', 'admin', 'CUSTOMER', $customerId, 'ANONYMIZED', null, ['appointmentCount' => $appointments, 'activityCount' => $activities], ['anonymized' => true]);
 

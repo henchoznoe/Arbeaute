@@ -75,7 +75,7 @@ final class ConcurrencyTest extends DatabaseTestCase
     public function testTwoBookingsOfTheSameVisitLeaveExactlyOne(): void
     {
         $this->bookableInstitute();
-        $this->service('sourcils', ['categoryId' => 'cat', 'preparationMinutes' => 10]);
+        $this->service('sourcils', ['categoryId' => 'cat']);
 
         $script = <<<'PHP'
             require 'vendor/autoload.php';

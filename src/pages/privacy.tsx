@@ -66,11 +66,13 @@ const PrivacyPage = () => (
       <h2>Ce que l’institut peut ajouter</h2>
       <p>
         {contact.owner} peut inscrire sur votre fiche une{' '}
-        <strong>note interne</strong> et vos <strong>préférences</strong> — par
-        exemple une allergie signalée, ou un horaire qui vous convient mieux.
-        Ces deux champs ne sont visibles que dans l’administration : ils
-        n’apparaissent jamais dans l’espace « Mes rendez-vous » ni dans aucun
-        e-mail. Vous pouvez en demander la communication ou la suppression.
+        <strong>note interne</strong>, vos <strong>préférences</strong> (un
+        horaire qui vous convient mieux, par exemple) et, si vous le souhaitez,
+        vos <strong>allergies</strong>. Les allergies sont une donnée de santé :
+        elles ne servent qu’à vous soigner sans risque. Ces champs ne sont
+        visibles que dans l’administration : ils n’apparaissent jamais dans
+        l’espace « Mes rendez-vous » ni dans aucun e-mail. Vous pouvez en
+        demander la communication ou la suppression.
       </p>
       <p>
         Le site conserve par ailleurs un{' '}

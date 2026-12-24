@@ -417,7 +417,7 @@ final readonly class CustomerController
         $members = $appointment->status === 'CONFIRMED' ? Visit::ownMembers($this->services->pdo(), $appointment) : [];
         $members = $members === [] ? [$appointment] : $members;
         // Des heures qui ne suivent plus l'enchaînement prévu : « Déplacer » les
-        // resserre. L'installation et le rangement n'en font pas partie.
+        // resserre.
         $canTighten = array_map(static fn (Appointment $member): int => intdiv($member->startsAt->getTimestamp() - $members[0]->startsAt->getTimestamp(), 60), $members)
             !== Visit::offsets(array_map(static fn (Appointment $member) => $member->timingsFromSnapshot(), $members));
         $packageId = Row::nullableString($row, 'customerPackageId');

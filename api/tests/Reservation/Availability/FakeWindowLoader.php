@@ -25,8 +25,6 @@ final class FakeWindowLoader implements WindowLoader
      */
     public function __construct(
         private int $durationMinutes = 30,
-        private int $preparationMinutes = 0,
-        private int $cleanupMinutes = 0,
         private ?string $realdealsValidUntil = null,
         private ?array $weekly = null,
         private array $exceptions = [],
@@ -42,7 +40,7 @@ final class FakeWindowLoader implements WindowLoader
             return null;
         }
 
-        $timings = $request->timings ?? new ServiceTimings($this->durationMinutes, $this->preparationMinutes, $this->cleanupMinutes);
+        $timings = $request->timings ?? new ServiceTimings($this->durationMinutes);
         $validUntil = $request->timings !== null ? $request->validUntil : ($request->withRealdeals ? $this->realdealsValidUntil : null);
         $weekly = $this->weekly ?? [new WeeklyRange(1, 8 * 60, 11 * 60 + 30), new WeeklyRange(1, 13 * 60 + 30, 18 * 60 + 30)];
 

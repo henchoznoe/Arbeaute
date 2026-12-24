@@ -9,7 +9,7 @@ import { capitalizeFirst } from '@/lib/utils/format'
 import type { ConflictsResponse } from '@/pages/admin/conflicts'
 
 const ConflictsScreen = () => {
-  const { conflicts, groups, appointments } = useLoaderData<ConflictsResponse>()
+  const { groups, appointments } = useLoaderData<ConflictsResponse>()
   return (
     <AdminPage>
       <AdminPageHeader
@@ -27,11 +27,6 @@ const ConflictsScreen = () => {
           const together = appointments.filter(appointment =>
             group.includes(appointment.id),
           )
-          // Les soins ne se touchent pas, seuls l'installation ou le rangement
-          // débordent : sans cette phrase, les heures affichées semblent justes.
-          const buffersOnly = conflicts
-            .filter(conflict => group.includes(conflict.firstId))
-            .every(conflict => conflict.buffersOnly)
           return (
             <section
               key={group[0]}
@@ -44,11 +39,6 @@ const ConflictsScreen = () => {
                     )
                   : 'Plusieurs rendez-vous'}
               </h2>
-              {buffersOnly ? (
-                <p className="mt-1 leading-relaxed text-muted-foreground">
-                  Il manque le temps d’installer ou de ranger entre les deux
-                </p>
-              ) : null}
               <ul className="mt-2 divide-y">
                 {together.map(appointment => {
                   const name =

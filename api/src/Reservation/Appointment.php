@@ -22,8 +22,6 @@ final readonly class Appointment
         public ?string $categoryName,
         public int $priceCents,
         public int $durationMinutes,
-        public int $preparationMinutes,
-        public int $cleanupMinutes,
         public DateTimeImmutable $startsAt,
         public DateTimeImmutable $endsAt,
         public ?string $customerFirstName,
@@ -67,8 +65,6 @@ final readonly class Appointment
             Row::nullableString($row, 'categoryName'),
             Row::int($row, 'servicePriceCents'),
             Row::int($row, 'serviceDurationMinutes'),
-            Row::int($row, 'preparationMinutes'),
-            Row::int($row, 'cleanupMinutes'),
             LocalTime::fromDatabase(Row::string($row, 'startsAt')),
             LocalTime::fromDatabase(Row::string($row, 'endsAt')),
             Row::nullableString($row, 'customerFirstName'),
@@ -100,7 +96,7 @@ final readonly class Appointment
 
     public function timingsFromSnapshot(): Availability\ServiceTimings
     {
-        return new Availability\ServiceTimings($this->durationMinutes, $this->preparationMinutes, $this->cleanupMinutes);
+        return new Availability\ServiceTimings($this->durationMinutes);
     }
 
     public function withPreviousStartsAt(DateTimeImmutable $previous): self

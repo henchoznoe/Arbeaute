@@ -35,7 +35,7 @@ final readonly class PdoWindowLoader implements WindowLoader
             if ($row === null) {
                 return null;
             }
-            $timings = new ServiceTimings(Row::int($row, 'durationMinutes'), Row::int($row, 'preparationMinutes'), Row::int($row, 'cleanupMinutes'));
+            $timings = new ServiceTimings(Row::int($row, 'durationMinutes'));
             $validUntil = $request->withRealdeals ? Row::nullableString($row, 'realdealsValidUntil') : null;
         }
 
@@ -67,12 +67,10 @@ final readonly class PdoWindowLoader implements WindowLoader
             static fn (array $row): BookedAppointment => new BookedAppointment(
                 LocalTime::fromDatabase(Row::string($row, 'startsAt')),
                 LocalTime::fromDatabase(Row::string($row, 'endsAt')),
-                Row::int($row, 'preparationMinutes'),
-                Row::int($row, 'cleanupMinutes'),
             ),
             Sql::rows(
                 $this->pdo,
-                "SELECT startsAt, endsAt, preparationMinutes, cleanupMinutes
+                "SELECT startsAt, endsAt
                    FROM appointment
                   WHERE status = 'CONFIRMED' AND startsAt < ? AND endsAt > ?{$exclusion}",
                 [
@@ -96,10 +94,10 @@ final readonly class PdoWindowLoader implements WindowLoader
     private function bookableService(WindowRequest $request): ?array
     {
         $sql = $request->withRealdeals
-            ? 'SELECT s.durationMinutes, s.preparationMinutes, s.cleanupMinutes, s.realdealsValidUntil
+            ? 'SELECT s.durationMinutes, s.realdealsValidUntil
                  FROM service s JOIN service_category c ON c.id = s.categoryId
                 WHERE s.id = ? AND s.isBookable = 1 AND s.isArchived = 0 AND s.realdealsValidUntil >= ? AND c.isActive = 1'
-            : 'SELECT durationMinutes, preparationMinutes, cleanupMinutes, realdealsValidUntil
+            : 'SELECT durationMinutes, realdealsValidUntil
                  FROM service WHERE id = ? AND isBookable = 1 AND isArchived = 0 AND isVisible = 1';
         $parameters = $request->withRealdeals ? [$request->serviceId, $request->fromDateKey] : [$request->serviceId];
 

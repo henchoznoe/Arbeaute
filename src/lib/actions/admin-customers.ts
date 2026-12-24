@@ -54,6 +54,7 @@ export const saveAdminCustomerProfile = ({
   phone: string
   internalNote?: string
   preferences?: string
+  allergies?: string
 }): Promise<ActionResult> =>
   send(`/api/admin/customers/${encodeURIComponent(customerId)}`, input)
 

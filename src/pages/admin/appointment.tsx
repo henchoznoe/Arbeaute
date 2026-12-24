@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import type { ClientLoaderFunctionArgs } from 'react-router'
 import type { AdminServiceOption } from '@/components/admin/service-picker'
 import type { EmailDelivery } from '@/lib/admin/emails'
+import type { AppointmentMarkers } from '@/lib/admin/markers'
 import { adminMeta } from '@/lib/admin/meta'
 import type { AppointmentStatus } from '@/lib/admin/types'
 import { adminGet } from '@/lib/api/admin'
@@ -27,6 +28,12 @@ export interface AppointmentResponse {
     customerPhone: string | null
     comment: string | null
     hasRealdeals: boolean
+    customerNotes: {
+      allergies: string | null
+      preferences: string | null
+      internalNote: string | null
+    }
+    markers: AppointmentMarkers
     package: {
       id: string
       name: string

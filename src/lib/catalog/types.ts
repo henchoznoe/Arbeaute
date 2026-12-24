@@ -8,16 +8,6 @@ interface CatalogService {
   slug: string
   name: string
   description: string | null
-  preparationAdvice: string | null
-  contraindications: string | null
-  expectedResults: string | null
-  aftercareAdvice: string | null
-  faqQuestion1: string | null
-  faqAnswer1: string | null
-  faqQuestion2: string | null
-  faqAnswer2: string | null
-  faqQuestion3: string | null
-  faqAnswer3: string | null
   durationMinutes: number
   priceCents: number
   priceNote: string | null

@@ -17,8 +17,7 @@ interface Interval {
 interface DashboardAppointment {
   visitId?: string | null
   startsAt: Date
-  occupiedStartsAt: Date
-  occupiedEndsAt: Date
+  endsAt: Date
   serviceDurationMinutes: number
   servicePriceCents: number
   hasRealdeals?: boolean
@@ -169,8 +168,8 @@ export const buildDashboardMetrics = ({
     .map(appointment =>
       clippedInterval(
         {
-          start: appointment.occupiedStartsAt,
-          end: appointment.occupiedEndsAt,
+          start: appointment.startsAt,
+          end: appointment.endsAt,
         },
         weekBounds,
       ),

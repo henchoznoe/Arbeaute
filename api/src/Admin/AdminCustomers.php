@@ -71,7 +71,7 @@ final class AdminCustomers
      */
     public static function profile(PDO $pdo, string $customerId, DateTimeImmutable $now): ?array
     {
-        $customer = Sql::rows($pdo, 'SELECT id, firstName, lastName, email, phone, firstSeenAt, lastSeenAt, internalNote, preferences FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$customerId])[0] ?? null;
+        $customer = Sql::rows($pdo, 'SELECT id, firstName, lastName, email, phone, firstSeenAt, lastSeenAt, internalNote, preferences, allergies FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$customerId])[0] ?? null;
         if ($customer === null) {
             return null;
         }
@@ -120,6 +120,7 @@ final class AdminCustomers
                 'lastSeenAt' => self::iso($customer, 'lastSeenAt'),
                 'internalNote' => Row::nullableString($customer, 'internalNote'),
                 'preferences' => Row::nullableString($customer, 'preferences'),
+                'allergies' => Row::nullableString($customer, 'allergies'),
             ],
             'upcoming' => array_map(self::appointment(...), $upcoming),
             'history' => array_map(self::appointment(...), $history),
@@ -137,13 +138,13 @@ final class AdminCustomers
      * gardent celles d'alors. Le trigger `customer_identity_version_trigger`
      * expire les sessions ouvertes si l'adresse ou le téléphone change.
      *
-     * @param array{firstName: ?string, lastName: string, email: string, phone: string, internalNote: ?string, preferences: ?string} $input
+     * @param array{firstName: ?string, lastName: string, email: string, phone: string, internalNote: ?string, preferences: ?string, allergies: ?string} $input
      * @return int Le nombre de rendez-vous à venir réalignés.
      */
     public static function update(PDO $pdo, string $customerId, array $input, DateTimeImmutable $now): int
     {
         return Transaction::run($pdo, static function (PDO $pdo) use ($customerId, $input, $now): int {
-            $current = Sql::rows($pdo, 'SELECT firstName, lastName, emailNormalized, phoneNormalized, internalNote, preferences FROM customer WHERE id = ? AND anonymizedAt IS NULL FOR UPDATE', [$customerId])[0]
+            $current = Sql::rows($pdo, 'SELECT firstName, lastName, emailNormalized, phoneNormalized, internalNote, preferences, allergies FROM customer WHERE id = ? AND anonymizedAt IS NULL FOR UPDATE', [$customerId])[0]
                 ?? throw new AdminException(AdminException::NOT_FOUND);
             if (Sql::int($pdo, 'SELECT COUNT(*) FROM customer WHERE emailNormalized = ? AND id <> ?', [$input['email'], $customerId]) > 0) {
                 throw new AdminException(AdminException::IDENTITY_CONFLICT);
@@ -155,8 +156,8 @@ final class AdminCustomers
                 || Row::string($current, 'lastName') !== $input['lastName'];
             Sql::run(
                 $pdo,
-                'UPDATE customer SET firstName = ?, lastName = ?, email = ?, emailNormalized = ?, phone = ?, phoneNormalized = ?, searchName = ?, internalNote = ?, preferences = ? WHERE id = ?',
-                [$input['firstName'], $input['lastName'], $input['email'], $input['email'], $input['phone'], $input['phone'], $searchName, $input['internalNote'], $input['preferences'], $customerId],
+                'UPDATE customer SET firstName = ?, lastName = ?, email = ?, emailNormalized = ?, phone = ?, phoneNormalized = ?, searchName = ?, internalNote = ?, preferences = ?, allergies = ? WHERE id = ?',
+                [$input['firstName'], $input['lastName'], $input['email'], $input['email'], $input['phone'], $input['phone'], $searchName, $input['internalNote'], $input['preferences'], $input['allergies'], $customerId],
             );
             // Les e-mails de déplacement et d'annulation lisent la copie portée
             // par le rendez-vous : ne pas la réaligner enverrait les messages à
@@ -172,6 +173,7 @@ final class AdminCustomers
                 'updatedAppointments' => $updated,
                 'noteChanged' => Row::nullableString($current, 'internalNote') !== $input['internalNote'],
                 'preferencesChanged' => Row::nullableString($current, 'preferences') !== $input['preferences'],
+                'allergiesChanged' => Row::nullableString($current, 'allergies') !== $input['allergies'],
             ]);
 
             return $updated;

@@ -46,8 +46,6 @@ interface AdminAppointmentSeriesOccurrence {
   date: string
   time: string
   endsAtTime: string
-  occupiedStartsAtTime: string
-  occupiedEndsAtTime: string
   conflictTime: string | null
   outsidePublicHours: boolean
 }

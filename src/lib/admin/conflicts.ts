@@ -2,8 +2,6 @@ interface ConflictInterval {
   id: string
   startsAt: Date
   endsAt: Date
-  occupiedStartsAt: Date
-  occupiedEndsAt: Date
   status: string
 }
 
@@ -12,7 +10,6 @@ export interface AppointmentConflict {
   secondId: string
   startsAt: Date
   endsAt: Date
-  buffersOnly: boolean
 }
 
 /** Comparaison en UTC : les heures répétées au changement d'heure restent distinctes. */
@@ -24,26 +21,19 @@ export const findAppointmentConflicts = (
     .filter(a => a.status === 'CONFIRMED')
     .sort(
       (a, b) =>
-        a.occupiedStartsAt.getTime() - b.occupiedStartsAt.getTime() ||
-        a.id.localeCompare(b.id),
+        a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id),
     )
   const conflicts: AppointmentConflict[] = []
   for (let i = 0; i < sorted.length; i++) {
     const first = sorted[i]
     for (let j = i + 1; j < sorted.length; j++) {
       const second = sorted[j]
-      if (second.occupiedStartsAt >= first.occupiedEndsAt) break
+      if (second.startsAt >= first.endsAt) break
       const startsAt = new Date(
-        Math.max(
-          first.occupiedStartsAt.getTime(),
-          second.occupiedStartsAt.getTime(),
-        ),
+        Math.max(first.startsAt.getTime(), second.startsAt.getTime()),
       )
       const endsAt = new Date(
-        Math.min(
-          first.occupiedEndsAt.getTime(),
-          second.occupiedEndsAt.getTime(),
-        ),
+        Math.min(first.endsAt.getTime(), second.endsAt.getTime()),
       )
       if (startsAt >= endsAt || (now && endsAt <= now)) continue
       conflicts.push({
@@ -51,8 +41,6 @@ export const findAppointmentConflicts = (
         secondId: second.id,
         startsAt,
         endsAt,
-        buffersOnly:
-          first.startsAt >= second.endsAt || second.startsAt >= first.endsAt,
       })
     }
   }

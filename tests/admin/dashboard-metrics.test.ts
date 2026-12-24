@@ -16,16 +16,14 @@ describe('admin dashboard metrics', () => {
       appointments: [
         {
           startsAt: new Date('2026-08-10T06:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T06:00:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T07:00:00.000Z'),
+          endsAt: new Date('2026-08-10T07:00:00.000Z'),
           serviceDurationMinutes: 60,
           servicePriceCents: 12_000,
           status: 'CONFIRMED',
         },
         {
           startsAt: new Date('2026-08-10T09:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T09:00:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T09:30:00.000Z'),
+          endsAt: new Date('2026-08-10T09:30:00.000Z'),
           serviceDurationMinutes: 30,
           servicePriceCents: 8_000,
           status: 'NO_SHOW',
@@ -49,8 +47,7 @@ describe('admin dashboard metrics', () => {
     ) => ({
       visitId,
       startsAt: new Date('2026-08-10T06:00:00.000Z'),
-      occupiedStartsAt: new Date('2026-08-10T06:00:00.000Z'),
-      occupiedEndsAt: new Date('2026-08-10T06:30:00.000Z'),
+      endsAt: new Date('2026-08-10T06:30:00.000Z'),
       serviceDurationMinutes: 30,
       servicePriceCents: 5_000,
       status,

@@ -353,13 +353,11 @@ final readonly class AdminCatalogController
         if ($realdeals !== null && !LocalTime::isDateKey($realdeals)) {
             throw new InvalidInput('realdealsValidUntil');
         }
-        $values = [
+        return [
             'categoryId' => $input->string('categoryId', 191),
             'name' => $input->string('name', 150),
             'description' => $input->optionalString('description', 10_000),
             'durationMinutes' => self::bounded($input->int('durationMinutes'), 1, 720),
-            'preparationMinutes' => self::bounded($input->int('preparationMinutes'), 0, 240),
-            'cleanupMinutes' => self::bounded($input->int('cleanupMinutes'), 0, 240),
             'priceCents' => self::bounded($input->int('priceCents'), 0, 10_000_000),
             'priceNote' => $input->optionalString('priceNote', 500),
             'realdealsValidUntil' => $realdeals,
@@ -368,15 +366,6 @@ final readonly class AdminCatalogController
             'isVisible' => $input->bool('isVisible') ? 1 : 0,
             'imageDisplayMode' => $input->bool('showFullImage') ? 'CONTAIN' : 'COVER',
         ];
-        foreach (['preparationAdvice', 'contraindications', 'expectedResults', 'aftercareAdvice'] as $field) {
-            $values[$field] = $input->optionalString($field, 2000);
-        }
-        foreach ([1, 2, 3] as $index) {
-            $values["faqQuestion{$index}"] = $input->optionalString("faqQuestion{$index}", 200);
-            $values["faqAnswer{$index}"] = $input->optionalString("faqAnswer{$index}", 1000);
-        }
-
-        return $values;
     }
 
     private static function color(Input $input): string

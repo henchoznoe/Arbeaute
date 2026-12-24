@@ -11,6 +11,16 @@ import {
   MINIMUM_TOUCH_TARGET_PX,
   QUICK_ADD_STEP_MINUTES,
 } from '@/lib/admin/agenda-timeline'
+import type { AppointmentMarkers } from '@/lib/admin/markers'
+
+const noMarkers: AppointmentMarkers = {
+  allergies: false,
+  comment: false,
+  consentForm: false,
+  firstVisit: false,
+  absences: 0,
+  notes: false,
+}
 
 const buildDay = (
   overrides: Partial<Parameters<typeof buildAdminTimelineDay>[0]> = {},
@@ -46,7 +56,7 @@ describe('admin daily timeline', () => {
     expect(day.openings).toEqual([{ startMinute: 480, endMinute: 960 }])
   })
 
-  it('removes closures and occupied preparation from tappable free spaces', () => {
+  it('removes closures and appointments from tappable free spaces', () => {
     const day = buildDay({
       exceptions: [
         {
@@ -62,27 +72,23 @@ describe('admin daily timeline', () => {
           id: 'appointment',
           startsAt: new Date('2026-08-10T08:00:00.000Z'),
           endsAt: new Date('2026-08-10T09:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T07:45:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T09:15:00.000Z'),
-          preparationMinutes: 15,
-          cleanupMinutes: 15,
           customerName: 'Arzu Test',
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin visage',
           source: 'ADMIN',
           status: 'CONFIRMED',
+          markers: noMarkers,
         },
       ],
     })
     const freeStarts = getFreeTimelineStarts(day)
 
     expect(freeStarts).toContain(8 * 60)
-    // Le quart d'heure qui précède l'installation reste proposé, la minute où
-    // elle commence ne l'est plus.
-    expect(freeStarts).toContain(9 * 60 + 30)
-    expect(freeStarts).not.toContain(9 * 60 + 45)
+    // Tout contre le rendez-vous de 10:00 à 11:00, avant comme après.
+    expect(freeStarts).toContain(9 * 60 + 45)
     expect(freeStarts).not.toContain(10 * 60)
+    expect(freeStarts).toContain(11 * 60)
     expect(freeStarts).not.toContain(12 * 60)
     expect(freeStarts).toContain(13 * 60)
   })
@@ -102,13 +108,12 @@ describe('admin daily timeline', () => {
 
   it('flags every appointment involved in a visual overlap', () => {
     const common = {
-      preparationMinutes: 0,
-      cleanupMinutes: 0,
       customerPhone: null,
       customerId: null,
       serviceLabel: 'Soin',
       source: 'PUBLIC' as const,
       status: 'CONFIRMED' as const,
+      markers: noMarkers,
     }
     const day = buildDay({
       appointments: [
@@ -117,8 +122,6 @@ describe('admin daily timeline', () => {
           id: 'first',
           startsAt: new Date('2026-08-10T08:00:00.000Z'),
           endsAt: new Date('2026-08-10T09:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T08:00:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T09:00:00.000Z'),
           customerName: 'Première cliente',
         },
         {
@@ -126,8 +129,6 @@ describe('admin daily timeline', () => {
           id: 'second',
           startsAt: new Date('2026-08-10T08:45:00.000Z'),
           endsAt: new Date('2026-08-10T09:30:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T08:45:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T09:30:00.000Z'),
           customerName: 'Deuxième cliente',
         },
       ],
@@ -138,30 +139,27 @@ describe('admin daily timeline', () => {
     ).toEqual([true, true])
   })
 
-  it('clips preparation spilling from the previous day', () => {
+  it('clips an appointment that started the day before', () => {
     const day = buildDay({
       weekly: [],
       appointments: [
         {
           id: 'night',
-          startsAt: new Date('2026-08-09T22:15:00.000Z'),
+          startsAt: new Date('2026-08-09T21:45:00.000Z'),
           endsAt: new Date('2026-08-09T23:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-09T21:45:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-09T23:15:00.000Z'),
-          preparationMinutes: 30,
-          cleanupMinutes: 15,
           customerName: 'Cliente tardive',
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin',
           source: 'PUBLIC',
           status: 'CONFIRMED',
+          markers: noMarkers,
         },
       ],
     })
 
-    expect(day.appointments[0].occupiedStartMinute).toBe(0)
-    expect(day.appointments[0].occupiedEndMinute).toBe(75)
+    expect(day.appointments[0].startMinute).toBe(0)
+    expect(day.appointments[0].endMinute).toBe(60)
     expect(day.timelineStartMinute).toBe(0)
   })
 
@@ -187,16 +185,13 @@ describe('admin daily timeline', () => {
         visitId,
         startsAt,
         endsAt,
-        occupiedStartsAt: startsAt,
-        occupiedEndsAt: endsAt,
-        preparationMinutes: 0,
-        cleanupMinutes: 0,
         customerName: 'Anna Test',
         customerPhone: null,
         customerId: null,
         serviceLabel: id,
         source: 'PUBLIC' as const,
         status,
+        markers: noMarkers,
       }
     }
     const links = (appointments: ReturnType<typeof service>[]) =>
@@ -278,16 +273,13 @@ describe('admin daily timeline', () => {
           id: 'completed',
           startsAt: new Date('2026-08-10T08:00:00.000Z'),
           endsAt: new Date('2026-08-10T09:00:00.000Z'),
-          occupiedStartsAt: new Date('2026-08-10T08:00:00.000Z'),
-          occupiedEndsAt: new Date('2026-08-10T09:00:00.000Z'),
-          preparationMinutes: 0,
-          cleanupMinutes: 0,
           customerName: 'Cliente terminée',
           customerPhone: null,
           customerId: null,
           serviceLabel: 'Soin',
           source: 'PUBLIC',
           status: 'COMPLETED',
+          markers: noMarkers,
         },
       ],
     })

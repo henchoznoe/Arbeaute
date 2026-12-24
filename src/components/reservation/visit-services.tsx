@@ -1,6 +1,5 @@
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ServiceDetails } from '@/components/catalog/service-details'
 import type { ReservationService } from '@/components/reservation/reservation-wizard'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +29,19 @@ export const chosenServices = (
     const accepted = acceptsRealdealsOn(service.realdealsValidUntil, minDate)
     return [{ service, hasRealdeals: accepted && choice.hasRealdeals }]
   })
+
+/** À imprimer et apporter : mieux vaut le savoir avant de choisir l'heure. */
+const ConsentFormLink = ({ url }: Readonly<{ url: string | null }>) =>
+  url ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mb-3 inline-flex min-h-11 items-center underline underline-offset-4"
+    >
+      Formulaire à apporter signé (PDF)
+    </a>
+  ) : null
 
 export const visitPrice = (chosen: ChosenService[]): string =>
   formatVisitPrice(
@@ -157,7 +169,7 @@ export const VisitServices = ({
               </RowAction>
             </ServiceRow>
           ) : null}
-          <ServiceDetails service={service} className="mb-5 border-b" />
+          <ConsentFormLink url={service.consentFormUrl} />
           {checkbox}
         </div>
       )
@@ -171,7 +183,7 @@ export const VisitServices = ({
             Retirer
           </RowAction>
         </ServiceRow>
-        <ServiceDetails service={service} className="mb-3 border-t-0 pt-0" />
+        <ConsentFormLink url={service.consentFormUrl} />
         {checkbox}
       </li>
     )

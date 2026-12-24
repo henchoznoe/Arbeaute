@@ -23,12 +23,11 @@ final class AdminCatalog
 {
     /** Les colonnes qu'enregistre le formulaire d'une prestation. */
     public const array SERVICE_COLUMNS = [
-        'categoryId', 'name', 'description', 'preparationAdvice', 'contraindications', 'expectedResults', 'aftercareAdvice',
-        'faqQuestion1', 'faqAnswer1', 'faqQuestion2', 'faqAnswer2', 'faqQuestion3', 'faqAnswer3',
-        'durationMinutes', 'preparationMinutes', 'cleanupMinutes', 'priceCents', 'priceNote', 'realdealsValidUntil',
+        'categoryId', 'name', 'description',
+        'durationMinutes', 'priceCents', 'priceNote', 'realdealsValidUntil',
         'color', 'isBookable', 'isVisible', 'imageDisplayMode',
     ];
-    private const array AUDITED = ['name', 'categoryId', 'priceCents', 'durationMinutes', 'preparationMinutes', 'cleanupMinutes', 'isBookable', 'isVisible', 'realdealsValidUntil'];
+    private const array AUDITED = ['name', 'categoryId', 'priceCents', 'durationMinutes', 'isBookable', 'isVisible', 'realdealsValidUntil'];
 
     /**
      * Les groupes, chacun avec toutes ses prestations, y compris celles mises de côté.
@@ -75,7 +74,7 @@ final class AdminCatalog
         if ($row === null) {
             return null;
         }
-        foreach (['durationMinutes', 'preparationMinutes', 'cleanupMinutes', 'priceCents'] as $column) {
+        foreach (['durationMinutes', 'priceCents'] as $column) {
             $row[$column] = Row::int($row, $column);
         }
         foreach (['isBookable', 'isVisible', 'isArchived'] as $column) {

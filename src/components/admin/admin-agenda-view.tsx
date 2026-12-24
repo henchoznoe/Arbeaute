@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { AdminDayList } from '@/components/admin/admin-day-list'
 import { AdminWeekGrid } from '@/components/admin/admin-week-grid'
 import { AdminWeekLink } from '@/components/admin/admin-week-link'
+import { MarkerLegend } from '@/components/admin/appointment-markers'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { AdminTimelineDay } from '@/lib/admin/agenda-timeline'
@@ -70,7 +71,7 @@ export const AdminAgendaView = ({
             formatCalendarPeriod(firstDate, days.at(-1)?.dateKey ?? firstDate),
           )}
         </h1>
-        <div className="flex items-center gap-2 max-md:w-full">
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full">
           <AdminWeekLink
             href={`/admin?date=${addLocalDays(firstDate, -7)}`}
             label="Semaine précédente"
@@ -129,6 +130,7 @@ export const AdminAgendaView = ({
             chooseView('day')
           }}
         />
+        <MarkerLegend days={shownDays} />
         {hiddenWithAppointments.length ? (
           <p className="mt-3 text-sm text-muted-foreground">
             {hiddenWithAppointments

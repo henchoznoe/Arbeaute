@@ -1,5 +1,4 @@
 import { CheckRow } from '@/components/admin/admin-page'
-import { DisclosureRow } from '@/components/admin/disclosure-row'
 import { FormSection, SaveBar } from '@/components/admin/form-section'
 import { DEFAULT_CATALOG_COLOR } from '@/components/admin/service-category-panel'
 import { FormField, formControlClass } from '@/components/ui/form-field'
@@ -7,29 +6,6 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import type { AdminService } from '@/pages/admin/service'
 
 const textareaClass = `${formControlClass} py-3`
-
-const adviceFields = [
-  {
-    name: 'preparationAdvice',
-    label: 'Avant le rendez-vous',
-    help: 'Par exemple : venir sans maquillage',
-  },
-  {
-    name: 'contraindications',
-    label: 'Contre-indications',
-    help: 'Quand ce soin est déconseillé',
-  },
-  {
-    name: 'expectedResults',
-    label: 'Résultats',
-    help: 'Ce qui se voit, et après combien de séances',
-  },
-  {
-    name: 'aftercareAdvice',
-    label: 'Après le soin',
-    help: 'Par exemple : pas de soleil pendant deux jours',
-  },
-] as const
 
 /** Seuls le nom, le groupe, le prix et la durée sont demandés ; le reste attend. */
 export const ServiceForm = ({
@@ -119,7 +95,12 @@ export const ServiceForm = ({
           className={formControlClass}
         />
       </FormField>
-      <FormField controlId="service-description" label="Description" optional>
+      <FormField
+        controlId="service-description"
+        label="Description"
+        optional
+        help="Le soin, comment s’y préparer, quand l’éviter : tout s’affiche sur le site"
+      >
         <textarea
           id="service-description"
           name="description"
@@ -153,120 +134,21 @@ export const ServiceForm = ({
       </div>
     </FormSection>
 
-    <FormSection
-      title="Temps autour du soin"
-      description="Ces minutes sont bloquées dans votre agenda, sans être annoncées sur le site. Par exemple, 10 minutes de rangement évitent deux rendez-vous collés."
-    >
-      <div className="grid grid-cols-2 gap-4">
-        <FormField
-          controlId="service-preparation-minutes"
-          label="Avant (minutes)"
-        >
-          <input
-            id="service-preparation-minutes"
-            name="preparationMinutes"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={240}
-            required
-            defaultValue={service?.preparationMinutes ?? 0}
-            className={formControlClass}
-          />
-        </FormField>
-        <FormField controlId="service-cleanup-minutes" label="Après (minutes)">
-          <input
-            id="service-cleanup-minutes"
-            name="cleanupMinutes"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={240}
-            required
-            defaultValue={service?.cleanupMinutes ?? 0}
-            className={formControlClass}
-          />
-        </FormField>
-      </div>
-    </FormSection>
-
-    <FormSection title="Textes en plus">
-      <div className="divide-y border-y">
-        <DisclosureRow label="Conseils avant et après">
-          <div className="space-y-5 pt-1 pb-6">
-            {adviceFields.map(field => (
-              <FormField
-                key={field.name}
-                controlId={`service-${field.name}`}
-                label={field.label}
-                optional
-                help={field.help}
-              >
-                <textarea
-                  id={`service-${field.name}`}
-                  name={field.name}
-                  rows={4}
-                  maxLength={2000}
-                  defaultValue={service?.[field.name] ?? ''}
-                  className={textareaClass}
-                />
-              </FormField>
-            ))}
-          </div>
-        </DisclosureRow>
-        <DisclosureRow label="Questions fréquentes">
-          <div className="space-y-8 pt-1 pb-6">
-            {([1, 2, 3] as const).map(index => (
-              <div key={index} className="space-y-4">
-                <FormField
-                  controlId={`service-faq-question-${index}`}
-                  label={`Question ${index}`}
-                  optional
-                >
-                  <input
-                    id={`service-faq-question-${index}`}
-                    name={`faqQuestion${index}`}
-                    maxLength={200}
-                    defaultValue={service?.[`faqQuestion${index}`] ?? ''}
-                    className={formControlClass}
-                  />
-                </FormField>
-                <FormField
-                  controlId={`service-faq-answer-${index}`}
-                  label="Sa réponse"
-                >
-                  <textarea
-                    id={`service-faq-answer-${index}`}
-                    name={`faqAnswer${index}`}
-                    rows={3}
-                    maxLength={1000}
-                    defaultValue={service?.[`faqAnswer${index}`] ?? ''}
-                    className={textareaClass}
-                  />
-                </FormField>
-              </div>
-            ))}
-          </div>
-        </DisclosureRow>
-        <DisclosureRow label="Bons Realdeals">
-          <div className="pt-1 pb-6">
-            <FormField
-              controlId="service-realdeals"
-              label="Accepter les bons jusqu’au"
-              optional
-              help="Sans date, les bons sont refusés. Pour une prestation cachée du site mais réservable en ligne, la réservation demande un bon."
-            >
-              <input
-                id="service-realdeals"
-                name="realdealsValidUntil"
-                type="date"
-                defaultValue={service?.realdealsValidUntil ?? ''}
-                className={formControlClass}
-              />
-            </FormField>
-          </div>
-        </DisclosureRow>
-      </div>
+    <FormSection title="Bons Realdeals">
+      <FormField
+        controlId="service-realdeals"
+        label="Accepter les bons jusqu’au"
+        optional
+        help="Sans date, les bons sont refusés. Pour une prestation cachée du site mais réservable en ligne, la réservation demande un bon."
+      >
+        <input
+          id="service-realdeals"
+          name="realdealsValidUntil"
+          type="date"
+          defaultValue={service?.realdealsValidUntil ?? ''}
+          className={formControlClass}
+        />
+      </FormField>
     </FormSection>
 
     <SaveBar>

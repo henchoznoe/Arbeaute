@@ -193,7 +193,7 @@ final readonly class PublicController
                 $timings[] = $service->timings();
             }
             $visit = Visit::timings($timings);
-            $booked[] = new BookedAppointment($entry['startsAt'], $entry['startsAt']->modify("+{$visit->durationMinutes} minutes"), $visit->preparationMinutes, $visit->cleanupMinutes);
+            $booked[] = new BookedAppointment($entry['startsAt'], $entry['startsAt']->modify("+{$visit->durationMinutes} minutes"));
         }
 
         $each = array_map(static fn (BookableService $service): ServiceTimings => $service->timings(), $services);

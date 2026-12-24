@@ -16,7 +16,7 @@ final class PublicApiTest extends ApiTestCase
     {
         parent::setUp();
         $this->bookableInstitute();
-        $this->service('sourcils', ['categoryId' => 'cat', 'durationMinutes' => 60, 'preparationMinutes' => 10]);
+        $this->service('sourcils', ['categoryId' => 'cat', 'durationMinutes' => 60]);
     }
 
     public function testServesTheCatalogueTheBuildPrerenders(): void
@@ -57,10 +57,10 @@ final class PublicApiTest extends ApiTestCase
     {
         $body = self::json($this->call('GET', '/api/availability?services=svc,sourcils&from=2026-08-10'));
         $labels = array_column(self::arrayAt($body, 'days.2026-08-10.slots'), 'label');
-        self::assertContains('09:45', $labels); // 100 min : finit à 11:25
-        self::assertNotContains('10:00', $labels); // enjamberait la pause de 11:30
-        self::assertSame([0, 40], self::at($body, 'visit.offsets'));
-        self::assertSame(100, self::at($body, 'visit.durationMinutes'));
+        self::assertContains('10:00', $labels); // 90 min : finit à 11:30
+        self::assertNotContains('10:15', $labels); // enjamberait la pause de 11:30
+        self::assertSame([0, 30], self::at($body, 'visit.offsets'));
+        self::assertSame(90, self::at($body, 'visit.durationMinutes'));
     }
 
     public function testHidesHoursTakenByAnotherChosenDate(): void
@@ -73,18 +73,18 @@ final class PublicApiTest extends ApiTestCase
         self::assertContains('09:30', $labels);
     }
 
-    public function testCountsSetUpTimeAndHiddenVoucherServicesOfAChosenDate(): void
+    public function testCountsHiddenVoucherServicesOfAChosenDate(): void
     {
         $this->service('deal', ['categoryId' => 'cat', 'durationMinutes' => 30, 'isVisible' => 0, 'realdealsValidUntil' => '2026-09-30']);
-        // 08:45 à Bulle : installation dès 08:35, puis le bon masqué jusqu'à 10:15.
+        // 08:45 à Bulle, puis le bon masqué jusqu'à 10:15.
         $body = self::json($this->call('GET', '/api/availability?services=svc&from=2026-08-10&busy=2026-08-10T06:45:00.000Z~sourcils.deal'));
         $labels = array_column(self::arrayAt($body, 'days.2026-08-10.slots'), 'label');
-        self::assertContains('08:00', $labels);
-        self::assertNotContains('08:15', $labels);
+        self::assertContains('08:15', $labels);
+        self::assertNotContains('08:30', $labels);
         self::assertNotContains('10:00', $labels);
         self::assertContains('10:15', $labels);
         $next = self::json($this->call('GET', '/api/availability/next?services=sourcils&from=2026-08-10&busy=2026-08-10T06:45:00.000Z~sourcils.deal'));
-        self::assertSame('2026-08-10T08:30:00.000Z', self::at($next, 'next.slot.startsAt'));
+        self::assertSame('2026-08-10T08:15:00.000Z', self::at($next, 'next.slot.startsAt'));
     }
 
     public function testStopsAtTheVoucherExpiringFirst(): void

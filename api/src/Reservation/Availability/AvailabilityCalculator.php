@@ -94,8 +94,8 @@ final class AvailabilityCalculator
         $blocked = $unavailable;
         foreach ($window->appointments as $appointment) {
             $blocked[] = [
-                LocalTime::toMilliseconds($appointment->startsAt) - $appointment->preparationMinutes * self::MINUTE,
-                LocalTime::toMilliseconds($appointment->endsAt) + $appointment->cleanupMinutes * self::MINUTE,
+                LocalTime::toMilliseconds($appointment->startsAt),
+                LocalTime::toMilliseconds($appointment->endsAt),
             ];
         }
 
@@ -112,18 +112,16 @@ final class AvailabilityCalculator
             $startsAtInstant = LocalTime::localDateMinuteToUtc($dateKey, $minute);
             $startsAt = LocalTime::toMilliseconds($startsAtInstant);
             $endsAt = $startsAt + $service->durationMinutes * self::MINUTE;
-            $occupiedStart = $startsAt - $service->preparationMinutes * self::MINUTE;
-            $occupiedEnd = $endsAt + $service->cleanupMinutes * self::MINUTE;
 
             // L'horizon et le plancher sont des filtres durs : au-delà et en
             // deçà, rien n'est proposé, pas même sur demande.
             if ($admin ? $startsAt <= $nowMs : ($startsAt < $floor || $startsAt > $latest)) {
                 continue;
             }
-            if (!self::anyContains($openings, $occupiedStart, $occupiedEnd)) {
+            if (!self::anyContains($openings, $startsAt, $endsAt)) {
                 continue;
             }
-            if (self::anyOverlaps($blocked, $occupiedStart, $occupiedEnd)) {
+            if (self::anyOverlaps($blocked, $startsAt, $endsAt)) {
                 continue;
             }
 

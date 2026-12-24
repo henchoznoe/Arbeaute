@@ -87,9 +87,8 @@ final class LateRequestsTest extends DatabaseTestCase
         self::assertSame(2, $this->rowCount('appointment_request'));
     }
 
-    public function testCreatesTheAppointmentOnAcceptanceWithItsOccupiedBounds(): void
+    public function testCreatesTheAppointmentOnAcceptance(): void
     {
-        $this->pdo->exec("UPDATE service SET preparationMinutes = 10, cleanupMinutes = 5 WHERE id = 'svc'");
         $request = $this->requests->create(self::input(), self::mondayMorning())['request'];
 
         $accepted = $this->requests->accept($request->id, self::mondayMorning());
@@ -97,7 +96,7 @@ final class LateRequestsTest extends DatabaseTestCase
         self::assertSame('ACCEPTED', $accepted['request']->status);
         self::assertSame($accepted['appointment']->id, $accepted['request']->appointmentId);
         self::assertSame(self::REQUESTED, LocalTime::toIso($accepted['appointment']->startsAt));
-        self::assertSame(1, $this->rowCount('appointment', "occupiedStartsAt = '2026-08-10 07:50:00.000' AND occupiedEndsAt = '2026-08-10 08:35:00.000'"));
+        self::assertSame(1, $this->rowCount('appointment', "occupiedStartsAt = '2026-08-10 08:00:00.000' AND occupiedEndsAt = '2026-08-10 08:30:00.000'"));
     }
 
     public function testKeepsTheRecordedVoucherOnAcceptanceEvenIfTheOfferWasDisabled(): void

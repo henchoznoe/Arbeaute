@@ -184,8 +184,8 @@ final class CustomerApiTest extends ApiTestCase
 
     public function testSaysTheVisitCanBeTightenedOnlyWhenAServiceLeftAHole(): void
     {
-        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'preparationMinutes' => 10, 'name' => 'Épilation']);
-        $this->service('svc3', ['categoryId' => 'cat', 'durationMinutes' => 30, 'cleanupMinutes' => 5, 'name' => 'Sourcils']);
+        $this->service('svc2', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Épilation']);
+        $this->service('svc3', ['categoryId' => 'cat', 'durationMinutes' => 30, 'name' => 'Sourcils']);
         $services = [['serviceId' => 'svc'], ['serviceId' => 'svc2'], ['serviceId' => 'svc3']];
         $body = self::bookingBody(['visits' => [['startsAt' => '2026-08-10T06:00:00.000Z', 'services' => $services]]]);
         unset($body['serviceId'], $body['startsAt']);

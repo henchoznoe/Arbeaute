@@ -18,8 +18,6 @@ final readonly class BookableService
         public ?string $categoryName,
         public int $priceCents,
         public int $durationMinutes,
-        public int $preparationMinutes,
-        public int $cleanupMinutes,
         public ?string $realdealsValidUntil,
     ) {
     }
@@ -34,7 +32,7 @@ final readonly class BookableService
         $condition = $withRealdeals ? 'c.isActive = 1' : 's.isVisible = 1';
         $row = Sql::rows(
             $pdo,
-            "SELECT s.id, s.name, c.name AS categoryName, s.priceCents, s.durationMinutes, s.preparationMinutes, s.cleanupMinutes, s.realdealsValidUntil
+            "SELECT s.id, s.name, c.name AS categoryName, s.priceCents, s.durationMinutes, s.realdealsValidUntil
                FROM service s LEFT JOIN service_category c ON c.id = s.categoryId
               WHERE s.id = ? AND s.isBookable = 1 AND s.isArchived = 0 AND {$condition}",
             [$serviceId],
@@ -46,14 +44,12 @@ final readonly class BookableService
             Row::nullableString($row, 'categoryName'),
             Row::int($row, 'priceCents'),
             Row::int($row, 'durationMinutes'),
-            Row::int($row, 'preparationMinutes'),
-            Row::int($row, 'cleanupMinutes'),
             Row::nullableString($row, 'realdealsValidUntil'),
         );
     }
 
     public function timings(): ServiceTimings
     {
-        return new ServiceTimings($this->durationMinutes, $this->preparationMinutes, $this->cleanupMinutes);
+        return new ServiceTimings($this->durationMinutes);
     }
 }

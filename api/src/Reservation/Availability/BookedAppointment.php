@@ -11,8 +11,6 @@ final readonly class BookedAppointment
     public function __construct(
         public DateTimeImmutable $startsAt,
         public DateTimeImmutable $endsAt,
-        public int $preparationMinutes = 0,
-        public int $cleanupMinutes = 0,
     ) {
     }
 }

@@ -55,29 +55,13 @@ export const saveService = (formData: FormData) => {
     categoryId: text(formData, 'categoryId'),
     name: text(formData, 'name'),
     durationMinutes: Number(text(formData, 'durationMinutes')),
-    preparationMinutes: Number(text(formData, 'preparationMinutes')),
-    cleanupMinutes: Number(text(formData, 'cleanupMinutes')),
     priceCents: cents(text(formData, 'priceChf')),
     color: text(formData, 'color'),
     isBookable: formData.get('isBookable') === 'on',
     isVisible: formData.get('isVisible') === 'on',
     showFullImage: formData.get('showFullImage') === 'on',
   }
-  for (const field of [
-    'description',
-    'preparationAdvice',
-    'contraindications',
-    'expectedResults',
-    'aftercareAdvice',
-    'faqQuestion1',
-    'faqAnswer1',
-    'faqQuestion2',
-    'faqAnswer2',
-    'faqQuestion3',
-    'faqAnswer3',
-    'priceNote',
-    'realdealsValidUntil',
-  ])
+  for (const field of ['description', 'priceNote', 'realdealsValidUntil'])
     body[field] = text(formData, field)
   return send(`/api/admin/services${id ? `/${id}` : ''}`, body)
 }

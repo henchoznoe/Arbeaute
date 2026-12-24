@@ -11,8 +11,8 @@ use PHPUnit\Framework\TestCase;
 /** Port de `tests/admin/conflicts.test.ts`. */
 final class ConflictsTest extends TestCase
 {
-    /** @return array{id: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, occupiedStartsAt: DateTimeImmutable, occupiedEndsAt: DateTimeImmutable, status: string} */
-    private static function appointment(string $id, string $start, string $end, int $preparation = 0, int $cleanup = 0, string $status = 'CONFIRMED'): array
+    /** @return array{id: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, status: string} */
+    private static function appointment(string $id, string $start, string $end, string $status = 'CONFIRMED'): array
     {
         $startsAt = new DateTimeImmutable($start);
         $endsAt = new DateTimeImmutable($end);
@@ -21,8 +21,6 @@ final class ConflictsTest extends TestCase
             'id' => $id,
             'startsAt' => $startsAt,
             'endsAt' => $endsAt,
-            'occupiedStartsAt' => $startsAt->modify("-{$preparation} minutes"),
-            'occupiedEndsAt' => $endsAt->modify("+{$cleanup} minutes"),
             'status' => $status,
         ];
     }
@@ -52,12 +50,11 @@ final class ConflictsTest extends TestCase
         ]));
     }
 
-    public function testTellsBuffersFromCareAndDropsAPastConflict(): void
+    public function testDropsAPastConflict(): void
     {
         $a = self::appointment('a', '2026-09-05T08:00Z', '2026-09-05T09:00Z');
-        $b = self::appointment('b', '2026-09-05T09:00Z', '2026-09-05T10:00Z', 15);
+        $b = self::appointment('b', '2026-09-05T08:45Z', '2026-09-05T10:00Z');
 
-        self::assertTrue(Conflicts::find([$a, $b])[0]['buffersOnly']);
         self::assertSame([], Conflicts::find([$a, $b], new DateTimeImmutable('2026-09-05T09:00Z')));
         self::assertCount(1, Conflicts::find([$a, $b], new DateTimeImmutable('2026-09-05T08:50Z')));
     }

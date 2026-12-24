@@ -11,47 +11,39 @@ use DateTimeImmutable;
 use PDO;
 
 /**
- * Les écritures communes à tous les chemins de réservation. Les bornes
- * d'occupation élargissent le rendez-vous de sa préparation et de son
- * rangement ; elles doivent suivre `startsAt` à chaque écriture, c'est sur
- * elles que porte le contrôle anti-chevauchement.
+ * Les écritures communes à tous les chemins de réservation. `occupiedStartsAt`
+ * et `occupiedEndsAt` répètent les heures du soin : c'est sur elles que porte
+ * le trigger anti-chevauchement, elles les suivent donc à chaque écriture.
  */
 final class AppointmentWriter
 {
-    private const int MINUTE = 60;
-
     /** @return array{startsAt: string, endsAt: string, occupiedStartsAt: string, occupiedEndsAt: string} */
-    public static function bounds(DateTimeImmutable $startsAt, int $durationMinutes, int $preparationMinutes, int $cleanupMinutes): array
+    public static function bounds(DateTimeImmutable $startsAt, int $durationMinutes): array
     {
-        $endsAt = $startsAt->modify(sprintf('+%d seconds', $durationMinutes * self::MINUTE));
+        $start = LocalTime::toDatabase($startsAt);
+        $end = LocalTime::toDatabase($startsAt->modify("+{$durationMinutes} minutes"));
 
-        return [
-            'startsAt' => LocalTime::toDatabase($startsAt),
-            'endsAt' => LocalTime::toDatabase($endsAt),
-            'occupiedStartsAt' => LocalTime::toDatabase($startsAt->modify(sprintf('-%d seconds', $preparationMinutes * self::MINUTE))),
-            'occupiedEndsAt' => LocalTime::toDatabase($endsAt->modify(sprintf('+%d seconds', $cleanupMinutes * self::MINUTE))),
-        ];
+        return ['startsAt' => $start, 'endsAt' => $end, 'occupiedStartsAt' => $start, 'occupiedEndsAt' => $end];
     }
 
     /**
      * `source` vaut `PUBLIC` sauf pour un rendez-vous saisi par Arzu ;
      * `allowsOverlap` marque une superposition qu'elle a confirmée.
      *
-     * @param array{serviceId: string, customerId: string, serviceName: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, startsAt: DateTimeImmutable, createdAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, hasRealdeals?: bool, realdealsValidUntil?: ?string, source?: 'PUBLIC'|'ADMIN', allowsOverlap?: bool, visitId?: ?string, bookingId?: ?string} $data
+     * @param array{serviceId: string, customerId: string, serviceName: string, priceCents: int, durationMinutes: int, startsAt: DateTimeImmutable, createdAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, hasRealdeals?: bool, realdealsValidUntil?: ?string, source?: 'PUBLIC'|'ADMIN', allowsOverlap?: bool, visitId?: ?string, bookingId?: ?string} $data
      */
     public static function insertConfirmed(PDO $pdo, array $data): string
     {
         $id = Id::generate();
-        $bounds = self::bounds($data['startsAt'], $data['durationMinutes'], $data['preparationMinutes'], $data['cleanupMinutes']);
+        $bounds = self::bounds($data['startsAt'], $data['durationMinutes']);
         Sql::run(
             $pdo,
-            "INSERT INTO appointment (id, serviceId, customerId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, preparationMinutes, cleanupMinutes,
+            "INSERT INTO appointment (id, serviceId, customerId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes,
                 startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerFirstName, customerLastName, customerSearchName, customerEmail, customerPhone,
                 comment, hasRealdeals, realdealsValidUntil, source, allowsOverlap, visitId, bookingId, createdAt, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
             [
                 $id, $data['serviceId'], $data['customerId'], $data['serviceName'], $data['priceCents'], $data['durationMinutes'],
-                $data['preparationMinutes'], $data['cleanupMinutes'],
                 $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
                 $data['firstName'], $data['lastName'], Customers::searchName($data['firstName'], $data['lastName']),
                 $data['email'], $data['phone'], $data['comment'],

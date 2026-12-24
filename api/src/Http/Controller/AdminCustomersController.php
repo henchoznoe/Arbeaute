@@ -76,6 +76,7 @@ final readonly class AdminCustomersController
                 'phone' => Identity::normalizePhone($input->string('phone', 40)),
                 'internalNote' => $input->optionalString('internalNote', 2000),
                 'preferences' => $input->optionalString('preferences', 500),
+                'allergies' => $input->optionalString('allergies', 500),
             ];
         } catch (InvalidInput | InvalidArgumentException) {
             return Json::write($response, ['ok' => false, 'message' => 'Certaines informations sont incomplètes ou mal formées. Corrigez les champs signalés, puis réessayez.'], 400);
