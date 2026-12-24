@@ -24,6 +24,8 @@ Pour un lundi à 9 h, la limite est vendredi à 9 h et le rappel part le jeudi
 matin. Un test le contrôle sur toute une année : le rappel laisse au moins 23
 heures avant la limite pour un rendez-vous en semaine.
 
+R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
+
 - [x] **R1. Une seule règle d'annulation**, sur le site, dans les e-mails et dans
       les conditions générales.
 - [x] **R2. Rappel deux jours ouvrables avant**, à 8 h en hiver et 9 h en été.
