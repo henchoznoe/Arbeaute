@@ -124,6 +124,8 @@ B1 à B9 : corrigés dans la [PR 10](https://github.com/henchoznoe/Arbeaute/pull
 
 ## Pour Arzu
 
+A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
+
 - [ ] **A2. Ajouter quelqu'un sans adresse e-mail.** _Lu._ Taille G. L'e-mail est
       obligatoire même pour un rendez-vous pris par téléphone, ce qui pousse à
       inventer une adresse. L'adresse sert d'identité partout : à concevoir.
