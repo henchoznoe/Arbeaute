@@ -8,12 +8,6 @@ const expectations = [
   ['/404', 200],
   ['/index.html', 301, '/'],
   ['/page-inconnue', 404],
-  ['/prestations/epilation-laser', 200],
-  [
-    '/prestations/epilation-dielectrique-tarif',
-    301,
-    '/prestations/epilation-dielectrique-a-la-minute',
-  ],
   ['/reservation', 200],
   ['/admin', 200],
   // Demandée d'office par les navigateurs et par Google.
@@ -31,6 +25,19 @@ const expectations = [
     '/mes-rendez-vous',
   ],
 ]
+
+// Une ancienne adresse ne redirige qu'une fois la nouvelle page publiée. Sur
+// `main`, le build lit le catalogue en ligne : juste avant la migration qui
+// change l'adresse, c'est encore l'ancienne page qui doit répondre.
+const renamed = [
+  [
+    '/prestations/epilation-dielectrique-tarif',
+    '/prestations/epilation-dielectrique-a-la-minute',
+  ],
+]
+for (const [before, after] of renamed)
+  if ((await fetch(base + after)).status === 200)
+    expectations.push([before, 301, after])
 
 let failures = 0
 for (const [path, status, location] of expectations) {

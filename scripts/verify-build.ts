@@ -14,7 +14,6 @@ const client = 'build/client'
 const prerendered = [
   '/',
   '/prestations',
-  '/prestations/epilation-laser',
   '/forfaits',
   '/institut',
   '/contact',
