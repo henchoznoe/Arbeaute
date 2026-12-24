@@ -12,6 +12,8 @@ use PDO;
 /** Un rendez-vous relu après écriture, avec le nom du groupe de son soin. */
 final readonly class Appointment
 {
+    private const int UNDO_MINUTES = 30;
+
     public function __construct(
         public string $id,
         public string $serviceId,
@@ -32,6 +34,7 @@ final readonly class Appointment
         public bool $hasRealdeals,
         public ?string $realdealsValidUntil,
         public string $status,
+        public DateTimeImmutable $createdAt,
         /** L'horaire d'avant un déplacement, pour que l'e-mail puisse le rappeler. */
         public ?DateTimeImmutable $previousStartsAt = null,
         public ?string $visitId = null,
@@ -76,10 +79,23 @@ final readonly class Appointment
             Row::bool($row, 'hasRealdeals'),
             Row::nullableString($row, 'realdealsValidUntil'),
             Row::string($row, 'status'),
+            LocalTime::fromDatabase(Row::string($row, 'createdAt')),
             $previousStartsAt,
             Row::nullableString($row, 'visitId'),
             Row::nullableString($row, 'bookingId'),
         );
+    }
+
+    /**
+     * Jusqu'à quand le client peut déplacer ou annuler lui-même : la règle des
+     * 24 heures ou, pour une réservation tardive, une demi-heure pour corriger
+     * une erreur.
+     */
+    public function customerChangeDeadline(): DateTimeImmutable
+    {
+        $undo = min($this->createdAt->modify(sprintf('+%d minutes', self::UNDO_MINUTES)), $this->startsAt);
+
+        return max(LocalTime::customerChangeDeadline($this->startsAt), $undo);
     }
 
     public function timingsFromSnapshot(): Availability\ServiceTimings

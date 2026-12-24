@@ -172,13 +172,14 @@ final class AppointmentsTest extends DatabaseTestCase
         $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->move($created['appointment']->id, 'someone-else', self::at('2026-08-10T15:00:00.000Z'), self::earlySunday()));
     }
 
-    public function testRecordsACustomerCancellationUntil24HoursBefore(): void
+    public function testRecordsACustomerCancellationUntilTheDeadline(): void
     {
-        $created = $this->appointments->create(self::input(), self::earlySunday());
+        // Lundi à 8 h : la limite est vendredi à 8 h.
+        $created = $this->appointments->create(self::input(), self::at('2026-08-01T00:00:00.000Z'));
 
-        $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->cancel($created['appointment']->id, $created['customer']->id, self::at('2026-08-09T06:00:00.000Z')));
+        $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->cancel($created['appointment']->id, $created['customer']->id, self::at('2026-08-07T06:00:00.000Z')));
 
-        $cancelled = $this->appointments->cancel($created['appointment']->id, $created['customer']->id, self::at('2026-08-09T05:59:59.000Z'))['cancelled'][0];
+        $cancelled = $this->appointments->cancel($created['appointment']->id, $created['customer']->id, self::at('2026-08-07T05:59:59.000Z'))['cancelled'][0];
         self::assertSame('CANCELLED', $cancelled->status);
         self::assertSame(1, $this->rowCount('appointment_activity', "type = 'CANCELLED'"));
         // L'heure redevient libre.
@@ -388,11 +389,11 @@ final class AppointmentsTest extends DatabaseTestCase
         self::assertSame([$visit[0]->id, $visit[2]->id], array_column($one['kept'], 'id'));
         self::assertSame([self::MONDAY_8, '2026-08-10T07:00:00.000Z'], self::hours($one['kept']));
 
-        $rest = $this->appointments->cancel($visit[2]->id, $customer->id, self::earlySunday()->modify('+1 hour'), wholeVisit: true);
+        $rest = $this->appointments->cancel($visit[2]->id, $customer->id, self::earlySunday()->modify('+20 minutes'), wholeVisit: true);
         self::assertSame([$visit[0]->id, $visit[2]->id], array_column($rest['cancelled'], 'id'));
         self::assertSame(['CANCELLED', 'CANCELLED'], array_column($rest['cancelled'], 'status'));
         self::assertSame([], $rest['kept']);
-        self::assertSame(2, $this->rowCount('appointment', "cancelledAt = '2026-08-09 01:00:00.000'"));
+        self::assertSame(2, $this->rowCount('appointment', "cancelledAt = '2026-08-09 00:20:00.000'"));
         self::assertSame(3, $this->rowCount('appointment_activity', "type = 'CANCELLED'"));
         self::assertSame(3, $this->rowCount('audit_event', "action = 'CANCELLED'"));
     }
@@ -400,8 +401,9 @@ final class AppointmentsTest extends DatabaseTestCase
     public function testTheDeadlineFollowsTheFirstService(): void
     {
         ['visits' => [$visit], 'customer' => $customer] = $this->bookHalfHours(3);
-        // 23 h 30 avant le premier soin, 24 h 30 avant le dernier.
-        $now = self::at('2026-08-09T06:30:00.000Z');
+        // Vendredi, la limite du lundi : passée pour le premier soin, pas pour le dernier.
+        $this->pdo->exec("UPDATE appointment SET createdAt = '2026-08-01 08:00:00'");
+        $now = self::at('2026-08-07T06:30:00.000Z');
 
         $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->move($visit[2]->id, $customer->id, self::at('2026-08-17T06:00:00.000Z'), $now));
         $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->cancel($visit[2]->id, $customer->id, $now));
@@ -449,5 +451,23 @@ final class AppointmentsTest extends DatabaseTestCase
         // Fermeture à 18:30, heure suisse.
         $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $move('2026-08-10T16:00:00.000Z'));
         self::assertSame('2026-08-10T16:30:00.000Z', LocalTime::toIso($move('2026-08-10T15:30:00.000Z')[0]->endsAt));
+    }
+
+    /** Pris le dimanche pour le lundi : la limite est déjà passée, une erreur doit pouvoir se corriger. */
+    public function testLeavesHalfAnHourToUndoALateBooking(): void
+    {
+        $created = $this->appointments->create(self::input(), self::earlySunday());
+        $cancel = fn (string $now): array => $this->appointments->cancel($created['appointment']->id, $created['customer']->id, self::at($now));
+
+        $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $cancel('2026-08-09T00:30:00.000Z'));
+        self::assertCount(1, $cancel('2026-08-09T00:29:59.000Z')['cancelled']);
+    }
+
+    public function testNeverUndoesAnAppointmentThatHasStarted(): void
+    {
+        $this->appointment('imminent', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['customerId' => $this->customer(), 'createdAt' => '2026-08-10 05:45:00']);
+
+        $this->expectReservationError('APPOINTMENT_UNAVAILABLE', fn () => $this->appointments->cancel('imminent', 'cus', self::at('2026-08-10T06:00:00.000Z')));
+        self::assertCount(1, $this->appointments->cancel('imminent', 'cus', self::at('2026-08-10T05:59:00.000Z'))['cancelled']);
     }
 }

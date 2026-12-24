@@ -104,6 +104,7 @@ final class AdminAppointments
 
                 if ($current === null) {
                     $id = AppointmentWriter::insertConfirmed($pdo, [
+                        'createdAt' => $now,
                         'serviceId' => $service['id'],
                         'customerId' => $customer->id,
                         'serviceName' => $service['name'],
@@ -276,6 +277,7 @@ final class AdminAppointments
                 $created = [];
                 foreach ($validation['startsAt'] as $startsAt) {
                     $id = AppointmentWriter::insertConfirmed($pdo, [
+                        'createdAt' => $now,
                         'serviceId' => $service['id'],
                         'customerId' => $customer->id,
                         'serviceName' => $service['name'],

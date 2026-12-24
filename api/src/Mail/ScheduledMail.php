@@ -27,12 +27,15 @@ use PDO;
  */
 final class ScheduledMail
 {
+    private const int REMINDER_WORKING_DAYS = 2;
     /** Un rendez-vous dans moins de deux heures ne reçoit plus de rappel. */
     private const int MINIMUM_REMINDER_LEAD_HOURS = 2;
 
     /**
-     * Rappels du reste d'aujourd'hui et de demain : le passage du matin vise la
-     * veille ; un rendez-vous ajouté tard ou un échec est rattrapé le jour même.
+     * Rappels deux jours ouvrables à l'avance : lundi → jeudi, mardi → vendredi.
+     * Le client garde ainsi près d'une journée avant la limite pour annuler. Un
+     * échec est rattrapé aux passages suivants ; un rendez-vous pris depuis
+     * moins de 24 heures attend, sa confirmation vient de partir.
      *
      * @return array{queued: int, skipped: int, withoutEmail: int}
      */
@@ -46,8 +49,8 @@ final class ScheduledMail
         $rows = Sql::rows(
             $pdo,
             "SELECT a.*, c.name AS categoryName FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
-              WHERE a.status = 'CONFIRMED' AND a.startsAt >= ? AND a.startsAt < ? ORDER BY a.startsAt",
-            [LocalTime::toDatabase($minimum), LocalTime::toDatabase($end)],
+              WHERE a.status = 'CONFIRMED' AND a.startsAt >= ? AND a.startsAt < ? AND a.createdAt <= ? ORDER BY a.startsAt",
+            [LocalTime::toDatabase($minimum), LocalTime::toDatabase($end), LocalTime::toDatabase($now->modify('-24 hours'))],
         );
         $seen = [];
         foreach ($rows as $row) {
@@ -104,13 +107,13 @@ final class ScheduledMail
     }
 
     /**
-     * Du délai minimal à la fin de demain.
+     * Du délai minimal à la fin du deuxième jour ouvrable qui suit.
      *
      * @return array{DateTimeImmutable, DateTimeImmutable}
      */
-    private static function reminderWindow(DateTimeImmutable $now): array
+    public static function reminderWindow(DateTimeImmutable $now): array
     {
-        $through = LocalTime::addLocalDays(LocalTime::localDateKey($now), 1);
+        $through = LocalTime::addWorkingDays(LocalTime::localDateKey($now), self::REMINDER_WORKING_DAYS);
 
         return [$now->modify('+' . self::MINIMUM_REMINDER_LEAD_HOURS . ' hours'), LocalTime::localDayBounds($through)['end']];
     }
@@ -136,7 +139,7 @@ final class ScheduledMail
                 return $this->now;
             }
         });
-        $deadline = LocalTime::canCustomerChangeAppointment($first->startsAt, $now) ? LocalTime::customerChangeDeadline($first->startsAt) : null;
+        $deadline = $now < $first->customerChangeDeadline() ? $first->customerChangeDeadline() : null;
         // L'heure fait partie de la clé : un rendez-vous déplacé reçoit son nouveau rappel.
         $key = $first->visitId === null ? $first->id : "visit/{$first->visitId}";
 

@@ -359,7 +359,10 @@ export const CustomerPackageReservationWizard = ({
               }}
               consentError={consentError}
             >
-              <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
+              <CancellationPolicy
+                cutoffLabel={customerChangeCutoffLabel}
+                startsAt={startsAt ? [startsAt] : []}
+              />
             </ReviewFields>
             <Honeypot value={website} onChange={setWebsite} />
             {failure}

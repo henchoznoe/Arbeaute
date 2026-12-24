@@ -68,6 +68,7 @@ final readonly class PackagePurchases
 
             $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone']);
             $appointmentId = AppointmentWriter::insertConfirmed($pdo, [
+                'createdAt' => $now,
                 ...self::serviceSnapshot($service),
                 'customerId' => $customer->id,
                 'startsAt' => $input['startsAt'],
@@ -157,6 +158,7 @@ final readonly class PackagePurchases
 
             $customer = Customers::find($pdo, $input['customerId']) ?? throw new PackagePurchaseException('PACKAGE_UNAVAILABLE');
             $appointmentId = AppointmentWriter::insertConfirmed($pdo, [
+                'createdAt' => $now,
                 ...self::serviceSnapshot($service),
                 'customerId' => $customer->id,
                 'startsAt' => $input['startsAt'],

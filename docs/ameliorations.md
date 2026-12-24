@@ -10,8 +10,7 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 
 ## Par où commencer
 
-1. **R1, R2** : une seule règle d'annulation, et des rappels qui laissent le
-   temps d'annuler.
+1. ~~**R1, R2** : règle d'annulation et rappels.~~ Faits.
 2. **S1** : fermer l'accès aux rendez-vous d'autrui avec sa seule adresse.
 3. ~~**B1 à B9** : les bugs.~~ Faits.
 4. **C1, C2** : le forfait d'épilation et les textes des soins, sans code.
@@ -20,31 +19,23 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 
 ## Rappels et règle d'annulation
 
-Arzu reçoit surtout le lundi et le mardi. Le rappel part à 6 h en hiver (7 h en
-été), la veille en jours de calendrier. Pour un lundi à 8 h 30, il arrive donc
-**dimanche à 6 h, 2 h 30 avant la fin du délai d'annulation**.
+Décidé avec Noé le 24.12.2026 : **le week-end ne compte pas** dans les 24 heures.
+Pour un lundi à 9 h, la limite est vendredi à 9 h et le rappel part le jeudi
+matin. Un test le contrôle sur toute une année : le rappel laisse au moins 23
+heures avant la limite pour un rendez-vous en semaine.
 
-- [ ] **R1. Une seule règle d'annulation.** _Lu._ Taille P, **à décider**.
-      Les conditions générales disent que le week-end ne compte pas dans les 24
-      heures (`src/pages/terms.tsx`). Le site et les e-mails, eux, le comptent
-      (`LocalTime::customerChangeDeadline`). Pour un lundi à 9 h, les conditions
-      donnent vendredi 9 h et le site dimanche 9 h. Comme la séance est due à
-      100 % après le délai, un désaccord est probable. Soit on corrige le texte,
-      soit on change le calcul (et la règle « 24 heures réelles » d'`AGENTS.md`).
-- [ ] **R2. Rappel deux jours ouvrables avant, vers 9 h.** _Lu._ Taille P.
-      Lundi → jeudi, mardi → vendredi, mercredi → lundi. Il suffit d'étendre la
-      fenêtre de `ScheduledMail::reminderWindow` et de décaler le cron de hPanel.
-      Rien n'est envoyé en double : la clé dépend de l'heure du rendez-vous.
-      Convient aux deux réponses possibles à R1.
-- [ ] **R3. Pas de rappel juste après une réservation.** Taille P. Avec R2, qui
-      réserve le vendredi pour le lundi recevrait un rappel aussitôt. Ne pas
-      rappeler un rendez-vous pris depuis moins de 24 heures.
+R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
+
+- [x] **R1. Une seule règle d'annulation**, sur le site, dans les e-mails et dans
+      les conditions générales.
+- [x] **R2. Rappel deux jours ouvrables avant**, à 8 h en hiver et 9 h en été.
+      Demande de changer l'heure de la tâche `reminders` dans hPanel (`0 7 * * *`).
+- [x] **R3. Pas de rappel dans les 24 heures qui suivent la réservation.**
+- [x] **R5. Droit à l'erreur.** Trente minutes après la réservation pour déplacer
+      ou annuler, même si la limite est déjà passée.
 - [ ] **R4. Second rappel court, la veille.** Taille M. « À demain, 14:00 »,
       avec l'adresse et le formulaire à apporter. Utile contre les oublis une
       fois le délai passé.
-- [ ] **R5. Droit à l'erreur.** Taille P. On peut réserver 12 heures avant, mais
-      plus rien changer à moins de 24 heures : une erreur d'heure est alors
-      définitive. Laisser annuler en ligne pendant 30 minutes après la prise.
 - [ ] **R6. Bouton « Je confirme ma venue »** dans le rappel, visible dans
       l'agenda. Taille M. Arzu saurait qui appeler.
 - [ ] **R7. Rappels par SMS.** Taille G, service payant. À n'envisager que si

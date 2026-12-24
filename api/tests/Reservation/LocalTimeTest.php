@@ -57,22 +57,31 @@ final class LocalTimeTest extends TestCase
         self::assertSame('2026-08-10', LocalTime::addLocalDays(LocalTime::localWeekStart('2026-08-09'), 7));
     }
 
-    public function testUsesAFixed24HourCutoffWeekendIncluded(): void
+    /** @return iterable<string, array{string, string}> rendez-vous, puis dernière limite */
+    public static function changeDeadlines(): iterable
     {
-        self::assertSame('2026-08-09T08:00:00.000Z', LocalTime::toIso(LocalTime::customerChangeDeadline(self::at('2026-08-10T08:00:00.000Z'))));
+        yield 'mardi, limite lundi' => ['2026-08-11T08:00:00.000Z', '2026-08-10T08:00:00.000Z'];
+        yield 'vendredi, limite jeudi' => ['2026-08-14T08:00:00.000Z', '2026-08-13T08:00:00.000Z'];
+        yield 'lundi, limite vendredi' => ['2026-08-10T08:00:00.000Z', '2026-08-07T08:00:00.000Z'];
+        // Aucune heure du week-end ne compte : 24 heures avant samedi 0 h.
+        yield 'samedi, limite vendredi 0 h' => ['2026-08-15T08:00:00.000Z', '2026-08-13T22:00:00.000Z'];
+        yield 'dimanche, limite vendredi 0 h' => ['2026-08-16T08:00:00.000Z', '2026-08-13T22:00:00.000Z'];
+        yield 'même heure au mur malgré le passage à l’heure d’hiver' => ['2026-10-26T09:00:00.000Z', '2026-10-23T08:00:00.000Z'];
     }
 
-    public function testAllowsAChangeUntilTheDeadlineButNotOneMillisecondLater(): void
+    #[DataProvider('changeDeadlines')]
+    public function testCountsTwentyFourHoursWithoutTheWeekend(string $startsAt, string $deadline): void
     {
-        $startsAt = self::at('2026-08-10T08:00:00.000Z');
-
-        self::assertTrue(LocalTime::canCustomerChangeAppointment($startsAt, self::at('2026-08-09T07:59:59.999Z')));
-        self::assertFalse(LocalTime::canCustomerChangeAppointment($startsAt, self::at('2026-08-09T08:00:00.000Z')));
+        self::assertSame($deadline, LocalTime::toIso(LocalTime::customerChangeDeadline(self::at($startsAt))));
     }
 
-    public function testSubtracts24RealHoursAcrossDaylightSavingChanges(): void
+    public function testAddsWorkingDays(): void
     {
-        self::assertSame('2026-10-25T09:00:00.000Z', LocalTime::toIso(LocalTime::customerChangeDeadline(self::at('2026-10-26T09:00:00.000Z'))));
+        // Du lundi 10 au dimanche 16 août 2026.
+        self::assertSame(
+            ['2026-08-12', '2026-08-13', '2026-08-14', '2026-08-17', '2026-08-18', '2026-08-18', '2026-08-18'],
+            array_map(static fn (string $day): string => LocalTime::addWorkingDays($day, 2), LocalTime::dateKeysInRange('2026-08-10', '2026-08-16')),
+        );
     }
 
     public function testListsEveryDateInAnInclusiveRange(): void

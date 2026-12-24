@@ -99,7 +99,12 @@ const TermsPage = () => {
         <p>
           Toute demande de modification ou d’annulation doit intervenir au moins{' '}
           <strong>{customerChangeCutoffLabel}</strong> avant l’heure du
-          rendez-vous (le week-end n’est pas comptabilisé dans ce délai).
+          rendez-vous, sans compter le samedi ni le dimanche. Pour un
+          rendez-vous le lundi à 9 h, la limite est donc le vendredi à 9 h.
+        </p>
+        <p>
+          Si cette limite est déjà passée au moment où vous réservez, vous avez
+          30 minutes après la confirmation pour corriger une erreur en ligne.
         </p>
         <p>
           Passé ce délai, ou en cas d’absence sans nouvelles (« no-show »), la

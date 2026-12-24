@@ -48,7 +48,7 @@ final class TemplatesTest extends TestCase
     {
         $mail = Templates::confirmation(self::base(), self::SITE);
         self::assertSame('Rendez-vous confirmé : lundi 17 août à 13:30', $mail['subject']);
-        foreach (['Bonjour Marie,', 'Votre rendez-vous est confirmé', 'Lundi 17 août 2026 à 13:30', 'Soins visage — Soin visage bio', '120 CHF, à payer sur place', 'Place du marché 25, 1630 Bulle', 'jusqu’à 24 heures avant', 'due à 100 %', 'Répondez à cet e-mail'] as $expected) {
+        foreach (['Bonjour Marie,', 'Votre rendez-vous est confirmé', 'Lundi 17 août 2026 à 13:30', 'Soins visage — Soin visage bio', '120 CHF, à payer sur place', 'Place du marché 25, 1630 Bulle', 'jusqu’à 24 heures avant, sans compter le week-end', 'due à 100 %', 'Répondez à cet e-mail'] as $expected) {
             self::assertBothSay($expected, $mail);
         }
         self::assertStringContainsString('Ajouter à mon agenda : https://calendar.google.com/calendar/render?action=TEMPLATE', $mail['text']);
@@ -99,9 +99,9 @@ final class TemplatesTest extends TestCase
         self::assertStringNotContainsString('Ajouter à mon agenda', $cancelled['text']);
         self::assertStringContainsString('Prendre un autre rendez-vous : https://www.arbeaute-bulle.ch/reservation', $cancelled['text']);
 
-        $open = Templates::reminder(self::base(), new DateTimeImmutable('2026-08-16T11:30:00.000Z'), self::SITE);
+        $open = Templates::reminder(self::base(), new DateTimeImmutable('2026-08-14T11:30:00.000Z'), self::SITE);
         self::assertSame('Rappel : rendez-vous lundi 17 août à 13:30', $open['subject']);
-        self::assertBothSay('jusqu’au dimanche 16 août 2026 à 13:30', $open);
+        self::assertBothSay('jusqu’au vendredi 14 août 2026 à 13:30', $open);
         self::assertStringNotContainsString('demain', $open['text']);
         $closed = Templates::reminder(self::base(), null, self::SITE);
         self::assertStringContainsString('Appeler Arzu : +41796756766', $closed['text']);

@@ -142,6 +142,8 @@ abstract class DatabaseTestCase extends TestCase
             'customerLastName' => 'Dupont',
             'customerSearchName' => 'dupont',
             'source' => 'PUBLIC',
+            // Pris de longue date : ni droit à l'erreur, ni rappel différé.
+            'createdAt' => '2026-01-05 08:00:00',
         ], $overrides));
     }
 }

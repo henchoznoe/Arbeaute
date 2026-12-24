@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   addLocalDays,
-  canCustomerChangeAppointment,
   getCustomerChangeDeadline,
   getDateKeysInRange,
   getLocalDayBounds,
@@ -56,34 +55,21 @@ describe('Europe/Zurich date conversion', () => {
     expect(addLocalDays(getLocalWeekStart(sunday), 7)).toBe('2026-08-10')
   })
 
-  it('uses a fixed 24-hour cutoff, weekend included', () => {
-    // Lundi 10 août 2026, 10:00 à Zurich (08:00 UTC).
-    const startsAt = new Date('2026-08-10T08:00:00.000Z')
-    expect(getCustomerChangeDeadline(startsAt).toISOString()).toBe(
-      '2026-08-09T08:00:00.000Z',
-    )
-  })
-
-  it('allows a change until the deadline, but not one millisecond later', () => {
-    const startsAt = new Date('2026-08-10T08:00:00.000Z')
-    expect(
-      canCustomerChangeAppointment(
-        startsAt,
-        new Date('2026-08-09T07:59:59.999Z'),
-      ),
-    ).toBe(true)
-    expect(
-      canCustomerChangeAppointment(
-        startsAt,
-        new Date('2026-08-09T08:00:00.000Z'),
-      ),
-    ).toBe(false)
-  })
-
-  it('subtracts 24 real hours across daylight saving changes', () => {
-    const startsAt = new Date('2026-10-26T09:00:00.000Z')
-    expect(getCustomerChangeDeadline(startsAt).toISOString()).toBe(
-      '2026-10-25T09:00:00.000Z',
+  // Les mêmes cas que `LocalTimeTest.php`.
+  it.each([
+    ['mardi', '2026-08-11T08:00:00.000Z', '2026-08-10T08:00:00.000Z'],
+    ['vendredi', '2026-08-14T08:00:00.000Z', '2026-08-13T08:00:00.000Z'],
+    ['lundi', '2026-08-10T08:00:00.000Z', '2026-08-07T08:00:00.000Z'],
+    ['samedi', '2026-08-15T08:00:00.000Z', '2026-08-13T22:00:00.000Z'],
+    ['dimanche', '2026-08-16T08:00:00.000Z', '2026-08-13T22:00:00.000Z'],
+    [
+      'lundi après le changement d’heure',
+      '2026-10-26T09:00:00.000Z',
+      '2026-10-23T08:00:00.000Z',
+    ],
+  ])('compte 24 heures sans le week-end : %s', (_, startsAt, deadline) => {
+    expect(getCustomerChangeDeadline(new Date(startsAt)).toISOString()).toBe(
+      deadline,
     )
   })
 
@@ -111,15 +97,5 @@ describe('Europe/Zurich date conversion', () => {
   it('rejects an inverted or invalid date range', () => {
     expect(() => getDateKeysInRange('2026-08-23', '2026-08-20')).toThrow()
     expect(() => getDateKeysInRange('2026-02-30', '2026-08-20')).toThrow()
-  })
-
-  it('keeps a Monday appointment cancellable during Sunday morning', () => {
-    const startsAt = new Date('2026-08-10T08:00:00.000Z')
-    expect(
-      canCustomerChangeAppointment(
-        startsAt,
-        new Date('2026-08-09T07:59:59.999Z'),
-      ),
-    ).toBe(true)
   })
 })

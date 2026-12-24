@@ -84,7 +84,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 ### Crons (hPanel, en ligne de commande, sans HTTP ni `CRON_SECRET`)
 
-- `0 5 * * *` → `php api/bin/cron.php reminders` ; `0 18 * * 0` → `weekly-digest` (calcul par clés de date locales, comme aujourd'hui) ;
+- `0 7 * * *` → `php api/bin/cron.php reminders` ; `0 18 * * 0` → `weekly-digest` (calcul par clés de date locales, comme aujourd'hui) ;
 - `*/5 * * * *` → `outbox` et `publish` (voir rebuild) ;
 - `30 2 * * *` → `backup` : copie SQL compressée, écrite en PHP (l'hébergement désactive `proc_open`, donc pas de `mysqldump`), dans un dossier privé hors `public_html`, avec 14 jours de rotation. Il remplace `scripts/backup-local.sh`, et les sauvegardes Hostinger du plan Premium sont hebdomadaires (à confirmer en phase 0).
 
@@ -180,13 +180,13 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/public_html/api/bin/cron.php <tâche>`. Les horaires sont ceux du serveur ; chaque tâche raisonne en dates suisses et ne dépend d'aucune minute exacte.
 
-| Fréquence     | Tâche           | Rôle                                                               |
-| ------------- | --------------- | ------------------------------------------------------------------ |
-| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                  |
-| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue         |
-| `0 5 * * *`   | `reminders`     | Rappels des rendez-vous du lendemain (rattrape aussi le jour même) |
-| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                      |
-| `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours        |
+| Fréquence     | Tâche           | Rôle                                                         |
+| ------------- | --------------- | ------------------------------------------------------------ |
+| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)            |
+| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue   |
+| `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant (heure UTC : 8 h ou 9 h) |
+| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                |
+| `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours  |
 
 Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`, `ADMIN_NOTIFICATION_EMAIL` (et, si hPanel annonce d'autres plafonds, `MAIL_DAILY_LIMIT` et `MAIL_PER_MINUTE`). Restaurer une sauvegarde, toujours dans une base à part : `gunzip -c <archive>.sql.gz | mariadb -u <utilisateur> -p <base>`.
 

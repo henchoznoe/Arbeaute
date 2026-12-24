@@ -138,7 +138,8 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
 
 - **Availability slots are never cached** — stale slots cause double bookings.
 - **Everything is anchored to `Europe/Zurich`**, dates travel as `YYYY-MM-DD`
-  date keys, and the customer change deadline is 24 real hours. The API runs
+  date keys, and the customer change deadline is 24 hours, weekends not counted
+  (Monday 9:00 → Friday 9:00), with 30 minutes to undo a late booking. The API runs
   with `date_default_timezone_set('UTC')`; convert explicitly.
 - **Schema changes that remove something ship in two releases**: migrations run
   before the new code is published, so dropping a column the live code still
