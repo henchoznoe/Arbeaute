@@ -1,3 +1,9 @@
+# [1.7.0](https://github.com/henchoznoe/Arbeaute/compare/v1.6.0...v1.7.0) (2026-12-24)
+
+### Features
+
+* ouvrir « Mes rendez-vous » avec un code reçu par e-mail ([3c2319e](https://github.com/henchoznoe/Arbeaute/commit/3c2319e308478258625fc8c98e5ae499a649fca2))
+
 # [1.6.0](https://github.com/henchoznoe/Arbeaute/compare/v1.5.1...v1.6.0) (2026-12-24)
 
 ### Features
