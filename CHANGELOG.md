@@ -1,3 +1,10 @@
+## [1.5.1](https://github.com/henchoznoe/Arbeaute/compare/v1.5.0...v1.5.1) (2026-12-24)
+
+### Bug Fixes
+
+* **api:** corriger les bugs de l'audit sur les rendez-vous, forfaits, demandes et e-mails ([0996368](https://github.com/henchoznoe/Arbeaute/commit/09963687621da0d7f02daa54405e06c5591227cd))
+* **site:** servir favicon.ico et corriger les conditions sur les forfaits ([fdb2daa](https://github.com/henchoznoe/Arbeaute/commit/fdb2daae9082d7dac453cc6dba18372ab67718c3))
+
 # [1.5.0](https://github.com/henchoznoe/Arbeaute/compare/v1.4.0...v1.5.0) (2026-12-24)
 
 ### Bug Fixes
