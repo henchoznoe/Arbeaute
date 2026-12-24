@@ -63,6 +63,7 @@ final class ApplicationFactory
             $api->post('/late-requests', $booking->lateRequest(...));
             $api->post('/package-purchases', $booking->purchasePackage(...));
 
+            $api->post('/session/code', $customer->sendCode(...));
             $api->post('/session', $customer->signIn(...));
             $api->delete('/session', $customer->signOut(...));
             $api->get('/me', $customer->dashboard(...));

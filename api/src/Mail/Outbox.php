@@ -10,6 +10,7 @@ use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Reservation\Visit;
+use Arbeaute\Security\LoginCodes;
 use Arbeaute\Support\Id;
 use DateTimeImmutable;
 use PDO;
@@ -85,7 +86,7 @@ final class Outbox
     }
 
     /**
-     * Envoie ce qui attend, dans l'ordre d'arrivée et sans dépasser les
+     * Envoie ce qui attend, codes de connexion d'abord, puis dans l'ordre d'arrivée et sans dépasser les
      * plafonds. Deux processus peuvent tourner à la fois (fin de requête et
      * cron) : chaque message est réclamé par une écriture conditionnelle.
      *
@@ -95,6 +96,12 @@ final class Outbox
     {
         $report = ['sent' => 0, 'failed' => 0, 'deferred' => 0];
         $retryBefore = LocalTime::toDatabase($now->modify('-' . self::RETRY_MINUTES . ' minutes'));
+        // Quelqu'un attendait ce code devant son écran : périmé, il ne sert plus.
+        Sql::run(
+            $pdo,
+            "UPDATE email_delivery SET status = 'SKIPPED', payload = NULL, updatedAt = ? WHERE kind = 'LOGIN_CODE' AND status = 'PENDING' AND createdAt < ?",
+            [LocalTime::toDatabase($now), LocalTime::toDatabase($now->modify('-' . LoginCodes::VALID_MINUTES . ' minutes'))],
+        );
         // Interrompu pendant son dernier essai : plus personne ne le reprendrait.
         $abandoned = Sql::run(
             $pdo,
@@ -106,7 +113,7 @@ final class Outbox
             $pdo,
             "SELECT id, kind, recipient, subject, appointmentId, appointmentStartsAt, deduplicationKey, attempts, payload FROM email_delivery
               WHERE status = 'PENDING' AND payload IS NOT NULL AND attempts < ? AND (attempts = 0 OR updatedAt < ?)
-              ORDER BY createdAt, id LIMIT " . max(1, $limit),
+              ORDER BY kind = 'LOGIN_CODE' DESC, createdAt, id LIMIT " . max(1, $limit),
             [self::MAX_ATTEMPTS, $retryBefore],
         );
         foreach ($rows as $row) {

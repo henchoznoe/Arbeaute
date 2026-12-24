@@ -30,7 +30,6 @@ final readonly class CustomerDetails
         public string $phone,
         public ?string $comment,
         public ?string $knownCustomerId,
-        public ?int $knownIdentityVersion,
     ) {
     }
 
@@ -49,7 +48,7 @@ final readonly class CustomerDetails
             throw new InvalidInput('email');
         }
 
-        $known = Sql::rows($pdo, 'SELECT id, identityVersion, firstName, lastName, phone FROM customer WHERE emailNormalized = ? AND anonymizedAt IS NULL', [$email])[0] ?? null;
+        $known = Sql::rows($pdo, 'SELECT id, firstName, lastName, phone FROM customer WHERE emailNormalized = ? AND anonymizedAt IS NULL', [$email])[0] ?? null;
         $lastName ??= $known === null ? null : Row::string($known, 'lastName');
         $firstName ??= $known === null ? null : Row::nullableString($known, 'firstName');
         $phone ??= $known === null ? null : Row::string($known, 'phone');
@@ -62,6 +61,6 @@ final readonly class CustomerDetails
             throw new InvalidInput('phone');
         }
 
-        return new self($email, $firstName, $lastName, $phone, $comment, $known === null ? null : Row::string($known, 'id'), $known === null ? null : Row::int($known, 'identityVersion'));
+        return new self($email, $firstName, $lastName, $phone, $comment, $known === null ? null : Row::string($known, 'id'));
     }
 }

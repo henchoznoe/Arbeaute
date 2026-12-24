@@ -27,16 +27,12 @@ final class CustomerApiTest extends ApiTestCase
         return $body;
     }
 
-    public function testOpensTheAreaWithAKnownAddressOnly(): void
+    public function testShowsTheUpcomingAppointments(): void
     {
         $this->bookThenForgetSession();
+        self::assertSame(401, $this->call('GET', '/api/me')->getStatusCode());
 
-        $unknown = $this->call('POST', '/api/session', ['email' => 'inconnue@example.ch']);
-        self::assertSame(401, $unknown->getStatusCode());
-        self::assertArrayNotHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
-
-        self::assertSame(200, $this->call('POST', '/api/session', ['email' => 'LEA@example.ch ', 'website' => ''])->getStatusCode());
-        $dashboard = self::json($this->call('GET', '/api/me'));
+        $dashboard = $this->dashboard();
         self::assertSame('Müller', self::at($dashboard, 'customer.lastName'));
         self::assertCount(1, (self::arrayAt($dashboard, 'upcoming')));
         self::assertSame('UPCOMING', self::at($dashboard, 'upcoming.0.state'));
@@ -47,32 +43,22 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame(401, $this->call('GET', '/api/me')->getStatusCode());
     }
 
-    public function testTheEmailLinkOpensTheAreaThenDropsTheAddressFromTheUrl(): void
-    {
-        $this->bookThenForgetSession();
-
-        $response = $this->call('GET', '/mes-rendez-vous/connexion?email=lea%40example.ch', sameOrigin: false);
-        self::assertSame(302, $response->getStatusCode());
-        self::assertSame('/mes-rendez-vous', $response->getHeaderLine('Location'));
-        self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'));
-        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
-
-        $this->cookies = [];
-        self::assertSame('/mes-rendez-vous?error=invalid', $this->call('GET', '/mes-rendez-vous/connexion?email=inconnue%40example.ch', sameOrigin: false)->getHeaderLine('Location'));
-    }
-
     public function testASessionDiesWhenTheAddressOrPhoneChanges(): void
     {
         $this->call('POST', '/api/bookings', self::bookingBody());
+        $this->dashboard();
         $this->pdo->exec("UPDATE customer SET phoneNormalized = '+41790000000'");
 
         self::assertSame(401, $this->call('GET', '/api/me')->getStatusCode());
     }
 
-    public function testASessionLastsFifteenMinutes(): void
+    public function testASessionLastsThirtyDays(): void
     {
         $this->call('POST', '/api/bookings', self::bookingBody());
-        $this->clock->now = $this->clock->now->modify('+15 minutes');
+        $this->dashboard();
+        $this->clock->now = $this->clock->now->modify('+30 days -1 minute');
+        self::assertSame(200, $this->call('GET', '/api/me')->getStatusCode());
+        $this->clock->now = $this->clock->now->modify('+1 minute');
 
         self::assertSame(401, $this->call('GET', '/api/me')->getStatusCode());
     }
@@ -103,13 +89,11 @@ final class CustomerApiTest extends ApiTestCase
         $id = self::str($this->dashboard(), 'upcoming.0.id');
 
         $this->clock->now = new DateTimeImmutable('2026-08-07T06:00:00.000Z');
-        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         self::assertSame('vendredi 7 août 2026 à 08:00', self::at($this->dashboard(), 'upcoming.0.changeDeadlineLabel'));
         $late = $this->call('POST', "/api/me/appointments/{$id}/cancel");
         self::assertSame(409, $late->getStatusCode());
 
         $this->clock->now = new DateTimeImmutable('2026-08-07T05:00:00.000Z');
-        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         self::assertTrue(self::at(self::json($this->call('POST', "/api/me/appointments/{$id}/cancel")), 'ok'));
         self::assertSame('CANCELLED', self::at($this->dashboard(), 'history.0.state'));
         self::assertSame(['confirmed:simple', 'cancelled'], $this->notifier->sent);
@@ -119,8 +103,8 @@ final class CustomerApiTest extends ApiTestCase
     {
         $this->call('POST', '/api/bookings', self::bookingBody());
         $id = self::str($this->dashboard(), 'upcoming.0.id');
-        $this->cookies = [];
         $this->call('POST', '/api/bookings', ['email' => 'autre@example.ch', 'startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody());
+        $this->signInCustomer('autre@example.ch');
 
         self::assertSame(409, $this->call('POST', "/api/me/appointments/{$id}/cancel")->getStatusCode());
         self::assertSame([], self::at(self::json($this->call('GET', "/api/me/appointments/{$id}/availability?from=2026-08-10")), 'days'));
@@ -193,7 +177,7 @@ final class CustomerApiTest extends ApiTestCase
         // Limite passée pour le premier soin, pas pour le second.
         $this->pdo->exec("UPDATE appointment SET createdAt = '2026-08-01 08:00:00'");
         $this->clock->now = new DateTimeImmutable('2026-08-07T06:15:00.000Z');
-        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
+        $this->cookies = [];
         $late = $this->dashboard();
         self::assertSame([false, false], [self::at($late, 'upcoming.0.canChange'), self::at($late, 'upcoming.1.canChange')]);
     }
@@ -264,8 +248,8 @@ final class CustomerApiTest extends ApiTestCase
     public function testCannotTouchSomeoneElsesVisit(): void
     {
         [$first] = $this->bookVisit();
-        $this->cookies = [];
         $this->call('POST', '/api/bookings', ['email' => 'autre@example.ch', 'startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody());
+        $this->signInCustomer('autre@example.ch');
         $this->notifier->sent = [];
 
         self::assertSame(409, $this->call('POST', "/api/me/appointments/{$first}/cancel", ['scope' => 'visit'])->getStatusCode());
@@ -276,6 +260,10 @@ final class CustomerApiTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function dashboard(): array
     {
+        if (!isset($this->cookies[Sessions::CUSTOMER_COOKIE])) {
+            $this->signInCustomer();
+        }
+
         return self::json($this->call('GET', '/api/me'));
     }
 
@@ -310,7 +298,6 @@ final class CustomerApiTest extends ApiTestCase
         self::assertCount(1, self::arrayAt($this->dashboard(), 'pendingRequests'));
 
         $this->clock->now = new DateTimeImmutable('2026-08-10T08:00:00.000Z');
-        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         self::assertSame([], self::at($this->dashboard(), 'pendingRequests'));
     }
 }

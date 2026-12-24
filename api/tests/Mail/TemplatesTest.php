@@ -12,10 +12,11 @@ use PHPUnit\Framework\TestCase;
 final class TemplatesTest extends TestCase
 {
     private const string SITE = 'https://www.arbeaute-bulle.ch';
+    private const string LINK = 'https://www.arbeaute-bulle.ch/mes-rendez-vous/connexion?jeton=abc';
 
     /**
      * @param array<string, mixed> $overrides
-     * @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string, previousStartsAt?: ?DateTimeImmutable, package?: ?array{name: string, priceCents: int, sessionCount: int, installmentCount: int, isInitialAppointment: bool}}
+     * @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, manageUrl: string, previousStartsAt?: ?DateTimeImmutable, package?: ?array{name: string, priceCents: int, sessionCount: int, installmentCount: int, isInitialAppointment: bool}}
      */
     private static function base(array $overrides = []): array
     {
@@ -24,7 +25,7 @@ final class TemplatesTest extends TestCase
             'customerFirstName' => 'Marie',
             'customerLastName' => 'Dupont',
             'serviceLabel' => 'Soins visage — Soin visage bio',
-            'customerEmail' => 'marie@example.com',
+            'manageUrl' => self::LINK,
             'startsAt' => new DateTimeImmutable('2026-08-17T11:30:00.000Z'),
             'endsAt' => new DateTimeImmutable('2026-08-17T12:30:00.000Z'),
             'priceCents' => 12_000,
@@ -53,10 +54,10 @@ final class TemplatesTest extends TestCase
         }
         self::assertStringContainsString('Ajouter à mon agenda : https://calendar.google.com/calendar/render?action=TEMPLATE', $mail['text']);
         self::assertStringContainsString('dates=20260817T113000Z%2F20260817T123000Z', $mail['text']);
-        self::assertStringContainsString('Déplacer ou annuler : https://www.arbeaute-bulle.ch/mes-rendez-vous/connexion?email=marie%40example.com', $mail['text']);
+        self::assertStringContainsString('Déplacer ou annuler : ' . self::LINK, $mail['text']);
     }
 
-    public function testRealdealsGreetingEscapingAndManageLink(): void
+    public function testRealdealsGreetingAndEscaping(): void
     {
         foreach ([Templates::confirmation(self::base(['hasRealdeals' => true]), self::SITE), Templates::rescheduled(self::base(['hasRealdeals' => true]), self::SITE)] as $mail) {
             self::assertBothSay('Bon Realdeals à présenter sur place', $mail);
@@ -66,10 +67,6 @@ final class TemplatesTest extends TestCase
         $hostile = Templates::confirmation(self::base(['customerFirstName' => '<script>alert(1)</script>']), self::SITE)['html'];
         self::assertStringNotContainsString('<script>', $hostile);
         self::assertStringContainsString('&lt;script&gt;', $hostile);
-        $withoutEmail = Templates::confirmation(self::base(['customerEmail' => null]), self::SITE)['text'];
-        self::assertStringContainsString('Déplacer ou annuler : https://www.arbeaute-bulle.ch/mes-rendez-vous', $withoutEmail);
-        self::assertStringNotContainsString('connexion?email=', $withoutEmail);
-        self::assertStringContainsString('email=marie%2Binstitut%40example.com', Templates::confirmation(self::base(['customerEmail' => 'marie+institut@example.com']), self::SITE)['text']);
     }
 
     public function testPackageOpeningAndLaterSession(): void
@@ -138,7 +135,7 @@ final class TemplatesTest extends TestCase
 
     public function testLateRequestMessagesNeverAnnounceAnAppointment(): void
     {
-        $request = ['customerFirstName' => 'Léa', 'customerLastName' => 'Müller', 'customerPhone' => '079 123 45 67', 'serviceLabel' => 'Visage — Soin éclat', 'requestedStartsAt' => new DateTimeImmutable('2026-08-17T11:30:00.000Z'), 'priceCents' => 9_000, 'hasRealdeals' => false, 'comment' => 'Si possible', 'customerEmail' => 'lea@example.ch'];
+        $request = ['customerFirstName' => 'Léa', 'customerLastName' => 'Müller', 'customerPhone' => '079 123 45 67', 'serviceLabel' => 'Visage — Soin éclat', 'requestedStartsAt' => new DateTimeImmutable('2026-08-17T11:30:00.000Z'), 'priceCents' => 9_000, 'hasRealdeals' => false, 'comment' => 'Si possible', 'manageUrl' => self::LINK];
         $toArzu = Templates::lateRequestSubmitted($request, self::SITE);
         // Le journal garde l'objet après l'effacement des coordonnées : pas de nom.
         self::assertSame('Nouvelle demande : lundi 17 août à 13:30', $toArzu['subject']);
@@ -151,7 +148,7 @@ final class TemplatesTest extends TestCase
         self::assertBothSay('Ce n’est pas encore un rendez-vous', $received);
         self::assertStringNotContainsString('confirmé', $received['text']);
         self::assertStringNotContainsString('fil-email.png', $received['html']);
-        self::assertStringContainsString('Voir ma demande : https://www.arbeaute-bulle.ch/mes-rendez-vous/connexion?email=lea%40example.ch', $received['text']);
+        self::assertStringContainsString('Voir ma demande : ' . self::LINK, $received['text']);
         $declined = Templates::lateRequestDeclined($request, 'Je suis en formation.', self::SITE);
         self::assertSame('Demande non acceptée : lundi 17 août à 13:30', $declined['subject']);
         self::assertBothSay('Visage — Soin éclat', $declined);
@@ -205,17 +202,28 @@ final class TemplatesTest extends TestCase
         self::assertBothSay('Votre rendez-vous est annulé', $whole);
     }
 
-    /** @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string} */
+    /** @return array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, manageUrl: string} */
     private static function service(string $startsAt, string $label): array
     {
         $start = new DateTimeImmutable($startsAt);
 
-        return ['customerFirstName' => 'Marie', 'customerLastName' => 'Dupont', 'serviceLabel' => $label, 'startsAt' => $start, 'endsAt' => $start->modify('+30 minutes'), 'priceCents' => 4_500, 'hasRealdeals' => false, 'customerEmail' => 'marie@example.com'];
+        return ['customerFirstName' => 'Marie', 'customerLastName' => 'Dupont', 'serviceLabel' => $label, 'startsAt' => $start, 'endsAt' => $start->modify('+30 minutes'), 'priceCents' => 4_500, 'hasRealdeals' => false, 'manageUrl' => self::LINK];
     }
 
-    /** @return array{services: non-empty-list<array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, customerEmail: ?string}>, price: ?string} */
+    /** @return array{services: non-empty-list<array{customerFirstName: ?string, customerLastName: string, serviceLabel: string, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, manageUrl: string}>, price: ?string} */
     private static function visit(string $date, ?string $price): array
     {
         return ['services' => [self::service("{$date}T06:00:00.000Z", 'Visage — Soin éclat'), self::service("{$date}T06:30:00.000Z", 'Visage — Sourcils')], 'price' => $price];
+    }
+
+    /** L'objet reste dans le journal des envois ; le code, lui, ne vit qu'un quart d'heure. */
+    public function testTheLoginCodeIsReadableButNeverInTheSubject(): void
+    {
+        $mail = Templates::loginCode('Marie', '042137', 15, self::SITE);
+
+        self::assertStringNotContainsString('042137', $mail['subject']);
+        self::assertBothSay('042137', $mail);
+        self::assertBothSay('Valable 15 minutes', $mail);
+        self::assertStringNotContainsString("\n\n\n", $mail['text']);
     }
 }

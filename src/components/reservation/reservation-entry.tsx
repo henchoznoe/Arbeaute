@@ -85,7 +85,6 @@ export const ReservationEntry = ({
           requestedServiceId={params.get('serviceId')}
           requestedStartsAt={params.get('startsAt')}
           authenticated={customerAuthenticated}
-          identificationError={params.get('error') === 'identification'}
           minDate={minDate}
           maxDate={maxDate}
           customerChangeCutoffLabel={customerChangeCutoffLabel}

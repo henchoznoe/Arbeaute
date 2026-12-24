@@ -75,21 +75,17 @@ final readonly class BookingController
 
         // Un soin compris dans un forfait encore actif ne se paie pas une
         // seconde fois : on redirige vers la réservation d'une séance.
-        if ($details->knownCustomerId !== null && $details->knownIdentityVersion !== null) {
+        if ($details->knownCustomerId !== null) {
             $covered = $this->coveredByPackage($details->knownCustomerId, $requested, $now);
             if ($covered !== null) {
                 $alone = count($requested) === 1 && count($requested[0]['services']) === 1;
 
-                return $this->services->sessions()->withCustomer(
-                    Json::write($response, [
-                        'ok' => false,
-                        'reason' => 'PACKAGE_AVAILABLE',
-                        'message' => $alone ? Messages::PACKAGE_AVAILABLE : sprintf(Messages::SERVICE_IN_PACKAGE, $covered['serviceLabel']),
-                        'redirectPath' => $covered['redirectPath'],
-                    ] + ($single ? [] : ['visitIndex' => $covered['visitIndex'], 'serviceId' => $covered['serviceId']]), 409),
-                    $details->knownCustomerId,
-                    $details->knownIdentityVersion,
-                );
+                return Json::write($response, [
+                    'ok' => false,
+                    'reason' => 'PACKAGE_AVAILABLE',
+                    'message' => $alone ? Messages::PACKAGE_AVAILABLE : sprintf(Messages::SERVICE_IN_PACKAGE, $covered['serviceLabel']),
+                    'redirectPath' => $covered['redirectPath'],
+                ] + ($single ? [] : ['visitIndex' => $covered['visitIndex'], 'serviceId' => $covered['serviceId']]), 409);
             }
         }
 
@@ -118,9 +114,7 @@ final readonly class BookingController
             ? $this->services->notifier->appointmentConfirmed($first)
             : $this->services->notifier->bookingConfirmed($visits));
 
-        // La personne vient de saisir son adresse : « Mes rendez-vous » s'ouvre
-        // sans la lui redemander, pour quinze minutes.
-        return $this->services->sessions()->withCustomer(Json::write($response, [
+        return Json::write($response, [
             'ok' => true,
             'message' => count($visits) === 1 ? 'Votre rendez-vous est confirmé.' : sprintf('Vos %d rendez-vous sont confirmés.', count($visits)),
         ] + ($single
@@ -129,7 +123,7 @@ final readonly class BookingController
                 'visits' => array_map(self::confirmedVisit(...), $visits),
                 'calendar' => Calendar::visits($visits, $now),
                 'confirmationEmailTo' => $notified,
-            ]]), 201), $booked['customer']->id, $booked['customer']->identityVersion);
+            ]]), 201);
     }
 
     /**
@@ -266,7 +260,7 @@ final readonly class BookingController
         $lateRequest = $result['request'];
         $acknowledged = $this->notifySafely(fn (): ?string => $this->services->notifier->lateRequestSubmitted($lateRequest, $details->email, $details->firstName, $details->lastName, $details->phone));
 
-        return $this->services->sessions()->withCustomer(Json::write($response, [
+        return Json::write($response, [
             'ok' => true,
             'message' => 'Votre demande a été transmise.',
             'request' => [
@@ -275,7 +269,7 @@ final readonly class BookingController
                 'priceLabel' => $lateRequest->hasRealdeals ? Realdeals::INSTRUCTION : French::price($lateRequest->priceCents),
                 'acknowledgementEmailTo' => $acknowledged,
             ],
-        ], 201), $result['customer']->id, $result['customer']->identityVersion);
+        ], 201);
     }
 
     public function purchasePackage(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -322,11 +316,11 @@ final readonly class BookingController
         $appointment = $result['appointment'];
         $notified = $this->notifySafely(fn (): ?string => $this->services->notifier->appointmentConfirmed($appointment, [...$sold, 'isInitialAppointment' => true]));
 
-        return $this->services->sessions()->withCustomer(Json::write($response, [
+        return Json::write($response, [
             'ok' => true,
             'message' => 'Votre forfait et votre premier rendez-vous sont confirmés.',
             'appointment' => self::packageAppointment($appointment, $sold, 'Prix total du forfait : ' . French::price($sold['priceCents']), $sold['sessionCount'] - 1, $notified, $now),
-        ], 201), $result['customer']->id, $result['customer']->identityVersion);
+        ], 201);
     }
 
     /**

@@ -231,6 +231,7 @@ final class AdminData
                     AND (recipient = ? OR recipient IN (SELECT customerEmail FROM appointment WHERE customerId = ?)
                         OR appointmentId IN (SELECT id FROM appointment WHERE customerId = ?)))",
                 [$customerId, Row::string($customer, 'emailNormalized'), $customerId, $customerId]);
+            Sql::run($pdo, 'DELETE FROM login_code WHERE customerId = ?', [$customerId]);
             $placeholder = "anonymized-{$customerId}";
             $activities = Sql::run($pdo, "UPDATE appointment_activity aa JOIN appointment a ON a.id = aa.appointmentId
                 SET aa.customerFirstNameSnapshot = NULL, aa.customerLastNameSnapshot = 'Coordonnées effacées' WHERE a.customerId = ?", [$customerId])->rowCount();

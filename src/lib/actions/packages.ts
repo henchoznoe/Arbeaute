@@ -37,24 +37,3 @@ export const createPublicCustomerPackageSession = async (
 ): Promise<PackageBookingResult> =>
   (await apiSend<PackageBookingResult>('/api/me/package-sessions', input)) ??
   unreachable
-
-/**
- * Ouvre la session avec l'adresse seule, puis recharge le tunnel en mode
- * « Utiliser mon forfait » — comme la redirection de l'action serveur.
- */
-export const identifyCustomerForPackageBooking = async (
-  formData: FormData,
-): Promise<void> => {
-  const packageId = formData.get('customerPackageId')
-  const suffix =
-    typeof packageId === 'string' && packageId !== ''
-      ? `&utiliserForfait=${encodeURIComponent(packageId)}`
-      : ''
-  const result = await apiSend<{ ok: boolean }>('/api/session', {
-    email: formData.get('email'),
-    website: formData.get('website') ?? '',
-  })
-  window.location.assign(
-    `/reservation?type=mon-forfait${suffix}${result?.ok ? '' : '&error=identification'}`,
-  )
-}

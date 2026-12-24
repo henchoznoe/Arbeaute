@@ -6,12 +6,12 @@ namespace Arbeaute\Http\Session;
 
 use Arbeaute\Support\Clock;
 use Arbeaute\Reservation\LocalTime;
+use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Les deux sessions du site, mêmes noms de cookies et mêmes durées que la
- * version Next.js. Le cookie client porte l'identifiant opaque du client,
+ * Les deux sessions du site, mêmes noms de cookies que la version Next.js. Le cookie client porte l'identifiant opaque du client,
  * jamais une coordonnée ; `identityVersion` l'invalide dès qu'une adresse ou
  * un téléphone change.
  */
@@ -20,7 +20,10 @@ final readonly class Sessions
     public const string ADMIN_COOKIE = 'arbeaute_admin_session';
     public const string CUSTOMER_COOKIE = 'arbeaute_customer_session';
     public const int ADMIN_TTL = 30 * 24 * 60 * 60;
-    public const int CUSTOMER_TTL = 15 * 60;
+    /** L'adresse étant prouvée par un code ou un lien, l'appareil reste reconnu. */
+    public const int CUSTOMER_TTL = 30 * 24 * 60 * 60;
+    /** Au-delà, le lien d'un e-mail ne suffit plus : la page demande un code. */
+    private const int LINK_TTL = 30 * 24 * 60 * 60;
 
     public function __construct(
         private string $adminSecret,
@@ -41,6 +44,20 @@ final readonly class Sessions
     public function isAdmin(ServerRequestInterface $request): bool
     {
         return SessionToken::verify(self::cookie($request, self::ADMIN_COOKIE), $this->adminSecret, 'admin', $this->nowMs()) !== null;
+    }
+
+    /** Le jeton des liens envoyés par e-mail ; d'un autre genre que la session, il ne la remplace pas. */
+    public static function linkToken(string $customerId, int $identityVersion, string $secret, DateTimeImmutable $now): string
+    {
+        return SessionToken::create('customer-link', $customerId, $identityVersion, self::LINK_TTL, $secret, LocalTime::toMilliseconds($now));
+    }
+
+    /** @return array{subject: string, version: int}|null */
+    public function customerFromLink(string $token): ?array
+    {
+        $payload = SessionToken::verify($token, $this->customerSecret, 'customer-link', $this->nowMs());
+
+        return $payload === null ? null : ['subject' => $payload['subject'], 'version' => $payload['version']];
     }
 
     public function withCustomer(ResponseInterface $response, string $customerId, int $identityVersion): ResponseInterface

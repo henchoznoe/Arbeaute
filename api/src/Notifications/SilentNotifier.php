@@ -13,6 +13,11 @@ use Arbeaute\Reservation\LateRequest;
  */
 final class SilentNotifier implements Notifier
 {
+    public function loginCode(string $customerId, string $email, string $greeting, string $code): ?string
+    {
+        return null;
+    }
+
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string
     {
         return null;

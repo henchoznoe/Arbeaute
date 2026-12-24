@@ -45,6 +45,7 @@ services:
     ports: ["127.0.0.1:8080:80"]
     volumes:
       - ./api:/var/www/html/api
+      - ./docker/dev.htaccess:/var/www/html/.htaccess:ro
       - media_uploads:/var/www/html/media/uploads
     environment: *api-env
     healthcheck:

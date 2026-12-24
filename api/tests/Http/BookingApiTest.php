@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Arbeaute\Tests\Http;
 
 use Arbeaute\Http\Messages;
-use Arbeaute\Http\Session\Sessions;
 use Arbeaute\Reservation\Realdeals;
 use DateTimeImmutable;
 
@@ -18,7 +17,7 @@ final class BookingApiTest extends ApiTestCase
         $this->bookableInstitute();
     }
 
-    public function testConfirmsABookingAndOpensTheCustomerArea(): void
+    public function testConfirmsABookingWithoutOpeningTheCustomerArea(): void
     {
         $response = $this->call('POST', '/api/bookings', self::bookingBody());
         $body = self::json($response);
@@ -30,9 +29,8 @@ final class BookingApiTest extends ApiTestCase
         self::assertSame("90\u{00A0}CHF", self::at($body, 'appointment.priceLabel'));
         self::assertSame('lea@example.ch', self::at($body, 'appointment.confirmationEmailTo'));
         self::assertStringStartsWith('BEGIN:VCALENDAR', self::str($body, 'appointment.calendar'));
-        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame([], $this->cookies);
         self::assertSame(['confirmed:simple'], $this->notifier->sent);
-        self::assertStringContainsString('HttpOnly; SameSite=Lax', $response->getHeaderLine('Set-Cookie'));
     }
 
     public function testAKnownCustomerBooksWithTheAddressAlone(): void
@@ -89,7 +87,7 @@ final class BookingApiTest extends ApiTestCase
 
         self::assertSame('PACKAGE_AVAILABLE', self::at($body, 'reason'));
         self::assertStringStartsWith('/reservation?type=mon-forfait&utiliserForfait=', self::str($body, 'redirectPath'));
-        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame([], $this->cookies);
         self::assertSame(1, $this->rowCount('appointment'));
     }
 
@@ -147,7 +145,7 @@ final class BookingApiTest extends ApiTestCase
         self::assertSame('2026-08-17T06:00:00.000Z', self::at($json, 'booking.visits.1.startsAt'));
         self::assertSame(2, substr_count(self::str($json, 'booking.calendar'), 'BEGIN:VEVENT'));
         self::assertSame('lea@example.ch', self::at($json, 'booking.confirmationEmailTo'));
-        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame([], $this->cookies);
         self::assertSame(['booking:2'], $this->notifier->sent);
     }
 
@@ -197,7 +195,7 @@ final class BookingApiTest extends ApiTestCase
         self::assertSame(['PACKAGE_AVAILABLE', 1, 'svc2'], [self::at($json, 'reason'), self::at($json, 'visitIndex'), self::at($json, 'serviceId')]);
         self::assertSame('« Visage — Épilation » est compris dans votre forfait. Retirez-le ici, puis réservez-le avec votre forfait.', self::at($json, 'message'));
         self::assertStringContainsString('serviceId=svc2&startsAt=2026-08-24T06%3A00%3A00.000Z', self::str($json, 'redirectPath'));
-        self::assertArrayHasKey(Sessions::CUSTOMER_COOKIE, $this->cookies);
+        self::assertSame([], $this->cookies);
         self::assertSame(1, $this->rowCount('appointment'));
 
         $padded = self::json($this->call('POST', '/api/bookings', self::visitsBody([self::visit('2026-08-17T06:00:00.000Z', ['svc2 '])])));

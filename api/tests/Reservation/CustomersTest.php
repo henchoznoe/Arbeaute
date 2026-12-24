@@ -29,10 +29,10 @@ final class CustomersTest extends DatabaseTestCase
         self::assertSame(1, $this->rowCount('customer'));
     }
 
-    public function testFollowsThePersonWhenOnlyThePhoneChanged(): void
+    public function testArzuCorrectsAPhoneNumber(): void
     {
         $first = Customers::upsert($this->pdo, 'Léa', 'Müller', 'lea@example.ch', '079 123 45 67');
-        $second = Customers::upsert($this->pdo, 'Léa', 'Müller', 'lea@example.ch', '+33 6 12 34 56 78');
+        $second = Customers::upsert($this->pdo, 'Léa', 'Müller', 'lea@example.ch', '+33 6 12 34 56 78', 'ADMIN');
 
         self::assertSame($first->id, $second->id);
         self::assertSame('+33612345678', $second->phone);

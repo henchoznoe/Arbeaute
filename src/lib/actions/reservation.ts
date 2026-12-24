@@ -168,19 +168,37 @@ export const cancelCustomerAppointment = async (
   )
 }
 
-/**
- * Ouvre « Mes rendez-vous » avec l'adresse seule. Comme l'action serveur, on
- * revient sur la page, avec `?error=invalid` si l'adresse est inconnue.
- */
-export const identifyCustomer = async (formData: FormData): Promise<void> => {
-  const result = await apiSend<{ ok: boolean }>('/api/session', {
-    email: formData.get('email'),
-    website: formData.get('website') ?? '',
-  })
-  window.location.assign(
-    result?.ok ? '/mes-rendez-vous' : '/mes-rendez-vous?error=invalid',
-  )
+interface SignInResult {
+  ok: boolean
+  message: string
 }
+
+const signInResult = (result: Partial<SignInResult> | null): SignInResult => ({
+  ok: result?.ok === true,
+  message:
+    result?.message ??
+    'La connexion a été interrompue. Vérifiez le réseau, puis réessayez.',
+})
+
+/** Envoie à cette adresse le code qui ouvre « Mes rendez-vous ». */
+export const requestSignInCode = async (
+  email: string,
+  website: string,
+): Promise<SignInResult> =>
+  signInResult(
+    await apiSend<Partial<SignInResult>>('/api/session/code', {
+      email,
+      website,
+    }),
+  )
+
+export const signInWithCode = async (
+  email: string,
+  code: string,
+): Promise<SignInResult> =>
+  signInResult(
+    await apiSend<Partial<SignInResult>>('/api/session', { email, code }),
+  )
 
 export const logoutCustomer = async (): Promise<void> => {
   await apiSend('/api/session', undefined, 'DELETE')

@@ -5,6 +5,7 @@ import {
   Honeypot,
   ReviewFields,
 } from '@/components/reservation/customer-fields'
+import { SignInForm } from '@/components/reservation/sign-in-form'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
@@ -18,11 +19,9 @@ import {
   StepThread,
 } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
-import { FormField, formControlClass } from '@/components/ui/form-field'
 import { Link } from '@/components/ui/link'
 import {
   createPublicCustomerPackageSession,
-  identifyCustomerForPackageBooking,
   type PackageBookingResult,
 } from '@/lib/actions/packages'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
@@ -52,7 +51,6 @@ export const CustomerPackageReservationWizard = ({
   requestedServiceId,
   requestedStartsAt,
   authenticated,
-  identificationError,
   minDate,
   maxDate,
   customerChangeCutoffLabel,
@@ -62,7 +60,6 @@ export const CustomerPackageReservationWizard = ({
   requestedServiceId: string | null
   requestedStartsAt: string | null
   authenticated: boolean
-  identificationError: boolean
   minDate: string
   maxDate: string
   customerChangeCutoffLabel: string
@@ -118,42 +115,9 @@ export const CustomerPackageReservationWizard = ({
   if (!authenticated)
     return (
       <section className="mx-auto max-w-2xl">
-        <StepHeading help="Votre adresse e-mail suffit pour retrouver vos séances.">
-          Réserver une séance de mon forfait
-        </StepHeading>
-        <form
-          action={identifyCustomerForPackageBooking}
-          className="max-w-md space-y-5"
-        >
-          {requestedId ? (
-            <input type="hidden" name="customerPackageId" value={requestedId} />
-          ) : null}
-          <FormField
-            controlId="package-customer-email"
-            label="Adresse e-mail"
-            className="text-base"
-          >
-            <input
-              id="package-customer-email"
-              name="email"
-              type="email"
-              required
-              maxLength={254}
-              autoComplete="email"
-              className={formControlClass}
-            />
-          </FormField>
-          <Honeypot />
-          {identificationError ? (
-            <ErrorNote>
-              Nous ne trouvons pas de forfait avec cette adresse. Vérifiez-la
-              dans votre e-mail de confirmation, ou appelez Arzu.
-            </ErrorNote>
-          ) : null}
-          <Button type="submit" size="lg" className="w-full sm:w-auto">
-            Voir mes forfaits
-          </Button>
-        </form>
+        <StepHeading>Réserver une séance de mon forfait</StepHeading>
+        {/* Recharger garde l'adresse : le forfait, le soin et l'heure déjà choisis. */}
+        <SignInForm onSignedIn={() => window.location.reload()} />
       </section>
     )
 

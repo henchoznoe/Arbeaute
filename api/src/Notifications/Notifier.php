@@ -14,6 +14,8 @@ use Arbeaute\Reservation\LateRequest;
  */
 interface Notifier
 {
+    public function loginCode(string $customerId, string $email, string $greeting, string $code): ?string;
+
     /** @param array{name: string, priceCents: int, sessionCount: int, installmentCount: int, isInitialAppointment: bool}|null $package */
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string;
 

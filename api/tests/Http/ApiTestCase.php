@@ -62,6 +62,14 @@ abstract class ApiTestCase extends DatabaseTestCase
         parent::tearDown();
     }
 
+    /** Reçoit un code et le recopie, comme une cliente. */
+    protected function signInCustomer(string $email = 'lea@example.ch'): void
+    {
+        $this->cookies = [];
+        self::assertSame(200, $this->call('POST', '/api/session/code', ['email' => $email, 'website' => ''])->getStatusCode());
+        self::assertSame(200, $this->call('POST', '/api/session', ['email' => $email, 'code' => $this->notifier->loginCode])->getStatusCode());
+    }
+
     /** Envoi d'un fichier comme le fait le navigateur, champ `file` d'un formulaire multipart. */
     protected function upload(string $uri, string $path, string $type): ResponseInterface
     {
