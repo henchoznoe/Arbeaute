@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Database;
 
+use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 
 /** La reprise des anciens e-mails : reliés à leur client seulement quand l'adresse le prouve. */
@@ -39,7 +40,7 @@ final class HistoryEmailsMigrationTest extends DatabaseTestCase
 
         $links = [];
         foreach (Sql::rows($this->pdo, 'SELECT id, customerId, updatedAt FROM email_delivery ORDER BY id') as $row) {
-            $links[(string) $row['id']] = [$row['customerId'], $row['updatedAt']];
+            $links[Row::string($row, 'id')] = [$row['customerId'], $row['updatedAt']];
         }
         self::assertSame($expected, $links);
     }
