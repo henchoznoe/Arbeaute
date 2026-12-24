@@ -48,8 +48,11 @@ export const AppointmentStatusActions = ({
   const several = visitServices.length > 1
   const [chosenScope, setScope] = useState<VisitScope>('visit')
   const scope = several ? chosenScope : undefined
-  // Chaque dialogue s'ouvre sur toute la visite, quoi qu'on ait coché avant.
-  const resetScope = () => setScope('visit')
+  // Chaque dialogue s'ouvre sur toute la visite et sans l'ancien refus.
+  const resetDialog = () => {
+    setScope('visit')
+    setError(null)
+  }
   const touched = visitServices.filter(
     service => scope === 'visit' || service.id === appointmentId,
   )
@@ -72,6 +75,13 @@ export const AppointmentStatusActions = ({
         />
       </div>
     ) : null
+
+  // Dans le dialogue, qui reste ouvert et couvre la page derrière lui.
+  const refusal = error ? (
+    <Notice tone="danger" className="mt-4">
+      {error}
+    </Notice>
+  ) : null
 
   const run = (
     change: () => Promise<{ ok: boolean; message: string }>,
@@ -119,7 +129,7 @@ export const AppointmentStatusActions = ({
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={resetScope}
+                  onClick={resetDialog}
                   className={actionRowClass}
                 >
                   <UserX aria-hidden="true" />
@@ -130,6 +140,7 @@ export const AppointmentStatusActions = ({
               }
             >
               {scopeChoice('absence', 'Noter l’absence pour')}
+              {refusal}
             </ConfirmDialog>
           </li>
           <li>
@@ -158,7 +169,7 @@ export const AppointmentStatusActions = ({
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={resetScope}
+                  onClick={resetDialog}
                   className={`${actionRowClass} text-destructive [&_svg]:text-destructive`}
                 >
                   <Trash2 aria-hidden="true" />
@@ -169,6 +180,7 @@ export const AppointmentStatusActions = ({
               }
             >
               {scopeChoice('annulation', 'Annuler')}
+              {refusal}
             </ConfirmDialog>
           </li>
         </>
@@ -195,6 +207,7 @@ export const AppointmentStatusActions = ({
               <button
                 type="button"
                 disabled={pending}
+                onClick={resetDialog}
                 className={actionRowClass}
               >
                 <RotateCcw aria-hidden="true" />
@@ -203,14 +216,11 @@ export const AppointmentStatusActions = ({
                 </span>
               </button>
             }
-          />
+          >
+            {refusal}
+          </ConfirmDialog>
         </li>
       )}
-      {error ? (
-        <li className="py-3">
-          <Notice tone="danger">{error}</Notice>
-        </li>
-      ) : null}
       <AppToast
         open={confirmation !== null}
         onOpenChange={open => {

@@ -244,6 +244,23 @@ describe('admin daily timeline', () => {
       ).toEqual(['none', 'none', 'none'])
     })
 
+    it('garde le lien quand un autre rendez-vous est superposé au premier soin', () => {
+      const first = service('a', '08:00', '08:30')
+      const other = service('x', '08:15', '08:45', null)
+      const shape = (appointments: ReturnType<typeof service>[]) =>
+        links(appointments).map(([, link]) => link)
+      expect(shape([first, other, service('b', '08:30', '09:00')])).toEqual([
+        'start',
+        'none',
+        'end',
+      ])
+      expect(shape([first, other, service('b', '09:00', '09:30')])).toEqual([
+        'start',
+        'none',
+        'end',
+      ])
+    })
+
     it('ne relie que les soins confirmés', () => {
       expect(
         links([

@@ -96,7 +96,7 @@ final class AdminCustomers
                      LEFT JOIN package_session ps ON ps.appointmentId = a.id
                      LEFT JOIN customer_package cp ON cp.id = ps.customerPackageId
                     WHERE a.customerId = ?';
-        $upcoming = Sql::rows($pdo, "{$select} AND a.status = 'CONFIRMED' AND a.startsAt >= ? ORDER BY a.startsAt, a.id LIMIT 10", [$customerId, $nowDb]);
+        $upcoming = Sql::rows($pdo, "{$select} AND a.status = 'CONFIRMED' AND a.startsAt >= ? ORDER BY a.startsAt, a.id LIMIT 30", [$customerId, $nowDb]);
         $history = Sql::rows($pdo, "{$select} AND (a.startsAt < ? OR a.status <> 'CONFIRMED') ORDER BY a.startsAt DESC, a.id DESC LIMIT 30", [$customerId, $nowDb]);
         // Une visite compte une fois, quel que soit son nombre de soins.
         $statusCounts = array_fill_keys(self::STATUSES, 0);

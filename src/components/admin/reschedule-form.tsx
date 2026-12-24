@@ -116,9 +116,9 @@ export const RescheduleForm = ({
     <section className="mt-8">
       {several ? (
         <div className="mb-8">
-          <h2 className="mb-2 font-heading text-2xl">Que faut-il déplacer ?</h2>
           <VisitScopeChoice
             legend="Que faut-il déplacer ?"
+            asHeading
             name="deplacement"
             scope={scope}
             disabled={pending}

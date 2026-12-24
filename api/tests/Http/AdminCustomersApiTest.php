@@ -68,6 +68,18 @@ final class AdminCustomersApiTest extends ApiTestCase
         self::assertSame([['id' => 'pkg', 'name' => 'Cure']], self::at($body, 'packageTemplates'));
     }
 
+    /** Une seule réservation peut créer douze soins : la fiche les montre tous. */
+    public function testShowsEveryServiceOfAFullBooking(): void
+    {
+        foreach (['2026-08-10', '2026-08-17', '2026-08-24', '2026-08-31'] as $day) {
+            foreach (['07:00' => '07:30', '07:30' => '08:00', '08:00' => '08:30'] as $start => $end) {
+                $this->appointmentFor("{$day}-{$start}", "{$day} {$start}:00", "{$day} {$end}:00", ['bookingId' => 'bk', 'visitId' => $day]);
+            }
+        }
+
+        self::assertCount(12, self::arrayAt(self::json($this->call('GET', '/api/admin/customers/lea')), 'profile.upcoming'));
+    }
+
     public function testSavingTheProfileRealignsUpcomingAppointmentsOnly(): void
     {
         $this->appointmentFor('passe', '2026-08-01 07:00:00', '2026-08-01 07:30:00');

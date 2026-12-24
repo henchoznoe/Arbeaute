@@ -152,7 +152,8 @@ const getTimelineBounds = (
 
 /**
  * Chaque soin confirmé et le suivant de sa visite. Un trou ne coupe pas le
- * lien ; un autre rendez-vous qui commence entre les deux, si.
+ * lien ; un autre rendez-vous qui commence dans ce trou, si. Superposé au
+ * premier soin, il ne s'est pas glissé entre les deux.
  */
 const linkVisits = (
   appointments: (TimelineInterval & {
@@ -172,7 +173,7 @@ const linkVisits = (
     const cut = confirmed.some(
       other =>
         next &&
-        other.startMinute > current.startMinute &&
+        other.startMinute >= current.endMinute &&
         other.startMinute < next.startMinute,
     )
     if (next && !cut) links.set(current.id, next.id)
