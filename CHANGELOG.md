@@ -1,3 +1,20 @@
+# [1.5.0](https://github.com/henchoznoe/Arbeaute/compare/v1.4.0...v1.5.0) (2026-12-24)
+
+### Bug Fixes
+
+* **admin:** corriger les points de la relecture ([428d3c8](https://github.com/henchoznoe/Arbeaute/commit/428d3c87517cd6405ad802bf76199ae5786b6c37))
+* **admin:** garder les filtres sur une ligne au téléphone ([6ed4c9d](https://github.com/henchoznoe/Arbeaute/commit/6ed4c9d1518fbea3793bad1b9482962a9e526d7e))
+
+### Features
+
+* **admin:** chercher dans l'historique ([d323a70](https://github.com/henchoznoe/Arbeaute/commit/d323a708cd2797891ecf6f2766577f95b3cf77fb))
+* **admin:** détailler les e-mails envoyés ([302df81](https://github.com/henchoznoe/Arbeaute/commit/302df81e4947ac43853c5d7ff3dbed0443c01f5d))
+* **admin:** effacer aussi l'adresse des e-mails envoyés ([82e934e](https://github.com/henchoznoe/Arbeaute/commit/82e934e9404b420af30a9642d4d9f93a28d41bde))
+* **api:** chercher dans l'historique et regrouper les visites ([eebba32](https://github.com/henchoznoe/Arbeaute/commit/eebba32798479e938121cb5a635e3d033257ea99))
+* **api:** chercher et filtrer les e-mails envoyés ([4908206](https://github.com/henchoznoe/Arbeaute/commit/4908206ec94c0b9c375e5720422d185eb499f146))
+* **api:** relier les e-mails à leur client ([01d80dc](https://github.com/henchoznoe/Arbeaute/commit/01d80dc0fe8af500d686be79e852ac5f4e036cfa))
+* **emails:** garder la trace des rappels non envoyés ([c16161f](https://github.com/henchoznoe/Arbeaute/commit/c16161fb0a8f26e15cd46a686f06a0cb41684615))
+
 # [1.4.0](https://github.com/henchoznoe/Arbeaute/compare/v1.3.1...v1.4.0) (2026-12-24)
 
 ### Bug Fixes
