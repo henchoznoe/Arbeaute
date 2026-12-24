@@ -1,3 +1,9 @@
+# [1.9.0](https://github.com/henchoznoe/Arbeaute/compare/v1.8.0...v1.9.0) (2026-12-24)
+
+### Features
+
+* rappel de la veille, mes coordonnées, et connexions réutilisées ([22258a9](https://github.com/henchoznoe/Arbeaute/commit/22258a9a4274ab20e62beab9d8745c8b06edff80))
+
 # [1.8.0](https://github.com/henchoznoe/Arbeaute/compare/v1.7.0...v1.8.0) (2026-12-24)
 
 ### Features
