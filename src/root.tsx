@@ -1,6 +1,7 @@
 import '@fontsource-variable/figtree'
 import '@fontsource/marcellus'
 import './styles.css'
+import { useEffect } from 'react'
 import {
   isRouteErrorResponse,
   Links,
@@ -9,6 +10,7 @@ import {
   Scripts,
   ScrollRestoration,
   useLoaderData,
+  useLocation,
   useRouteError,
 } from 'react-router'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
@@ -16,6 +18,7 @@ import { ServiceWorkerRegistration } from '@/components/pwa/service-worker-regis
 import { JsonLd } from '@/components/seo/json-ld'
 import { PublicError } from '@/components/ui/public-error'
 import { SkipLink } from '@/components/ui/skip-link'
+import { countPage } from '@/lib/api/visits'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
 import { installTargets } from '@/lib/config/pwa'
 import {
@@ -115,6 +118,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  useEffect(() => countPage(pathname), [pathname])
   return <Outlet />
 }
 

@@ -1,4 +1,5 @@
 import { apiGet, apiSend, query } from '@/lib/api/client'
+import { countBooking } from '@/lib/api/visits'
 import type {
   DayAvailability,
   NextAvailableSlot,
@@ -94,13 +95,18 @@ export const lookupCustomerByEmail = async (
 
 export const createPublicBooking = async (
   input: unknown,
-): Promise<BookingResult> =>
-  (await apiSend<BookingResult>('/api/bookings', input)) ?? {
-    ...offline(
-      'La réservation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
-    ),
-    reason: 'UNKNOWN',
-  }
+): Promise<BookingResult> => {
+  const result = await apiSend<BookingResult>('/api/bookings', input)
+  if (result?.ok) countBooking()
+  return (
+    result ?? {
+      ...offline(
+        'La réservation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
+      ),
+      reason: 'UNKNOWN',
+    }
+  )
+}
 
 /** Calendrier de déplacement : heures réservables seulement. */
 export const getCustomerMoveWeekAvailability = async (

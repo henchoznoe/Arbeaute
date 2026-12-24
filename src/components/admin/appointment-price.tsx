@@ -11,17 +11,20 @@ export const INVALID_PRICE =
   'Écrivez un montant en francs, par exemple 80 ou 75.50.'
 
 export const PriceField = ({
+  id = 'appointment-price',
   value,
   onChange,
   help,
 }: Readonly<{
+  /** Unique dans la page : une visite a plusieurs prix. */
+  id?: string
   value: string
   onChange: (value: string) => void
   help?: string
 }>) => (
-  <FormField controlId="appointment-price" label="Prix (CHF)" help={help}>
+  <FormField controlId={id} label="Prix (CHF)" help={help}>
     <input
-      id="appointment-price"
+      id={id}
       inputMode="decimal"
       autoComplete="off"
       required

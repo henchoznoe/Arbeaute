@@ -535,4 +535,45 @@ final class AdminAgendaApiTest extends ApiTestCase
         }
         $this->insert('appointment_request', ['id' => $id, 'serviceId' => 'svc', 'customerId' => 'cus', 'requestedStartsAt' => $startsAt, 'serviceNameSnapshot' => 'Soin éclat', 'servicePriceCents' => 9000, 'serviceDurationMinutes' => 30, 'status' => $status]);
     }
+
+    public function testCreatesSeveralServicesInOneVisit(): void
+    {
+        $this->service('fil', ['categoryId' => 'cat', 'durationMinutes' => 20, 'name' => 'Lèvre', 'priceCents' => 1500]);
+        $form = self::form(['extraServices' => [['serviceId' => 'fil', 'priceCents' => 1000]]]);
+
+        $body = self::json($this->call('POST', '/api/admin/appointments', $form));
+        self::assertSame('Le rendez-vous a été créé, avec ses 2 soins. Un e-mail part à lea@example.ch.', self::at($body, 'message'));
+        self::assertSame(['booking:1'], $this->notifier->sent);
+        $rows = Sql::rows($this->pdo, 'SELECT serviceId, startsAt, servicePriceCents, visitId, source FROM appointment ORDER BY startsAt');
+        self::assertSame([['svc', '2026-08-10 07:00:00.000'], ['fil', '2026-08-10 07:30:00.000']], array_map(static fn (array $row): array => [$row['serviceId'], $row['startsAt']], $rows));
+        self::assertSame(1000, $rows[1]['servicePriceCents'] ?? null);
+        self::assertSame(1, Sql::int($this->pdo, 'SELECT COUNT(DISTINCT visitId) FROM appointment WHERE visitId IS NOT NULL'));
+        self::assertSame(0, $this->rowCount('appointment', 'visitId IS NULL'));
+
+        // 50 minutes : 11 h dépasse la fermeture de 11 h 30, 10 h 30 non.
+        $days = self::json($this->call('GET', '/api/admin/free-hours?serviceId=svc&with=fil&date=2026-08-10'));
+        $labels = array_column(self::arrayAt($days, 'days.2026-08-10.slots'), 'label');
+        self::assertContains('10:30', $labels);
+        self::assertNotContains('11:00', $labels);
+    }
+
+    public function testAsksBeforeTheSecondServiceOverlaps(): void
+    {
+        $this->service('fil', ['categoryId' => 'cat', 'durationMinutes' => 20]);
+        $this->appointment('autre', '2026-08-10 07:30:00', '2026-08-10 08:00:00');
+        $form = self::form(['extraServices' => [['serviceId' => 'fil']]]);
+
+        $first = $this->call('POST', '/api/admin/appointments', $form);
+        self::assertSame(409, $first->getStatusCode());
+        self::assertSame('Il se superpose au rendez-vous de 09:30.', self::at(self::json($first), 'message'));
+        self::assertSame(1, $this->rowCount('appointment'));
+
+        self::assertSame(200, $this->call('POST', '/api/admin/appointments', [...$form, 'acknowledgeOverlap' => true])->getStatusCode());
+        // Seul le soin qui en croise un autre porte la marque.
+        self::assertSame('fil', Sql::scalar($this->pdo, 'SELECT serviceId FROM appointment WHERE allowsOverlap = 1'));
+
+        foreach ([[['serviceId' => 'svc']], [['serviceId' => 'fil'], ['serviceId' => 'fil']], [['serviceId' => 'a'], ['serviceId' => 'b'], ['serviceId' => 'c']], 'fil'] as $extras) {
+            self::assertSame(400, $this->call('POST', '/api/admin/appointments', self::form(['time' => '14:00', 'extraServices' => $extras]))->getStatusCode());
+        }
+    }
 }

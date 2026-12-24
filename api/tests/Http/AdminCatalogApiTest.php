@@ -47,7 +47,7 @@ final class AdminCatalogApiTest extends ApiTestCase
         $saved = self::json($this->call('POST', '/api/admin/services', self::serviceBody(['name' => 'Soin éclat'])));
         $id = self::str($saved, 'id');
         // Le nom existe déjà : l'adresse publique reçoit un suffixe.
-        self::assertSame('soin-eclat', Sql::scalar($this->pdo, 'SELECT slug FROM service WHERE id = ?', [$id]));
+        self::assertSame('visage-soin-eclat', Sql::scalar($this->pdo, 'SELECT slug FROM service WHERE id = ?', [$id]));
         self::assertSame(2, Sql::int($this->pdo, "SELECT COUNT(*) FROM service WHERE categoryId = 'cat'"));
 
         $service = self::json($this->call('GET', "/api/admin/services/{$id}"));
@@ -234,5 +234,21 @@ final class AdminCatalogApiTest extends ApiTestCase
             'isVisible' => true,
             'showFullImage' => true,
         ], $overrides);
+    }
+
+    public function testARenamedCopyTakesItsOwnAddress(): void
+    {
+        $id = \Arbeaute\Catalog\AdminCatalog::duplicateService($this->pdo, 'svc');
+        self::assertSame(1, $this->rowCount('service', "id = '{$id}' AND slug LIKE '%-copie'"));
+
+        $values = ['name' => 'Soin lumière', 'categoryId' => 'cat', 'durationMinutes' => 30, 'priceCents' => 9000, 'isBookable' => 1, 'isVisible' => 1, 'imageDisplayMode' => 'COVER', 'color' => '#927b59'];
+        \Arbeaute\Catalog\AdminCatalog::saveService($this->pdo, $id, $values);
+        self::assertSame(1, $this->rowCount('service', "slug = 'visage-soin-lumiere'"));
+        // Ensuite, l'adresse ne bouge plus : Google la connaît.
+        \Arbeaute\Catalog\AdminCatalog::saveService($this->pdo, $id, [...$values, 'name' => 'Soin soleil']);
+        self::assertSame(1, $this->rowCount('service', "slug = 'visage-soin-lumiere' AND name = 'Soin soleil'"));
+
+        // « Visage » est l'adresse de la famille : le soin en prend une autre.
+        self::assertSame('visage-2', \Arbeaute\Catalog\AdminCatalog::uniqueSlug($this->pdo, 'service', 'Visage', 'prestation'));
     }
 }

@@ -31,6 +31,15 @@ final class AdminReport
         return preg_match('/^20\d{2}$/', $value) === 1 || preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/', $value) === 1;
     }
 
+    /** @return array{from: string, to: string} le premier jour, et celui qui suit le dernier */
+    public static function bounds(string $period): array
+    {
+        $isYear = strlen($period) === 4;
+        $first = $isYear ? "{$period}-01" : $period;
+
+        return ['from' => "{$first}-01", 'to' => self::addMonths($first, $isYear ? 12 : 1) . '-01'];
+    }
+
     /** @return array<string, mixed> */
     public static function build(PDO $pdo, string $period, DateTimeImmutable $now): array
     {

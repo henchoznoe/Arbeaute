@@ -78,6 +78,41 @@ final class ScheduledMail
     }
 
     /**
+     * « Votre avis », le lendemain d'une visite et une seule fois par personne.
+     * Deux jours de rattrapage si le cron a manqué ; une absence notée entre-temps
+     * ne reçoit rien, pas plus que qui ne veut pas de rappels.
+     */
+    public static function queueReviewRequests(PDO $pdo, Config $config, DateTimeImmutable $now): int
+    {
+        if (!$config->emailsEnabled()) {
+            return 0;
+        }
+        $today = LocalTime::localDateKey($now);
+        $rows = Sql::rows(
+            $pdo,
+            "SELECT p.id AS customerId, p.firstName, p.lastName, p.email, MAX(a.id) AS appointmentId
+               FROM appointment a JOIN customer p ON p.id = a.customerId
+              WHERE a.status IN ('CONFIRMED', 'COMPLETED') AND a.endsAt >= ? AND a.endsAt < ?
+                AND p.anonymizedAt IS NULL AND p.remindersEnabled = 1
+                AND NOT EXISTS (SELECT 1 FROM email_delivery d WHERE d.customerId = p.id AND d.kind = 'REVIEW_REQUEST')
+              GROUP BY p.id, p.firstName, p.lastName, p.email ORDER BY p.id",
+            [
+                LocalTime::toDatabase(LocalTime::localDayBounds(LocalTime::addLocalDays($today, -3))['start']),
+                LocalTime::toDatabase(LocalTime::localDayBounds($today)['start']),
+            ],
+        );
+        $queued = 0;
+        foreach ($rows as $row) {
+            $id = Row::string($row, 'customerId');
+            $greeting = trim((string) Row::nullableString($row, 'firstName')) ?: Row::string($row, 'lastName');
+            $sent = Outbox::queue($pdo, 'REVIEW_REQUEST', Row::string($row, 'email'), Templates::reviewRequest($greeting, $config->siteOrigin), Row::string($row, 'appointmentId'), deduplicationKey: "review-request/{$id}", customerId: $id);
+            $queued += $sent === null ? 0 : 1;
+        }
+
+        return $queued;
+    }
+
+    /**
      * Le rappel d'une visite, depuis ses soins encore confirmés : `true` mis en
      * file, `false` déjà fait, `null` rien à rappeler.
      *

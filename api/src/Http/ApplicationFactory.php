@@ -15,6 +15,7 @@ use Arbeaute\Http\Controller\AdminSettingsController;
 use Arbeaute\Http\Controller\BookingController;
 use Arbeaute\Http\Controller\CustomerController;
 use Arbeaute\Http\Controller\PublicController;
+use Arbeaute\Http\Controller\SiteVisitController;
 use Arbeaute\Http\Middleware\AdminOnly;
 use Arbeaute\Http\Middleware\JsonErrorHandler;
 use Arbeaute\Http\Middleware\SameOrigin;
@@ -50,15 +51,17 @@ final class ApplicationFactory
         $catalog = new AdminCatalogController($services);
         $data = new AdminDataController($services);
         $day = new AdminDayController($services);
+        $visits = new SiteVisitController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
 
-        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog, $data, $day): void {
+        $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog, $data, $day, $visits): void {
             $api->get('/health', new HealthAction($services->config));
 
             $api->get('/public/catalog', $public->catalog(...));
             $api->get('/availability', $public->availability(...));
             $api->get('/availability/next', $public->nextSlot(...));
+            $api->post('/visits', $visits->record(...));
             $api->post('/customers/lookup', $public->lookupCustomer(...));
 
             $api->post('/bookings', $booking->book(...));
@@ -85,10 +88,11 @@ final class ApplicationFactory
             // Hors du groupe : la session est vérifiée par l'action, qui redirige.
             $api->get('/admin/exports/{type}', $data->export(...));
             $api->delete('/admin/session', $admin->signOut(...));
-            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers, $catalog, $data, $day): void {
+            $api->group('/admin', static function (RouteCollectorProxy $group) use ($admin, $agenda, $settings, $customers, $catalog, $data, $day, $visits): void {
                 $group->get('/session', $admin->session(...));
                 $group->get('/agenda', $admin->agenda(...));
                 $group->get('/report', $admin->report(...));
+                $group->get('/visits', $visits->report(...));
                 $group->get('/day', $day->day(...));
                 $group->post('/day', $day->notify(...));
                 $group->get('/appointments/{id}', $admin->appointment(...));

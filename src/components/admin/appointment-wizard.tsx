@@ -7,7 +7,7 @@ import {
   PersonFields,
   readPerson,
 } from '@/components/admin/appointment-fields'
-import { INVALID_PRICE, PriceField } from '@/components/admin/appointment-price'
+import { INVALID_PRICE } from '@/components/admin/appointment-price'
 import {
   AppointmentSeries,
   type SeriesRhythm,
@@ -22,9 +22,15 @@ import {
 } from '@/components/admin/appointment-warning'
 import { SearchInput } from '@/components/admin/search-input'
 import {
-  type AdminServiceOption,
-  ServicePicker,
-} from '@/components/admin/service-picker'
+  AddServiceButton,
+  hasInvalidPrice,
+  MAX_SERVICES,
+  type ServiceChoice,
+  ServiceLine,
+  toServiceInput,
+  totalMinutes,
+} from '@/components/admin/service-lines'
+import { ServicePicker } from '@/components/admin/service-picker'
 import { useCustomerSearch } from '@/components/admin/use-customer-search'
 import {
   BackButton,
@@ -45,14 +51,8 @@ import {
 } from '@/lib/actions/admin-agenda'
 import { formatCalendarDayTitle } from '@/lib/reservation/calendar-view'
 import { formatPhoneForDisplay } from '@/lib/reservation/identity'
-import { REALDEALS_NAME } from '@/lib/reservation/realdeals'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
-import {
-  capitalizeFirst,
-  formatDuration,
-  formatPrice,
-  parsePriceCents,
-} from '@/lib/utils/format'
+import { capitalizeFirst, enumerate, formatDuration } from '@/lib/utils/format'
 import type { NewAppointmentResponse } from '@/pages/admin/appointment-new'
 
 type Step = 'customer' | 'service' | 'time' | 'review'
@@ -182,10 +182,21 @@ export const AppointmentWizard = ({
         }
       : null,
   )
-  const [serviceId, setServiceId] = useState(appointment.serviceId)
-  const service: AdminServiceOption | undefined = services.find(
-    candidate => candidate.id === serviceId,
-  )
+  const [choices, setChoices] = useState<ServiceChoice[]>(() => {
+    const known = services.find(({ id }) => id === appointment.serviceId)
+    return known
+      ? [
+          {
+            service: known,
+            hasRealdeals: appointment.hasRealdeals,
+            price: null,
+          },
+        ]
+      : []
+  })
+  const service = choices[0]?.service
+  /** Le soin que l'étape « Soin » choisit : le premier, ou un de plus. */
+  const [slot, setSlot] = useState(0)
   const [moment, setMoment] = useState<AppointmentMoment | null>(
     data.time ? { date: data.date, time: data.time } : null,
   )
@@ -208,10 +219,7 @@ export const AppointmentWizard = ({
   const [step, setStep] = useState<Step>(() =>
     nextStep({ person, service, moment }),
   )
-  const [hasRealdeals, setHasRealdeals] = useState(appointment.hasRealdeals)
   const [comment, setComment] = useState('')
-  /** Le prix saisi ; `null` garde celui du catalogue. */
-  const [price, setPrice] = useState<string | null>(null)
   const [rhythm, setRhythm] = useState<SeriesRhythm | null>(null)
   const [preview, setPreview] = useState<AdminAppointmentSeriesPreview | null>(
     null,
@@ -239,13 +247,15 @@ export const AppointmentWizard = ({
     setError(null)
     setPreview(null)
     setAcknowledged(false)
+    setSlot(0)
     setStep(next)
   }
 
   const input = () => ({
     customerPackageId: packageId,
-    serviceId: serviceId ?? '',
-    hasRealdeals,
+    ...(choices[0] ? toServiceInput(choices[0]) : { serviceId: '' }),
+    extraServices:
+      choices.length > 1 ? choices.slice(1).map(toServiceInput) : undefined,
     date: moment?.date ?? '',
     time: moment?.time ?? '',
     firstName: person?.firstName ?? '',
@@ -253,14 +263,10 @@ export const AppointmentWizard = ({
     email: person?.email ?? '',
     phone: person?.phone ?? '',
     comment,
-    priceCents:
-      price === null || hasRealdeals
-        ? undefined
-        : (parsePriceCents(price) ?? undefined),
   })
 
   const save = (accepted?: AppointmentOverride) => {
-    if (price !== null && !hasRealdeals && parsePriceCents(price) === null) {
+    if (choices.some(hasInvalidPrice)) {
       setError(INVALID_PRICE)
       return
     }
@@ -331,7 +337,13 @@ export const AppointmentWizard = ({
   const position = steps.indexOf(step)
   const previous = position > 0 ? steps[position - 1] : undefined
   const remaining = data.package?.remainingCredits
-  const canRepeat = remaining === undefined || remaining > 1
+  const canRepeat =
+    choices.length === 1 && (remaining === undefined || remaining > 1)
+  const canAddService = !packageId && choices.length < MAX_SERVICES
+  const chooseService = (index: number) => {
+    goTo('service')
+    setSlot(index)
+  }
   const blockedSeries =
     rhythm !== null &&
     (!preview ||
@@ -381,14 +393,28 @@ export const AppointmentWizard = ({
               .filter(Boolean)
               .join(', ')}
           >
-            Quel soin ?
+            {slot > 0 ? 'Quel autre soin ?' : 'Quel soin ?'}
           </StepHeading>
           <ServicePicker
-            services={services}
+            services={services.filter(
+              ({ id }) =>
+                !choices.some(
+                  (choice, index) => index !== slot && choice.service.id === id,
+                ),
+            )}
             onSelect={selected => {
-              setServiceId(selected)
-              setPrice(null)
-              goTo(nextStep({ person, service: selected, moment }))
+              const chosen = services.find(({ id }) => id === selected)
+              if (!chosen) return
+              const next = [...choices]
+              next[slot] = {
+                service: chosen,
+                hasRealdeals: next[slot]?.hasRealdeals ?? false,
+                price: null,
+              }
+              setChoices(next)
+              // Plusieurs soins ne se répètent pas : la case disparaît.
+              if (next.length > 1) setRhythm(null)
+              goTo(nextStep({ person, service: chosen, moment }))
             }}
           />
         </>
@@ -400,16 +426,28 @@ export const AppointmentWizard = ({
             ref={headingRef}
             help={[
               person && personName(person),
-              formatServiceLabel(service.name, service.category?.name),
-              formatDuration(service.durationMinutes),
+              enumerate(
+                choices.map(choice =>
+                  formatServiceLabel(
+                    choice.service.name,
+                    choice.service.category?.name,
+                  ),
+                ),
+              ),
+              formatDuration(totalMinutes(choices)),
             ]
               .filter(Boolean)
               .join(', ')}
           >
             Quand ?
           </StepHeading>
+          {canAddService ? (
+            <div className="-mt-3 mb-5">
+              <AddServiceButton onClick={() => chooseService(choices.length)} />
+            </div>
+          ) : null}
           <AppointmentTimeStep
-            serviceId={service.id}
+            serviceIds={choices.map(choice => choice.service.id).join(',')}
             initialDate={moment?.date ?? data.date}
             today={today}
             onSelect={selected => {
@@ -438,53 +476,38 @@ export const AppointmentWizard = ({
                 {formatPhoneForDisplay(person.phone)}, {person.email}
               </span>
             </ReviewRow>
-            <ReviewRow label="Soin" onEdit={() => goTo('service')}>
-              <span className="font-medium">
-                {formatServiceLabel(service.name, service.category?.name)}
-              </span>
-              <span className="block text-base text-muted-foreground">
-                {[
-                  formatDuration(service.durationMinutes),
-                  data.package
-                    ? `compris dans ${data.package.name}`
-                    : hasRealdeals && REALDEALS_NAME,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-              </span>
-            </ReviewRow>
             <ReviewRow label="Date et heure" onEdit={() => goTo('time')}>
               <span className="font-medium">{describeMoment(moment)}</span>
             </ReviewRow>
-            {packageId || hasRealdeals || price !== null ? null : (
-              <ReviewRow
-                label="Prix"
-                onEdit={() => setPrice(String(service.priceCents / 100))}
-              >
-                <span className="font-medium">
-                  {formatPrice(service.priceCents)}
-                </span>
-              </ReviewRow>
-            )}
           </ReviewList>
 
-          {price !== null && !hasRealdeals ? (
-            <div className="mt-4">
-              <PriceField
-                value={price}
-                onChange={setPrice}
-                help="Seulement pour cette personne. Mettez 0 pour l’offrir."
-              />
-            </div>
+          {choices.map((choice, index) => (
+            <ServiceLine
+              key={choice.service.id}
+              choice={choice}
+              label={choices.length > 1 ? `Soin ${index + 1}` : 'Soin'}
+              packageName={data.package?.name}
+              onEdit={() => chooseService(index)}
+              onRemove={
+                choices.length > 1
+                  ? () => {
+                      setOverride(null)
+                      setChoices(choices.filter(other => other !== choice))
+                    }
+                  : undefined
+              }
+              onChange={changed =>
+                setChoices(
+                  choices.map(other => (other === choice ? changed : other)),
+                )
+              }
+            />
+          ))}
+          {canAddService ? (
+            <AddServiceButton onClick={() => chooseService(choices.length)} />
           ) : null}
+
           <div className="mt-3">
-            {packageId ? null : (
-              <CheckRow
-                label="Payé avec un bon Realdeals"
-                checked={hasRealdeals}
-                onChange={event => setHasRealdeals(event.target.checked)}
-              />
-            )}
             {canRepeat ? (
               <CheckRow
                 label="Répéter ce rendez-vous"

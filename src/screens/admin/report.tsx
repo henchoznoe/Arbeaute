@@ -1,4 +1,3 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import {
   AdminPage,
@@ -6,19 +5,17 @@ import {
   AdminSection,
   rowListClass,
 } from '@/components/admin/admin-page'
-import { AdminWeekLink } from '@/components/admin/admin-week-link'
-import { FilterLinks } from '@/components/admin/filter-links'
+import { PeriodNav } from '@/components/admin/period-nav'
 import { Link } from '@/components/ui/link'
 import {
   bookedShare,
   describeChange,
   findQuietHours,
   hasEnoughHours,
-  isYearPeriod,
+  periodLabel,
   shiftPeriod,
   skipEmptyStart,
 } from '@/lib/admin/report'
-import { formatCalendarMonth } from '@/lib/reservation/calendar-view'
 import {
   capitalizeFirst,
   enumerate,
@@ -39,9 +36,6 @@ const WEEKDAYS = [
 ]
 
 const reportHref = (period: string): string => `/admin/bilan?period=${period}`
-
-const periodLabel = (period: string): string =>
-  isYearPeriod(period) ? period : formatCalendarMonth(period)
 
 /** « déc. 2026 », pour tenir à côté d'une barre sur un téléphone. */
 const shortMonth = (month: string): string =>
@@ -197,12 +191,7 @@ const QuietHours = ({
 const ReportScreen = () => {
   const data = useLoaderData<ReportResponse>()
   const { period, totals, previous, thisMonth } = data
-  const isYear = isYearPeriod(period)
-  const next = shiftPeriod(period, 1)
-  const previousPeriod = shiftPeriod(period, -1)
-  const previousLabel = periodLabel(previousPeriod)
-  // Au-delà du mois en cours, il n'y a que du prévu : l'agenda le montre mieux.
-  const hasNext = next <= (isYear ? thisMonth.slice(0, 4) : thisMonth)
+  const previousLabel = periodLabel(shiftPeriod(period, -1))
   const returning = totals.people - totals.newPeople
   const figures = [
     {
@@ -240,41 +229,7 @@ const ReportScreen = () => {
         backLabel="Réglages"
         title="Bilan"
       />
-      <FilterLinks
-        label="Période"
-        options={{ month: 'Un mois', year: 'Une année' }}
-        current={isYear ? 'year' : 'month'}
-        href={key =>
-          reportHref(
-            key === 'year'
-              ? period.slice(0, 4)
-              : isYear
-                ? period === thisMonth.slice(0, 4)
-                  ? thisMonth
-                  : `${period}-12`
-                : period,
-          )
-        }
-      />
-      <div className="mt-6 flex items-center gap-2">
-        <h2 className="mr-auto font-heading text-2xl">
-          {capitalizeFirst(periodLabel(period))}
-        </h2>
-        <AdminWeekLink
-          href={reportHref(previousPeriod)}
-          label={capitalizeFirst(previousLabel)}
-        >
-          <ChevronLeft className="size-5" />
-        </AdminWeekLink>
-        {hasNext ? (
-          <AdminWeekLink
-            href={reportHref(next)}
-            label={capitalizeFirst(periodLabel(next))}
-          >
-            <ChevronRight className="size-5" />
-          </AdminWeekLink>
-        ) : null}
-      </div>
+      <PeriodNav period={period} thisMonth={thisMonth} href={reportHref} />
 
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-7">
         {figures.map(figure => (

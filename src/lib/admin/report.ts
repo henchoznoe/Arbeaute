@@ -1,3 +1,4 @@
+import { formatCalendarMonth } from '@/lib/reservation/calendar-view'
 import type { ReportResponse } from '@/pages/admin/report'
 
 /** Une période du bilan : « 2026-12 » pour un mois, « 2026 » pour une année. */
@@ -9,6 +10,9 @@ export const shiftPeriod = (period: string, amount: number): string => {
     Number(period.slice(0, 4)) * 12 + Number(period.slice(5)) - 1 + amount
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
 }
+
+export const periodLabel = (period: string): string =>
+  isYearPeriod(period) ? period : formatCalendarMonth(period)
 
 /** « 12 % de plus qu’en août 2026 » ; rien sans point de comparaison. */
 export const describeChange = (

@@ -38,6 +38,13 @@ RewriteRule (^|/)\. - [F,L]
 # L'image de partage de la version Next.js avait une adresse générée.
 RewriteRule ^opengraph-image$ /og.jpg [R=301,L]
 
+# Deux soins dont l'adresse a changé (migration 0011). La condition attend la
+# page publiée : pendant une mise en ligne, l'ancienne répond encore.
+RewriteCond %{DOCUMENT_ROOT}/prestations/endospheres-corps-visage/index.html -f
+RewriteRule ^prestations/corps-copie/?$ /prestations/endospheres-corps-visage [R=301,L]
+RewriteCond %{DOCUMENT_ROOT}/prestations/epilation-dielectrique-a-la-minute/index.html -f
+RewriteRule ^prestations/epilation-dielectrique-tarif/?$ /prestations/epilation-dielectrique-a-la-minute [R=301,L]
+
 # Les navigateurs et Google la demandent à la racine.
 RewriteRule ^favicon\.ico$ favicon/favicon.ico [END]
 

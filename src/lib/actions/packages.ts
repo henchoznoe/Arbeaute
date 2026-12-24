@@ -1,4 +1,5 @@
 import { apiSend } from '@/lib/api/client'
+import { countBooking } from '@/lib/api/visits'
 
 /** Port client des actions publiques de `lib/actions/packages.ts` (version Next.js). */
 export interface PackageBookingResult {
@@ -28,9 +29,14 @@ const unreachable: PackageBookingResult = {
 
 export const createPublicPackageBooking = async (
   input: unknown,
-): Promise<PackageBookingResult> =>
-  (await apiSend<PackageBookingResult>('/api/package-purchases', input)) ??
-  unreachable
+): Promise<PackageBookingResult> => {
+  const result = await apiSend<PackageBookingResult>(
+    '/api/package-purchases',
+    input,
+  )
+  if (result?.ok) countBooking()
+  return result ?? unreachable
+}
 
 export const createPublicCustomerPackageSession = async (
   input: unknown,

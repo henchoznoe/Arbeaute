@@ -2,6 +2,7 @@
   "categories": [
     {
       "id": "category-laser-erbium",
+      "slug": "laser-erbium",
       "name": "Laser Erbium",
       "description": "Resurfaçage cutané non ablatif pour rides, cicatrices et taches.",
       "color": "#927b59",
@@ -62,6 +63,7 @@
     },
     {
       "id": "category-onglerie",
+      "slug": "onglerie",
       "name": "Onglerie",
       "description": "Pose complète, remplissage, semi-permanent et dépose soignée.",
       "color": "#927b59",
@@ -122,6 +124,7 @@
     },
     {
       "id": "category-soins-visage",
+      "slug": "soins-visage",
       "name": "Soins visage",
       "description": "Soins bio et RHEA ainsi que peelings professionnels.",
       "color": "#927b59",
@@ -195,6 +198,7 @@
     },
     {
       "id": "category-endospheres-therapy",
+      "slug": "endospheres-therapy",
       "name": "Endosphères Therapy",
       "description": "Remodelage et raffermissement du visage et du corps.",
       "color": "#927b59",
@@ -229,6 +233,7 @@
     },
     {
       "id": "category-sourcils-cils",
+      "slug": "sourcils-cils",
       "name": "Sourcils & Cils",
       "description": "Teintures, microblading et microshading.",
       "color": "#927b59",
@@ -315,6 +320,7 @@
     },
     {
       "id": "category-epilation-au-fil",
+      "slug": "epilation-au-fil",
       "name": "Épilation au fil",
       "description": "Technique douce et précise pour sourcils, lèvre et visage.",
       "color": "#927b59",
@@ -362,13 +368,14 @@
     },
     {
       "id": "category-epilation-dielectrique",
+      "slug": "epilation-dielectrique",
       "name": "Épilation diélectrique",
       "description": "Épilation de précision facturée à la minute.",
       "color": "#927b59",
       "services": [
         {
           "id": "service-epilation-dielectrique-tarif",
-          "slug": "epilation-dielectrique-tarif",
+          "slug": "epilation-dielectrique-a-la-minute",
           "name": "Tarif",
           "description": "Cette prestation sera ouverte à la réservation dès que sa durée de séance aura été confirmée.",
           "durationMinutes": 1,
@@ -383,6 +390,7 @@
     },
     {
       "id": "category-epilation-laser",
+      "slug": "epilation-laser",
       "name": "Épilation laser",
       "description": "Épilation laser pour différentes zones du visage et du corps.",
       "color": "#927b59",
@@ -508,6 +516,7 @@
     },
     {
       "id": "category-soins-corps",
+      "slug": "soins-corps",
       "name": "Soins du corps",
       "description": "Soins ciblés pour nettoyer, apaiser et prendre soin de la peau du corps.",
       "color": "#927b59",
@@ -1231,7 +1240,7 @@
       "lastModified": "2026-12-18T19:45:42.833Z"
     },
     {
-      "slug": "epilation-dielectrique-tarif",
+      "slug": "epilation-dielectrique-a-la-minute",
       "lastModified": "2026-12-18T19:45:42.842Z"
     },
     {

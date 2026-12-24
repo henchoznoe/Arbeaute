@@ -59,6 +59,11 @@ const groups = [
         detail: 'Mois et année : montants, soins, heures calmes',
       },
       {
+        href: '/admin/visites',
+        title: 'Visites du site',
+        detail: 'Combien, d’où elles viennent, lesquelles réservent',
+      },
+      {
         href: '/admin/activity',
         title: 'Historique',
         detail: 'Tout ce qui a été réservé ou changé',

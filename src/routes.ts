@@ -42,6 +42,7 @@ export default [
     route('packages', 'pages/admin/packages.tsx'),
     route('packages/:id', 'pages/admin/package.tsx'),
     route('bilan', 'pages/admin/report.tsx'),
+    route('visites', 'pages/admin/visits.tsx'),
     route('activity', 'pages/admin/activity.tsx'),
     route('data', 'pages/admin/data.tsx'),
     route('emails', 'pages/admin/emails.tsx'),

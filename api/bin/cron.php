@@ -14,7 +14,7 @@ declare(strict_types=1);
  *
  *   php api/bin/cron.php outbox      toutes les 5 minutes : envoie les e-mails
  *                                    en attente, au débit permis par Hostinger
- *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant puis la veille
+ *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant puis la veille ; avis, le lendemain de la première visite
  *   php api/bin/cron.php weekly-digest  le dimanche soir : bilan d'Arzu
  *   php api/bin/cron.php backup      chaque nuit : copie de la base
  */
@@ -58,7 +58,8 @@ try {
             break;
         case 'reminders':
             $report = ScheduledMail::queueReminders($pdo, $config, $now);
-            echo "Rappels : {$report['queued']} préparés, {$report['skipped']} déjà faits, {$report['withoutEmail']} sans adresse.\n", $drain(), "\n";
+            echo "Rappels : {$report['queued']} préparés, {$report['skipped']} déjà faits, {$report['withoutEmail']} sans adresse.\n";
+            echo 'Avis demandés : ' . ScheduledMail::queueReviewRequests($pdo, $config, $now) . ".\n", $drain(), "\n";
             break;
         case 'weekly-digest':
             $report = ScheduledMail::queueWeeklyDigest($pdo, $config, $now);

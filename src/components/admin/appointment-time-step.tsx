@@ -14,12 +14,13 @@ export interface AppointmentMoment {
 
 /** Les heures libres du soin, semaine par semaine, et une saisie libre dessous. */
 export const AppointmentTimeStep = ({
-  serviceId,
+  serviceIds,
   initialDate,
   today,
   onSelect,
 }: Readonly<{
-  serviceId: string
+  /** Les soins à la suite, séparés par une virgule. */
+  serviceIds: string
   initialDate: string
   today: string
   onSelect: (moment: AppointmentMoment) => void
@@ -37,7 +38,7 @@ export const AppointmentTimeStep = ({
   useEffect(() => {
     let current = true
     setFailed(false)
-    loadFreeHours({ serviceId, date: viewStart })
+    loadFreeHours({ serviceIds: serviceIds.split(','), date: viewStart })
       .then(result => {
         if (!current) return
         setWeek(result)
@@ -52,7 +53,7 @@ export const AppointmentTimeStep = ({
     return () => {
       current = false
     }
-  }, [serviceId, viewStart])
+  }, [serviceIds, viewStart])
 
   const ready = week?.from === viewStart
 
