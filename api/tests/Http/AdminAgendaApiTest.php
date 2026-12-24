@@ -300,7 +300,7 @@ final class AdminAgendaApiTest extends ApiTestCase
     public function testTightensAVisitWithAGapAtTheSameHour(): void
     {
         $this->visit();
-        $this->pdo->exec("UPDATE appointment SET startsAt = '2026-08-10 08:00:00', endsAt = '2026-08-10 08:30:00', occupiedStartsAt = '2026-08-10 08:00:00', occupiedEndsAt = '2026-08-10 08:30:00' WHERE id = 'b'");
+        $this->pdo->exec("UPDATE appointment SET startsAt = '2026-08-10 08:00:00', endsAt = '2026-08-10 08:30:00' WHERE id = 'b'");
 
         $options = self::json($this->call('GET', '/api/admin/appointments/a/reschedule?scope=visit'));
         self::assertSame('08:00', self::at($options, 'days.2026-08-10.slots.0.label'));

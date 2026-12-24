@@ -96,7 +96,7 @@ final class LateRequestsTest extends DatabaseTestCase
         self::assertSame('ACCEPTED', $accepted['request']->status);
         self::assertSame($accepted['appointment']->id, $accepted['request']->appointmentId);
         self::assertSame(self::REQUESTED, LocalTime::toIso($accepted['appointment']->startsAt));
-        self::assertSame(1, $this->rowCount('appointment', "occupiedStartsAt = '2026-08-10 08:00:00.000' AND occupiedEndsAt = '2026-08-10 08:30:00.000'"));
+        self::assertSame(1, $this->rowCount('appointment', "startsAt = '2026-08-10 08:00:00.000' AND endsAt = '2026-08-10 08:30:00.000'"));
     }
 
     public function testKeepsTheRecordedVoucherOnAcceptanceEvenIfTheOfferWasDisabled(): void

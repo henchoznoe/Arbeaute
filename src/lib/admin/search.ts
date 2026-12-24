@@ -25,4 +25,5 @@ export interface AdminCustomer {
   internalNote: string | null
   preferences: string | null
   allergies: string | null
+  remindersEnabled: boolean
 }

@@ -8,6 +8,7 @@ import {
 import { SiteHeader } from '@/components/layout/site-header'
 import { CustomerAppointmentCard } from '@/components/reservation/customer-appointment-card'
 import { CustomerAppointmentHistoryCard } from '@/components/reservation/customer-appointment-history-card'
+import { CustomerDetails } from '@/components/reservation/customer-details'
 import { PendingRequestCard } from '@/components/reservation/pending-request-card'
 import { SignInForm } from '@/components/reservation/sign-in-form'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
@@ -22,6 +23,7 @@ import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import type { CustomerAppointmentState } from '@/lib/reservation/customer-appointments'
 import { groupByVisit } from '@/lib/reservation/visits'
+import { cn } from '@/lib/utils/cn'
 
 export const meta = () =>
   createPageMetadata({
@@ -52,7 +54,13 @@ interface AppointmentView {
 }
 
 interface Dashboard {
-  customer: { firstName: string | null; lastName: string }
+  customer: {
+    firstName: string | null
+    lastName: string
+    email: string
+    phone: string
+    remindersEnabled: boolean
+  }
   booking: { min: string; max: string; customerChangeCutoffLabel: string }
   packages: {
     id: string
@@ -180,7 +188,8 @@ const CustomerAppointmentsPage = () => {
       />
     )
 
-  const { upcoming, history, pendingRequests, packages, booking } = dashboard
+  const { customer, upcoming, history, pendingRequests, packages, booking } =
+    dashboard
 
   return (
     <>
@@ -342,6 +351,27 @@ const CustomerAppointmentsPage = () => {
               </ul>
             </details>
           ) : null}
+
+          <details
+            className={cn(
+              'group border-t pt-2',
+              history.length > 0 ? 'mt-2' : 'mt-14',
+            )}
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
+              Mes coordonnées
+              <ChevronDown
+                className="size-5 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <CustomerDetails
+              // Les champs repartent des valeurs enregistrées.
+              key={`${customer.phone}-${customer.remindersEnabled}`}
+              customer={customer}
+              onChanged={succeed}
+            />
+          </details>
         </div>
       </main>
     </>

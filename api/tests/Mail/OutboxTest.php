@@ -105,7 +105,7 @@ final class OutboxTest extends DatabaseTestCase
 
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
         self::assertSame(['a@example.ch'], array_column($this->mailer->sent, 'to'));
-        self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertSame('À demain, 08:00', $this->mailer->sent[0]['subject']);
         self::assertStringContainsString('Bonjour Léa,', $this->mailer->sent[0]['text']);
         // Le rappel devenu faux garde une trace, sans corps et sans bloquer un nouveau rappel.
         self::assertSame(1, $this->rowCount('email_delivery', "appointmentId = 'rdv2'"));
@@ -145,7 +145,7 @@ final class OutboxTest extends DatabaseTestCase
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
 
         self::assertCount(1, $this->mailer->sent);
-        self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:00', $this->mailer->sent[0]['subject']);
+        self::assertSame('À demain, 08:00', $this->mailer->sent[0]['subject']);
         self::assertStringContainsString('08:00 Visage — Soin', $this->mailer->sent[0]['text']);
         self::assertStringContainsString('08:30 Visage — Soin', $this->mailer->sent[0]['text']);
     }
@@ -160,7 +160,7 @@ final class OutboxTest extends DatabaseTestCase
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
 
         self::assertCount(1, $this->mailer->sent);
-        self::assertStringStartsWith('Rappel : rendez-vous lundi 17 août à 08:30', $this->mailer->sent[0]['subject']);
+        self::assertSame('À demain, 08:30', $this->mailer->sent[0]['subject']);
         self::assertStringNotContainsString('08:00', $this->mailer->sent[0]['text']);
         self::assertSame(1, $this->rowCount('email_delivery', "status <> 'SKIPPED'"));
     }
@@ -202,7 +202,7 @@ final class OutboxTest extends DatabaseTestCase
             $customers[Row::string($row, 'kind')] = $row['customerId'];
         }
         ksort($customers);
-        self::assertSame(['APPOINTMENT_REMINDER' => 'cus', 'BOOKING_CONFIRMATION' => 'cus', 'LATE_REQUEST_DECLINED' => 'cus', 'LATE_REQUEST_RECEIVED' => 'cus', 'LATE_REQUEST_SUBMITTED' => null, 'WEEKLY_DIGEST' => null], $customers);
+        self::assertSame(['BOOKING_CONFIRMATION' => 'cus', 'EVE_REMINDER' => 'cus', 'LATE_REQUEST_DECLINED' => 'cus', 'LATE_REQUEST_RECEIVED' => 'cus', 'LATE_REQUEST_SUBMITTED' => null, 'WEEKLY_DIGEST' => null], $customers);
     }
 
     public function testRebuildsAReminderWhenAServiceIsReplacedBeforeSending(): void
@@ -276,7 +276,7 @@ final class OutboxTest extends DatabaseTestCase
     {
         $this->visit('v1', ['a' => ['2026-08-17 06:00:00.000', '2026-08-17 06:30:00.000'], 'b' => ['2026-08-17 06:30:00.000', '2026-08-17 07:00:00.000']]);
         ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
-        $this->pdo->exec("UPDATE appointment SET startsAt = startsAt + INTERVAL 28 DAY, endsAt = endsAt + INTERVAL 28 DAY, occupiedStartsAt = occupiedStartsAt + INTERVAL 28 DAY, occupiedEndsAt = occupiedEndsAt + INTERVAL 28 DAY");
+        $this->pdo->exec("UPDATE appointment SET startsAt = startsAt + INTERVAL 28 DAY, endsAt = endsAt + INTERVAL 28 DAY");
 
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
         Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
@@ -467,6 +467,88 @@ final class OutboxTest extends DatabaseTestCase
         // Jeudi : le lundi, sauf celui pris il y a moins de 24 heures.
         self::assertSame(['lundi'], $reminded('2026-08-13T07:00:00.000Z'));
         self::assertSame(['lundi', 'mardi', 'nouveau'], $reminded('2026-08-14T07:00:00.000Z'));
+    }
+
+    /** Jeudi le rappel, dimanche « À demain » ; lundi matin, plus rien. */
+    public function testASecondReminderLeavesTheDayBefore(): void
+    {
+        $this->appointment('lundi', '2026-08-17 12:00:00', '2026-08-17 12:30:00', ['customerEmail' => 'a@example.ch']);
+        foreach (['13', '14', '15', '16', '17'] as $day) {
+            $now = new DateTimeImmutable("2026-08-{$day}T07:00:00.000Z");
+            ScheduledMail::queueReminders($this->pdo, self::config(), $now);
+            Outbox::drain($this->pdo, $this->mailer, self::config(), $now);
+        }
+
+        self::assertSame(['Rappel : rendez-vous lundi 17 août à 14:00', 'À demain, 14:00'], array_column($this->mailer->sent, 'subject'));
+        // Le délai est passé : on appelle.
+        self::assertStringContainsString('Appeler Arzu', $this->mailer->sent[1]['text']);
+    }
+
+    /** Pris le vendredi pour le lundi : la veille suffit, le jour même ne répète rien. */
+    public function testOnlyTheSecondReminderWhenTheFirstNeverLeft(): void
+    {
+        $this->appointment('lundi', '2026-08-17 12:00:00', '2026-08-17 12:30:00', ['customerEmail' => 'a@example.ch', 'createdAt' => '2026-08-14 10:00:00']);
+        foreach (['15', '16', '17'] as $day) {
+            ScheduledMail::queueReminders($this->pdo, self::config(), new DateTimeImmutable("2026-08-{$day}T07:00:00.000Z"));
+        }
+
+        self::assertSame([['kind' => 'EVE_REMINDER']], Sql::rows($this->pdo, 'SELECT kind FROM email_delivery'));
+    }
+
+    public function testNeverSaysTomorrowOnTheDayItself(): void
+    {
+        $this->appointment('lundi', '2026-08-17 12:00:00', '2026-08-17 12:30:00', ['customerEmail' => 'a@example.ch']);
+        ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), new DateTimeImmutable('2026-08-17T05:00:00.000Z'));
+
+        self::assertSame([], $this->mailer->sent);
+        self::assertSame(1, $this->rowCount('email_delivery', "kind = 'EVE_REMINDER' AND status = 'SKIPPED'"));
+    }
+
+    public function testRespectsTheChoiceNotToBeReminded(): void
+    {
+        $this->customer('cus', 'a@example.ch');
+        $this->pdo->exec('UPDATE customer SET remindersEnabled = 0');
+        $this->appointment('demain', '2026-08-17 12:00:00', '2026-08-17 12:30:00', ['customerId' => 'cus', 'customerEmail' => 'a@example.ch']);
+        $this->appointment('mardi', '2026-08-18 12:00:00', '2026-08-18 12:30:00', ['customerId' => 'cus', 'customerEmail' => 'a@example.ch']);
+
+        self::assertSame(['queued' => 0, 'skipped' => 0, 'withoutEmail' => 0], ScheduledMail::queueReminders($this->pdo, self::config(), $this->now));
+    }
+
+    public function testACancellationRemovesTheEventAndAPartialOneUpdatesIt(): void
+    {
+        $this->visit('v1', ['a' => ['2026-08-24 06:00:00.000', '2026-08-24 06:30:00.000'], 'b' => ['2026-08-24 06:30:00.000', '2026-08-24 07:00:00.000']]);
+        $pdo = $this->pdo;
+        $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
+        [$first, $second] = array_map(fn (string $id): Appointment => Appointment::find($this->pdo, $id) ?? self::fail(), ['a', 'b']);
+
+        $file = $notifier->buildCancelled([$first, $second], [])['attachments'][0] ?? self::fail();
+        self::assertSame(['annulation.ics', 'text/calendar; charset=utf-8; method=CANCEL'], [$file['filename'], $file['contentType']]);
+        foreach (['METHOD:CANCEL', 'STATUS:CANCELLED', 'UID:v1@arbeaute-bulle.ch', 'ORGANIZER:mailto:', 'SEQUENCE:'] as $line) {
+            self::assertStringContainsString("\r\n{$line}", $file['content']);
+        }
+        self::assertStringNotContainsString('CONFIRMED', $file['content']);
+
+        $file = $notifier->buildCancelled([$first], [$second])['attachments'][0] ?? self::fail();
+        foreach (['METHOD:PUBLISH', 'STATUS:CONFIRMED', 'UID:v1@arbeaute-bulle.ch', 'DTSTART:20260824T063000Z'] as $line) {
+            self::assertStringContainsString($line, $file['content']);
+        }
+    }
+
+    public function testTheMessageOpensTheConsentFormOfTheService(): void
+    {
+        $this->pdo->exec("UPDATE service SET consentFormUrl = '/media/uploads/consent/laser.pdf'");
+        $this->appointment('rdv', '2026-08-24 06:00:00', '2026-08-24 06:30:00', ['customerEmail' => 'a@example.ch']);
+        $pdo = $this->pdo;
+        $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
+        $appointment = Appointment::find($this->pdo, 'rdv') ?? self::fail();
+
+        foreach ([$notifier->buildForAppointment($appointment, 'BOOKING_CONFIRMATION')['mail'], $notifier->buildReminder([$appointment], null, true)] as $mail) {
+            self::assertStringContainsString('Ouvrir le formulaire : ' . self::config()->siteOrigin . '/media/uploads/consent/laser.pdf', $mail['text']);
+            self::assertStringContainsString('Sans lui, le soin ne peut pas commencer.', $mail['text']);
+        }
+        self::assertStringNotContainsString('formulaire', $notifier->buildForAppointment($appointment, 'BOOKING_CANCELLED')['mail']['text']);
     }
 
     public function testALoginCodeGoesFirstAndIsNotSentLate(): void

@@ -40,5 +40,9 @@ final class Messages
     public const string CODE_EXPIRED = 'Ce code ne fonctionne plus. Demandez-en un nouveau.';
     public const string CODE_TOO_MANY = 'Trop d’essais en peu de temps. Réessayez plus tard, ou appelez l’institut.';
     public const string CODE_UNAVAILABLE = 'Le code n’a pas pu être envoyé. Réessayez plus tard, ou appelez l’institut.';
+    public const string PHONE_INVALID = 'Saisissez un numéro suisse ou international valide.';
+    public const string EMAIL_INVALID = 'Saisissez une adresse e-mail valide.';
+    public const string EMAIL_SAME = 'C’est déjà votre adresse.';
+    public const string EMAIL_TAKEN = 'Cette adresse sert déjà à quelqu’un d’autre. Vérifiez-la, ou appelez l’institut.';
     public const string UNKNOWN_EMAIL = 'Aucun rendez-vous ne correspond à cette adresse. Elle est écrite dans l’e-mail de confirmation que vous avez reçu : recopiez-la telle quelle. Si vous n’avez pas encore de rendez-vous, prenez-en un.';
 }

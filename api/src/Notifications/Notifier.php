@@ -16,6 +16,12 @@ interface Notifier
 {
     public function loginCode(string $customerId, string $email, string $greeting, string $code): ?string;
 
+    /** Le code part à la nouvelle adresse : le recopier prouve qu'on la lit. */
+    public function newEmailCode(string $customerId, string $newEmail, string $greeting, string $code): ?string;
+
+    /** Prévient l'ancienne adresse, au cas où le changement ne viendrait pas de la personne. */
+    public function emailChanged(string $customerId, string $oldEmail, string $greeting): ?string;
+
     /** @param array{name: string, priceCents: int, sessionCount: int, installmentCount: int, isInitialAppointment: bool}|null $package */
     public function appointmentConfirmed(Appointment $appointment, ?array $package = null): ?string;
 

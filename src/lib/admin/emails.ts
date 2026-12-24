@@ -14,6 +14,8 @@ export type EmailKind =
   | 'LATE_REQUEST_RECEIVED'
   | 'LATE_REQUEST_DECLINED'
   | 'LOGIN_CODE'
+  | 'EVE_REMINDER'
+  | 'EMAIL_CHANGED'
 type EmailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
 
 /** Un envoi tel que le renvoie l'API. */
@@ -47,7 +49,9 @@ export const emailKindLabels: Record<EmailKind, string> = {
   LATE_REQUEST_SUBMITTED: 'Demande de dernière minute, pour vous',
   LATE_REQUEST_RECEIVED: 'Demande de dernière minute bien reçue',
   LATE_REQUEST_DECLINED: 'Demande de dernière minute refusée',
-  LOGIN_CODE: 'Code pour ouvrir « Mes rendez-vous »',
+  LOGIN_CODE: 'Code pour « Mes rendez-vous »',
+  EVE_REMINDER: 'Rappel de la veille',
+  EMAIL_CHANGED: 'Changement d’adresse e-mail',
 }
 
 const emailStates = {

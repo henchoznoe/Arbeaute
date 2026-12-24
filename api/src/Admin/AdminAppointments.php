@@ -143,12 +143,12 @@ final class AdminAppointments
                 Sql::run(
                     $pdo,
                     'UPDATE appointment SET serviceId = ?, customerId = ?, serviceNameSnapshot = ?, servicePriceCents = ?, serviceDurationMinutes = ?,
-                        startsAt = ?, endsAt = ?, occupiedStartsAt = ?, occupiedEndsAt = ?,
+                        startsAt = ?, endsAt = ?,
                         customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ?, allowsOverlap = ?, visitId = ?
                      WHERE id = ?',
                     [
                         $service['id'], $customer->id, $service['name'], $service['priceCents'], $service['durationMinutes'],
-                        $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
+                        $bounds['startsAt'], $bounds['endsAt'],
                         $input['firstName'], $input['lastName'], Customers::searchName($input['firstName'], $input['lastName']),
                         $input['email'], $input['phone'], $input['comment'], $conflict !== null ? 1 : 0, $visitId,
                         $before->id,

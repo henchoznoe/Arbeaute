@@ -33,19 +33,12 @@ R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
 - [x] **R3. Pas de rappel dans les 24 heures qui suivent la réservation.**
 - [x] **R5. Droit à l'erreur.** Trente minutes après la réservation pour déplacer
       ou annuler, même si la limite est déjà passée.
-- [ ] **R4. Second rappel court, la veille.** Taille M. « À demain, 14:00 »,
-      avec l'adresse et le formulaire à apporter. Utile contre les oublis une
-      fois le délai passé.
-- [ ] **R6. Bouton « Je confirme ma venue »** dans le rappel, visible dans
-      l'agenda. Taille M. Arzu saurait qui appeler.
-- [ ] **R7. Rappels par SMS.** Taille G, service payant. À n'envisager que si
-      les absences restent nombreuses après R2.
-- [ ] **R8. Formulaire de consentement dans l'e-mail.** _Lu._ Taille P. Il n'est
-      montré qu'à l'écran, or « sans lui, le soin ne peut pas commencer ». Le
-      joindre à la confirmation et au rappel.
-- [ ] **R9. Annulation dans l'agenda du client.** Taille P. L'e-mail
-      d'annulation ne contient pas de `.ics` : l'événement reste dans son
-      téléphone.
+- [x] **R4. Second rappel, la veille** : « À demain, 14:00 », avec l'adresse et le
+      formulaire à apporter. Rien à changer dans hPanel : c'est la même tâche.
+- [x] **R8. Formulaire de consentement dans l'e-mail** : un bouton dans la
+      confirmation et les rappels. Un lien, pour ouvrir toujours la dernière version.
+- [x] **R9. Annulation dans l'agenda du client** : un `.ics` retire l'événement, ou
+      le met à jour s'il reste des soins.
 
 ## Comptes client et sécurité
 
@@ -60,20 +53,12 @@ S1, S2, S3 et S5 : [PR 12](https://github.com/henchoznoe/Arbeaute/pull/12).
       la demande de code.
 - [x] **S3. Nom et téléphone protégés** : une réservation ne modifie plus la fiche
       d'une personne connue.
-- [ ] **S4. Mon profil.** Taille M. Changer soi-même son téléphone, son
-      adresse et ses rappels ; télécharger ses données.
+- [x] **S4. Mes coordonnées** dans « Mes rendez-vous » : téléphone, rappels, adresse
+      (avec un code), téléchargement de ses données.
 - [x] **S5. Limites de tentatives derrière le CDN.** Rien à changer : d'après la
       documentation de Hostinger, `REMOTE_ADDR` est bien l'adresse du visiteur.
-- [ ] **S6. Sauvegarde hors de Hostinger.** _Lu._ Taille M. Les copies de la nuit
-      sont chez le même hébergeur que la base. En garder une ailleurs, chiffrée,
-      et essayer une restauration.
-- [ ] **S7. Alerte quand une tâche planifiée échoue.** _Lu._ Taille P. Si les
-      rappels ou la sauvegarde s'arrêtent, personne n'est prévenu.
-- [ ] **S8. Durée de conservation.** _Lu._ Taille M. Rien n'est jamais effacé.
-      Fixer une durée, par exemple après plusieurs années sans visite.
-- [ ] **S9. Données de santé.** _Lu._ Taille P. La politique de confidentialité
-      dit « aucune donnée de santé », puis cite une allergie notée sur la fiche.
-      Corriger le texte ; à faire relire si les notes en contiennent.
+- [x] **S9. Données de santé** : la politique de confidentialité les nomme et dit
+      comment les faire effacer.
 
 ## Bugs
 
@@ -113,14 +98,13 @@ B1 à B9 : corrigés dans la [PR 10](https://github.com/henchoznoe/Arbeaute/pull
       `/api/health` annonce la version « dev » ; un commentaire du code renvoie à
       un `SECURITY.md` qui n'existe pas.
 
-- [ ] **B10. Erreur 500 sous plusieurs demandes à la fois.** _Vu en production._
-      Le 24.12.2026, une lecture sur quelques-unes envoyées en même temps a échoué ;
-      une par une, toutes passent. Peut-être la limite de connexions à la base chez
-      Hostinger : regarder le journal d'erreurs de l'API.
-- [ ] **B11. Supprimer les colonnes devenues inutiles.** Taille M, à livrer après la
-      mise en ligne de A4 et A5. Dans `service` : les temps, conseils et questions ;
-      dans `appointment` et `appointment_request` : les temps ; et `occupiedStartsAt`
-      et `occupiedEndsAt`, en réécrivant les triggers sur les heures du soin.
+- [x] **B10. Erreur 500 sous plusieurs demandes à la fois.** Hostinger refuse plus de
+      20 nouvelles connexions à la base par seconde. Elles sont réutilisées, et un
+      refus est retenté.
+- [x] **B11. Supprimer les colonnes devenues inutiles** : temps, conseils et
+      questions. Le contrôle des chevauchements porte sur les heures du soin.
+- [ ] **B12. Supprimer `occupiedStartsAt` et `occupiedEndsAt`.** Taille P, à livrer
+      dans la version suivante : la 1.8.0 les écrit encore pendant la mise en ligne.
 
 ## Pour Arzu
 
@@ -137,9 +121,6 @@ A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
       rendez-vous, absences passées, remarque, note.
 - [ ] **A6. Bloquer un moment depuis l'agenda.** _Lu._ Taille M. Toucher une heure
       libre ne propose qu'un rendez-vous. Ajouter « Pause ou absence ».
-- [ ] **A7. Suivre les paiements.** _Lu._ Taille G. Noter « payé », comment et
-      combien. Surtout pour les forfaits en deux ou trois fois : rien ne dit ce
-      qui a été réglé.
 - [ ] **A8. Prix différent pour une personne.** Taille M. Rabais, geste
       commercial, soin raccourci.
 - [ ] **A9. Bilan du mois et de l'année.** _Lu._ Taille M. Les chiffres
@@ -147,18 +128,12 @@ A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
       heures creuses, les personnes qui reviennent.
 - [ ] **A10. Clients à recontacter.** Taille M. Qui n'est pas revenu depuis trois
       mois, quel forfait se termine bientôt.
-- [ ] **A11. Agenda dans son téléphone.** Taille M. Un lien secret à ajouter dans
-      l'agenda Apple ou Google, en lecture seule.
 - [ ] **A12. Message aux clients d'une journée.** Taille M. En cas de maladie :
       annuler ou prévenir tout le monde en un geste.
-- [ ] **A13. WhatsApp et SMS à côté d'« Appeler ».** Taille P. Ouvre un message
-      déjà rédigé, sans service payant.
 - [ ] **A14. Réunir deux fiches.** Taille M. Une adresse corrigée sur un
       rendez-vous crée une seconde fiche pour la même personne.
 - [ ] **A15. Remplir les trous.** Taille M. Proposer d'abord les heures qui
       touchent un autre rendez-vous, pour éviter les 20 minutes perdues.
-- [ ] **A16. Jours fériés fribourgeois.** Taille P. Les proposer d'avance dans
-      « Jours particuliers ».
 
 ## Pour les clients
 
@@ -174,23 +149,11 @@ A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
       conseils après le soin.
 - [ ] **K5. Demander un avis après la visite.** Taille M. Un seul e-mail, à toutes
       les personnes et sans trier les mécontents : Google l'interdit.
-- [ ] **K6. Bons cadeaux.** Taille G. Commande en ligne, paiement sur place ou par
-      TWINT, code vérifié par Arzu.
 - [ ] **K7. Prochaine heure libre visible.** Taille M. Sur la page d'un soin :
       « Prochaine heure libre : lundi à 9:15 », lue en direct, jamais gardée en
       mémoire.
 - [ ] **K8. Photos.** Aucun code pour les soins. L'institut, et des avant-après
       avec accord écrit.
-- [ ] **K9. Venir à l'institut.** Taille P. Étage, sonnette, parking, bus : dans la
-      page Contact et dans le rappel.
-- [ ] **K10. Vacances annoncées.** _Lu._ Taille P. Les fermetures de l'agenda ne
-      s'affichent pas sur l'accueil ni dans Contact.
-- [ ] **K11. Moyens de paiement.** Taille P. « Payer sur place » ne dit pas si
-      TWINT ou la carte sont acceptés.
-- [ ] **K12. Réserver pour quelqu'un d'autre.** Taille M. Une mère qui réserve pour
-      sa fille avec la même adresse renomme sa propre fiche.
-- [ ] **K13. Autres langues.** Taille G. Allemand ou anglais, si Arzu en voit le
-      besoin.
 
 ## Contenu, à voir avec Arzu
 
@@ -280,3 +243,15 @@ premier sur son nom.
 - Temps avant et après un soin, conseils et questions fréquentes par prestation :
   retirés, Arzu ne s'en sert pas (24.12.2026).
 - Tests de bout en bout dans un navigateur (`AGENTS.md`).
+
+## Non retenu
+
+Écarté par Noé le 24.12.2026.
+
+- R6, bouton « Je confirme ma venue » dans le rappel ; R7, rappels par SMS.
+- S6, sauvegarde hors de Hostinger ; S7, alerte quand une tâche planifiée échoue ;
+  S8, durée de conservation.
+- A7, suivi des paiements ; A11, agenda dans le téléphone d'Arzu ; A13, WhatsApp et
+  SMS à côté d'« Appeler » ; A16, jours fériés proposés d'avance.
+- K6, bons cadeaux ; K9, étage, parking et bus ; K10, vacances annoncées ; K11,
+  moyens de paiement ; K12, réserver pour quelqu'un d'autre ; K13, autres langues.

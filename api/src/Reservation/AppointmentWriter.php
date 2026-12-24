@@ -10,20 +10,16 @@ use Arbeaute\Support\Id;
 use DateTimeImmutable;
 use PDO;
 
-/**
- * Les écritures communes à tous les chemins de réservation. `occupiedStartsAt`
- * et `occupiedEndsAt` répètent les heures du soin : c'est sur elles que porte
- * le trigger anti-chevauchement, elles les suivent donc à chaque écriture.
- */
+/** Les écritures communes à tous les chemins de réservation. */
 final class AppointmentWriter
 {
-    /** @return array{startsAt: string, endsAt: string, occupiedStartsAt: string, occupiedEndsAt: string} */
+    /** @return array{startsAt: string, endsAt: string} */
     public static function bounds(DateTimeImmutable $startsAt, int $durationMinutes): array
     {
-        $start = LocalTime::toDatabase($startsAt);
-        $end = LocalTime::toDatabase($startsAt->modify("+{$durationMinutes} minutes"));
-
-        return ['startsAt' => $start, 'endsAt' => $end, 'occupiedStartsAt' => $start, 'occupiedEndsAt' => $end];
+        return [
+            'startsAt' => LocalTime::toDatabase($startsAt),
+            'endsAt' => LocalTime::toDatabase($startsAt->modify("+{$durationMinutes} minutes")),
+        ];
     }
 
     /**
@@ -39,12 +35,12 @@ final class AppointmentWriter
         Sql::run(
             $pdo,
             "INSERT INTO appointment (id, serviceId, customerId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes,
-                startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerFirstName, customerLastName, customerSearchName, customerEmail, customerPhone,
+                startsAt, endsAt, customerFirstName, customerLastName, customerSearchName, customerEmail, customerPhone,
                 comment, hasRealdeals, realdealsValidUntil, source, allowsOverlap, visitId, bookingId, createdAt, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')",
             [
                 $id, $data['serviceId'], $data['customerId'], $data['serviceName'], $data['priceCents'], $data['durationMinutes'],
-                $bounds['startsAt'], $bounds['endsAt'], $bounds['occupiedStartsAt'], $bounds['occupiedEndsAt'],
+                $bounds['startsAt'], $bounds['endsAt'],
                 $data['firstName'], $data['lastName'], Customers::searchName($data['firstName'], $data['lastName']),
                 $data['email'], $data['phone'], $data['comment'],
                 ($data['hasRealdeals'] ?? false) ? 1 : 0, $data['realdealsValidUntil'] ?? null,

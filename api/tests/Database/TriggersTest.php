@@ -25,11 +25,12 @@ final class TriggersTest extends DatabaseTestCase
         $this->expectSignal('appointment_overlap', fn () => $this->appointment('a2', '2026-08-10 06:30:00', '2026-08-10 07:30:00'));
     }
 
-    public function testPreparationAndCleanupCountInTheOverlap(): void
+    /** La version précédente écrit encore ces deux heures pendant la mise en ligne. */
+    public function testAnInsertFromThePreviousReleaseStillWorks(): void
     {
-        $this->appointment('a1', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['occupiedEndsAt' => '2026-08-10 07:15:00', 'cleanupMinutes' => 15]);
+        $this->appointment('a1', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['occupiedStartsAt' => '2026-08-10 06:00:00', 'occupiedEndsAt' => '2026-08-10 07:00:00']);
 
-        $this->expectSignal('appointment_overlap', fn () => $this->appointment('a2', '2026-08-10 07:00:00', '2026-08-10 08:00:00'));
+        $this->expectSignal('appointment_overlap', fn () => $this->appointment('a2', '2026-08-10 06:30:00', '2026-08-10 07:30:00'));
     }
 
     public function testBackToBackCancelledAndAssumedOverlapsAreAllowed(): void
@@ -49,7 +50,7 @@ final class TriggersTest extends DatabaseTestCase
         $this->appointment('a3', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['status' => 'CANCELLED']);
 
         $this->expectSignal('appointment_overlap', fn () => $this->pdo->exec(
-            "UPDATE appointment SET startsAt = '2026-08-10 06:30:00', endsAt = '2026-08-10 07:30:00', occupiedStartsAt = '2026-08-10 06:30:00', occupiedEndsAt = '2026-08-10 07:30:00' WHERE id = 'a2'",
+            "UPDATE appointment SET startsAt = '2026-08-10 06:30:00', endsAt = '2026-08-10 07:30:00' WHERE id = 'a2'",
         ));
         $this->expectSignal('appointment_overlap', fn () => $this->pdo->exec("UPDATE appointment SET status = 'CONFIRMED' WHERE id = 'a3'"));
     }
@@ -127,7 +128,7 @@ final class TriggersTest extends DatabaseTestCase
 
         // Une fois rattachée, la séance ne sort pas du contrat par un déplacement.
         $this->expectSignal('customer_package_expired', fn () => $this->pdo->exec(
-            "UPDATE appointment SET startsAt = '2026-09-03 06:00:00', endsAt = '2026-09-03 07:00:00', occupiedStartsAt = '2026-09-03 06:00:00', occupiedEndsAt = '2026-09-03 07:00:00' WHERE id = 'mine'",
+            "UPDATE appointment SET startsAt = '2026-09-03 06:00:00', endsAt = '2026-09-03 07:00:00' WHERE id = 'mine'",
         ));
         $this->expectSignal('customer_package_other_customer', fn () => $this->pdo->exec("UPDATE appointment SET customerId = 'other' WHERE id = 'mine'"));
     }

@@ -7,14 +7,16 @@ namespace Arbeaute\Reservation;
 use Arbeaute\Audit\Audit;
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Database\Transaction;
 use Arbeaute\Support\Id;
+use DateTimeImmutable;
 use Normalizer;
 use PDO;
 
 /** Port de `lib/reservation/customers.ts`. */
 final class Customers
 {
-    private const string COLUMNS = 'id, identityVersion, firstName, lastName, email, phone';
+    private const string COLUMNS = 'id, identityVersion, firstName, lastName, email, phone, remindersEnabled';
 
     /** « Léa  Müller » → « lea muller » : la clé de recherche, sans accents. */
     public static function searchName(?string $firstName, string $lastName): string
@@ -86,6 +88,39 @@ final class Customers
         }
 
         return $customer;
+    }
+
+    /**
+     * Ce qu'une personne corrige elle-même depuis « Mes rendez-vous ». Les
+     * rendez-vous à venir suivent, les passés gardent les coordonnées d'alors.
+     * Le trigger ferme les sessions : l'appelant en rouvre une.
+     *
+     * @param array{phone?: string, email?: string, remindersEnabled?: bool} $changes normalisés
+     * @return Customer|null `null` si l'adresse sert déjà à quelqu'un d'autre
+     */
+    public static function updateOwn(PDO $pdo, Customer $customer, array $changes, DateTimeImmutable $now): ?Customer
+    {
+        return Transaction::run($pdo, static function (PDO $pdo) use ($customer, $changes, $now): ?Customer {
+            $current = Sql::rows($pdo, 'SELECT emailNormalized, phoneNormalized, remindersEnabled FROM customer WHERE id = ? FOR UPDATE', [$customer->id])[0] ?? [];
+            $email = $changes['email'] ?? Row::string($current, 'emailNormalized');
+            $phone = $changes['phone'] ?? Row::string($current, 'phoneNormalized');
+            $reminders = $changes['remindersEnabled'] ?? Row::bool($current, 'remindersEnabled');
+            if (Sql::int($pdo, 'SELECT COUNT(*) FROM customer WHERE emailNormalized = ? AND id <> ?', [$email, $customer->id]) > 0) {
+                return null;
+            }
+            $changed = array_filter([
+                'emailChanged' => $email !== Row::string($current, 'emailNormalized'),
+                'phoneChanged' => $phone !== Row::string($current, 'phoneNormalized'),
+                'remindersChanged' => $reminders !== Row::bool($current, 'remindersEnabled'),
+            ]);
+            if ($changed !== []) {
+                Sql::run($pdo, 'UPDATE customer SET email = ?, emailNormalized = ?, phone = ?, phoneNormalized = ?, remindersEnabled = ? WHERE id = ?', [$email, $email, $phone, $phone, $reminders ? 1 : 0, $customer->id]);
+                Sql::run($pdo, "UPDATE appointment SET customerEmail = ?, customerPhone = ? WHERE customerId = ? AND status = 'CONFIRMED' AND startsAt >= ?", [$email, $phone, $customer->id, LocalTime::toDatabase($now)]);
+                Audit::write($pdo, 'CUSTOMER', $customer->id, 'CUSTOMER', $customer->id, 'UPDATED', after: $changed);
+            }
+
+            return self::find($pdo, $customer->id);
+        });
     }
 
     private static function byEmail(PDO $pdo, string $emailNormalized): Customer

@@ -37,6 +37,21 @@ final class Calendar
         return self::file($events);
     }
 
+    /**
+     * Retire l'événement déjà ajouté : même UID, `METHOD:CANCEL`. La norme y
+     * exige un organisateur.
+     *
+     * @param non-empty-list<Appointment> $members
+     */
+    public static function cancellation(array $members, DateTimeImmutable $now): string
+    {
+        return str_replace(
+            ['METHOD:PUBLISH', 'STATUS:CONFIRMED'],
+            ['METHOD:CANCEL', 'STATUS:CANCELLED' . "\r\n" . 'ORGANIZER:mailto:' . Contact::EMAIL],
+            self::visits([$members], $now),
+        );
+    }
+
     /** @return list<string> */
     private static function event(string $uid, string $label, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, DateTimeImmutable $now): array
     {
@@ -51,6 +66,8 @@ final class Calendar
             'BEGIN:VEVENT',
             "UID:{$uid}@arbeaute-bulle.ch",
             'DTSTAMP:' . self::date($now),
+            // Toujours plus grand : un déplacement ou une annulation remplace ce qui précède.
+            'SEQUENCE:' . intdiv($now->getTimestamp(), 60),
             'DTSTART:' . self::date($startsAt),
             'DTEND:' . self::date($endsAt),
             'SUMMARY:' . self::escape($label . ' — ' . Contact::NAME),

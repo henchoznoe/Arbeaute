@@ -159,6 +159,12 @@ export const CustomerProfileForm = ({
               ['Allergies', customer.allergies],
               ['Préférences', customer.preferences],
               ['Votre note', customer.internalNote],
+              [
+                'Rappels',
+                customer.remindersEnabled
+                  ? null
+                  : 'Cette personne n’en veut pas',
+              ],
             ].map(([label, value]) =>
               value ? (
                 <div key={label}>

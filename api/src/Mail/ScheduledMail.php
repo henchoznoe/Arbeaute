@@ -35,7 +35,8 @@ final class ScheduledMail
      * Rappels deux jours ouvrables à l'avance : lundi → jeudi, mardi → vendredi.
      * Le client garde ainsi près d'une journée avant la limite pour annuler. Un
      * échec est rattrapé aux passages suivants ; un rendez-vous pris depuis
-     * moins de 24 heures attend, sa confirmation vient de partir.
+     * moins de 24 heures attend, sa confirmation vient de partir. La veille part
+     * un second rappel, plus court ; il remplace le premier s'il n'est pas parti.
      *
      * @return array{queued: int, skipped: int, withoutEmail: int}
      */
@@ -48,8 +49,8 @@ final class ScheduledMail
         [$minimum, $end] = self::reminderWindow($now);
         $rows = Sql::rows(
             $pdo,
-            "SELECT a.*, c.name AS categoryName FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
-              WHERE a.status = 'CONFIRMED' AND a.startsAt >= ? AND a.startsAt < ? AND a.createdAt <= ? ORDER BY a.startsAt",
+            "SELECT a.*, c.name AS categoryName FROM appointment a JOIN service s ON s.id = a.serviceId LEFT JOIN service_category c ON c.id = s.categoryId LEFT JOIN customer p ON p.id = a.customerId
+              WHERE a.status = 'CONFIRMED' AND COALESCE(p.remindersEnabled, 1) = 1 AND a.startsAt >= ? AND a.startsAt < ? AND a.createdAt <= ? ORDER BY a.startsAt",
             [LocalTime::toDatabase($minimum), LocalTime::toDatabase($end), LocalTime::toDatabase($now->modify('-24 hours'))],
         );
         $seen = [];
@@ -125,6 +126,11 @@ final class ScheduledMail
         return $startsAt >= $minimum && $startsAt < $end;
     }
 
+    public static function isTomorrow(DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    {
+        return LocalTime::localDateKey($startsAt) === LocalTime::addLocalDays(LocalTime::localDateKey($now), 1);
+    }
+
     /** @param non-empty-list<Appointment> $members soins confirmés, par heure, avec une adresse */
     private static function queueReminder(PDO $pdo, Config $config, array $members, DateTimeImmutable $now): bool
     {
@@ -141,16 +147,21 @@ final class ScheduledMail
         });
         $deadline = $now < $first->customerChangeDeadline() ? $first->customerChangeDeadline() : null;
         // L'heure fait partie de la clé : un rendez-vous déplacé reçoit son nouveau rappel.
-        $key = $first->visitId === null ? $first->id : "visit/{$first->visitId}";
+        $key = ($first->visitId === null ? $first->id : "visit/{$first->visitId}") . '/' . LocalTime::toIso($first->startsAt);
+        $eve = self::isTomorrow($first->startsAt, $now);
+        // Le jour même, un rattrapage ne répète pas « À demain ».
+        if (!$eve && Sql::int($pdo, 'SELECT COUNT(*) FROM email_delivery WHERE deduplicationKey = ?', ["eve-reminder/{$key}"]) > 0) {
+            return false;
+        }
 
         return Outbox::queue(
             $pdo,
-            'APPOINTMENT_REMINDER',
+            $eve ? 'EVE_REMINDER' : 'APPOINTMENT_REMINDER',
             (string) $first->customerEmail,
-            $notifier->buildReminder($members, $deadline),
+            $notifier->buildReminder($members, $deadline, $eve),
             $first->id,
             appointmentStartsAt: $first->startsAt,
-            deduplicationKey: "appointment-reminder/{$key}/" . LocalTime::toIso($first->startsAt),
+            deduplicationKey: ($eve ? 'eve-reminder' : 'appointment-reminder') . "/{$key}",
             visitSignature: $first->visitId === null ? null : self::visitSignature($members),
             customerId: $first->customerId,
         ) !== null;

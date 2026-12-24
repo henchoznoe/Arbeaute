@@ -180,6 +180,8 @@ const changeFieldLabels: Record<string, string> = {
   identityChanged: 'Coordonnées modifiées',
   nameChanged: 'Nom modifié',
   phoneChanged: 'Téléphone modifié',
+  emailChanged: 'Adresse e-mail modifiée',
+  remindersChanged: 'Choix des rappels modifié',
   // `propagatedAppointments` est le nom d'avant la suppression du choix : des
   // lignes d'historique le portent encore, les deux clés restent traduites.
   propagatedAppointments: 'Rendez-vous futurs actualisés',
