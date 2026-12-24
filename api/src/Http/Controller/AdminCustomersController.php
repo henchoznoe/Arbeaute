@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Admin\AdminCustomers;
+use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AdminPackages;
 use Arbeaute\Http\Input;
@@ -59,6 +60,7 @@ final readonly class AdminCustomersController
             'profile' => $profile,
             'customerPackages' => AdminPackages::forCustomer($pdo, $args['id'] ?? ''),
             'packageTemplates' => AdminPackages::offerable($pdo),
+            'emails' => AdminEmails::forCustomer($pdo, $args['id'] ?? ''),
         ]);
     }
 

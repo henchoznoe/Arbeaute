@@ -34,9 +34,8 @@ final readonly class AdminDataController
     {
         $query = $request->getQueryParams();
         $topic = is_string($query['topic'] ?? null) && array_key_exists($query['topic'], AdminActivity::TOPICS) ? $query['topic'] : 'all';
-        $page = is_string($query['page'] ?? null) && preg_match('/^\d{1,6}$/', $query['page']) === 1 ? (int) $query['page'] : 1;
 
-        return Json::write($response, ['ok' => true, 'topic' => $topic, ...AdminActivity::page($this->services->pdo(), $topic, $page)]);
+        return Json::write($response, ['ok' => true, 'topic' => $topic, ...AdminActivity::page($this->services->pdo(), $topic, self::pageNumber($request))]);
     }
 
     /**
@@ -119,7 +118,17 @@ final readonly class AdminDataController
 
     public function emails(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return Json::write($response, ['ok' => true, ...AdminEmails::overview($this->services->pdo(), $this->services->config, $this->services->clock)]);
+        $customer = self::text($request, 'customer');
+
+        return Json::write($response, ['ok' => true, ...AdminEmails::overview(
+            $this->services->pdo(),
+            $this->services->config,
+            $this->services->clock,
+            self::text($request, 'filter'),
+            self::text($request, 'q'),
+            $customer === '' ? null : $customer,
+            self::pageNumber($request),
+        )]);
     }
 
     /** @param array<string, string> $args */
@@ -128,6 +137,21 @@ final readonly class AdminDataController
         $result = AdminEmails::resend($this->services->pdo(), $args['id'] ?? '', $this->services->config, $this->services->clock, $this->services->mailer());
 
         return Json::write($response, $result, $result['ok'] ? 200 : 409);
+    }
+
+    private static function pageNumber(ServerRequestInterface $request): int
+    {
+        $page = self::text($request, 'page');
+
+        return preg_match('/^\d{1,6}$/', $page) === 1 ? (int) $page : 1;
+    }
+
+    /** Un paramètre de l'adresse, vide s'il manque. */
+    private static function text(ServerRequestInterface $request, string $name): string
+    {
+        $value = $request->getQueryParams()[$name] ?? null;
+
+        return is_string($value) ? mb_substr(trim($value), 0, 191) : '';
     }
 
     private static function csv(ResponseInterface $response, string $csv, string $name, string $today): ResponseInterface

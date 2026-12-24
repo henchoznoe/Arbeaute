@@ -226,7 +226,8 @@ final class AdminCustomers
         return [min(max(1, $requested), $totalPages), $totalPages];
     }
 
-    private static function like(string $value): string
+    /** Pour `LIKE` : `%` et `_` se cherchent tels quels. */
+    public static function like(string $value): string
     {
         return addcslashes($value, '%_\\');
     }

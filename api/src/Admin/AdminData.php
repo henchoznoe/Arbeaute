@@ -226,7 +226,7 @@ final class AdminData
             // e-mails restés sans client.
             Sql::run($pdo, "UPDATE email_delivery SET recipient = 'Coordonnées effacées', error = NULL, payload = NULL,
                 deduplicationKey = IF(status = 'PENDING', NULL, deduplicationKey), status = IF(status = 'PENDING', 'SKIPPED', status)
-                WHERE customerId = ? OR (customerId IS NULL AND kind NOT IN ('LATE_REQUEST_SUBMITTED', 'DAILY_DIGEST', 'WEEKLY_DIGEST')
+                WHERE customerId = ? OR (customerId IS NULL AND kind NOT IN (" . AdminEmails::INSTITUTE_KINDS . ")
                     AND (recipient = ? OR recipient IN (SELECT customerEmail FROM appointment WHERE customerId = ?)))",
                 [$customerId, Row::string($customer, 'emailNormalized'), $customerId]);
             $placeholder = "anonymized-{$customerId}";
