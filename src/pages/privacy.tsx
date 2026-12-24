@@ -212,8 +212,8 @@ const PrivacyPage = () => (
         Cet effacement couvre aussi le{' '}
         <strong>journal des e-mails envoyés</strong> : l’adresse destinataire y
         est remplacée. Le <strong>journal des modifications</strong> garde la
-        date et la nature des changements, sans vos coordonnées. Pour toute
-        question, écrivez à{' '}
+        date et la nature des changements ; vous pouvez demander à en faire
+        retirer ce qui vous concerne en écrivant à{' '}
         <a href={`mailto:${contact.email}`}>{contact.email}</a>.
       </p>
     </section>

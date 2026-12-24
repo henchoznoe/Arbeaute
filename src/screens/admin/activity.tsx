@@ -16,7 +16,7 @@ import { filterHref } from '@/lib/admin/filters'
 import type { ActivityResponse } from '@/pages/admin/activity'
 
 const ActivityScreen = () => {
-  const { topic, actor, q, from, to, rows, page, totalPages } =
+  const { topic, actor, q, from, to, rows, page, totalPages, totalCount } =
     useLoaderData<ActivityResponse>()
   const current = { topic, actor, q, from: from ?? '', to: to ?? '' }
   const href = (change: Record<string, string>) =>
@@ -32,7 +32,6 @@ const ActivityScreen = () => {
         description="Ce qui a été réservé ou changé, du plus récent au plus ancien"
       />
       <Form
-        key={`${q}/${from}/${to}`}
         method="get"
         role="search"
         className="mt-6 grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_auto_auto_auto]"
@@ -49,6 +48,8 @@ const ActivityScreen = () => {
           className="col-span-2 sm:col-span-1"
         >
           <input
+            // Suit l'adresse sans remonter le formulaire, qui perdrait le focus.
+            key={q}
             id="activity-search"
             name="q"
             type="search"
@@ -60,6 +61,7 @@ const ActivityScreen = () => {
         </FormField>
         <FormField controlId="activity-from" label="Du">
           <input
+            key={from}
             id="activity-from"
             name="from"
             type="date"
@@ -69,6 +71,7 @@ const ActivityScreen = () => {
         </FormField>
         <FormField controlId="activity-to" label="Au">
           <input
+            key={to}
             id="activity-to"
             name="to"
             type="date"
@@ -105,6 +108,9 @@ const ActivityScreen = () => {
           Tout afficher
         </Link>
       ) : null}
+      <p role="status" className="sr-only">
+        {totalCount > 1 ? `${totalCount} lignes` : `${totalCount} ligne`}
+      </p>
       {rows.length ? (
         <ActivityList activities={rows.map(describeActivity)} />
       ) : (

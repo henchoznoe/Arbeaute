@@ -7,7 +7,7 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
-import { EmailRow } from '@/components/admin/email-row'
+import { EmailList } from '@/components/admin/email-list'
 import { FilterLinks } from '@/components/admin/filter-links'
 import { PageNav } from '@/components/admin/page-nav'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ const EmailsScreen = () => {
     deliveries,
     page,
     totalPages,
+    totalCount,
     filter,
     q,
     customer,
@@ -95,12 +96,7 @@ const EmailsScreen = () => {
           </Link>
         </p>
       ) : null}
-      <Form
-        key={q}
-        method="get"
-        role="search"
-        className="mt-6 flex items-end gap-2"
-      >
+      <Form method="get" role="search" className="mt-6 flex items-end gap-2">
         {filter === 'all' ? null : (
           <input type="hidden" name="filter" value={filter} />
         )}
@@ -113,6 +109,8 @@ const EmailsScreen = () => {
           className="min-w-0 flex-1"
         >
           <input
+            // Suit l'adresse sans remonter le formulaire, qui perdrait le focus.
+            key={q}
             id="email-search"
             name="q"
             type="search"
@@ -132,17 +130,15 @@ const EmailsScreen = () => {
         href={key => href({ filter: key })}
       />
 
-      {deliveries.length ? (
-        <ul className={`mt-6 ${rowListClass}`}>
-          {deliveries.map(delivery => (
-            <EmailRow
-              key={delivery.id}
-              delivery={delivery}
-              on={customer ? 'customer' : 'list'}
-            />
-          ))}
-        </ul>
-      ) : (
+      <EmailList
+        deliveries={deliveries}
+        on={customer ? 'customer' : 'list'}
+        className="mt-6"
+      />
+      <p role="status" className="sr-only">
+        {totalCount > 1 ? `${totalCount} e-mails` : `${totalCount} e-mail`}
+      </p>
+      {deliveries.length ? null : (
         <EmptyState
           title={
             filter !== 'all' || q || customer

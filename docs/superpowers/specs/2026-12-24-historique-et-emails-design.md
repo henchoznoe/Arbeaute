@@ -1,6 +1,6 @@
 # Historique et e-mails : retrouver qui a changé quoi, et ce qui est parti
 
-Statut : validé par Noé le 24.12.2026. Rien n'est construit.
+Statut : validé par Noé le 24.12.2026, réalisé sur `feat/historique-et-emails`.
 
 ## Pourquoi
 

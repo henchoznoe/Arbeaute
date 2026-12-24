@@ -190,6 +190,8 @@ final class AdminDataApiTest extends ApiTestCase
             'sans-lien' => [],
             'sans-lien-ancien' => ['recipient' => 'ancienne@example.ch'],
             'autre' => ['customerId' => 'autre', 'recipient' => 'ancienne@example.ch'],
+            // Envoyé avant un changement d'adresse que ses rendez-vous à venir ont suivi.
+            'adresse-perdue' => ['recipient' => 'perdue@example.ch', 'appointmentId' => 'rdv'],
             'bilan' => ['kind' => 'WEEKLY_DIGEST'],
         ] as $id => $values) {
             $this->insert('email_delivery', $values + ['id' => $id, 'kind' => 'BOOKING_CONFIRMATION', 'status' => 'SENT', 'recipient' => 'lea@example.ch', 'subject' => 'x']);
@@ -203,10 +205,12 @@ final class AdminDataApiTest extends ApiTestCase
         }
         ksort($recipients);
         $erased = 'Coordonnées effacées';
-        self::assertSame(['attente' => $erased, 'autre' => 'ancienne@example.ch', 'bilan' => 'lea@example.ch', 'echec' => $erased, 'sans-lien' => $erased, 'sans-lien-ancien' => $erased], $recipients);
+        self::assertSame(['adresse-perdue' => $erased, 'attente' => $erased, 'autre' => 'ancienne@example.ch', 'bilan' => 'lea@example.ch', 'echec' => $erased, 'sans-lien' => $erased, 'sans-lien-ancien' => $erased], $recipients);
         self::assertSame(0, $this->rowCount('email_delivery', 'error IS NOT NULL'));
         self::assertSame(1, $this->rowCount('email_delivery', "id = 'attente' AND status = 'SKIPPED' AND payload IS NULL AND deduplicationKey IS NULL"));
-        self::assertSame(1, $this->rowCount('email_delivery', "id = 'echec' AND status = 'FAILED'"));
+        // Plus d'adresse où renvoyer : l'échec cesse d'alerter.
+        self::assertSame(1, $this->rowCount('email_delivery', "id = 'echec' AND status = 'SKIPPED'"));
+        self::assertSame(0, self::at(self::json($this->call('GET', '/api/admin/emails')), 'failedCount'));
     }
 
     public function testErasesACustomerOnlyWithTheExactSentence(): void

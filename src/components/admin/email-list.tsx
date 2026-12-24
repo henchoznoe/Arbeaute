@@ -1,4 +1,10 @@
-import { EmailResendButton } from '@/components/admin/email-resend-button'
+import { useState } from 'react'
+import { rowListClass } from '@/components/admin/admin-page'
+import {
+  EmailResendButton,
+  type ResendResult,
+} from '@/components/admin/email-resend-button'
+import { AppToast } from '@/components/ui/app-toast'
 import { Link } from '@/components/ui/link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
@@ -8,6 +14,7 @@ import {
   isResendableKind,
 } from '@/lib/admin/emails'
 import { formatShortMoment } from '@/lib/reservation/time'
+import { cn } from '@/lib/utils/cn'
 
 const linkClass =
   'underline decoration-primary/35 underline-offset-5 hover:decoration-primary'
@@ -16,12 +23,14 @@ const linkClass =
  * Un e-mail : quoi, à qui, quand, et ce qu'il en est. Sur la fiche d'un client
  * ou d'un rendez-vous, ce que la page dit déjà n'est pas répété.
  */
-export const EmailRow = ({
+const EmailRow = ({
   delivery,
-  on = 'list',
+  on,
+  onResent,
 }: Readonly<{
   delivery: EmailDelivery
-  on?: 'list' | 'customer' | 'appointment'
+  on: 'list' | 'customer' | 'appointment'
+  onResent: (result: ResendResult) => void
 }>) => {
   const state = describeEmailState(delivery)
   const failed = delivery.status === 'FAILED' && !delivery.resent
@@ -85,8 +94,49 @@ export const EmailRow = ({
         </>
       ) : null}
       {failed && isResendableKind(delivery.kind) && delivery.appointmentId ? (
-        <EmailResendButton deliveryId={delivery.id} />
+        <EmailResendButton deliveryId={delivery.id} onResult={onResent} />
       ) : null}
     </li>
+  )
+}
+
+/**
+ * La liste garde la réponse d'un renvoi : la ligne renvoyée perd son bouton, ou
+ * quitte la page « Pas partis », avant qu'on ait pu la lire.
+ */
+export const EmailList = ({
+  deliveries,
+  on = 'list',
+  className,
+}: Readonly<{
+  deliveries: EmailDelivery[]
+  on?: 'list' | 'customer' | 'appointment'
+  className?: string
+}>) => {
+  const [feedback, setFeedback] = useState<ResendResult | null>(null)
+  return (
+    <>
+      {deliveries.length ? (
+        <ul className={cn(rowListClass, className)}>
+          {deliveries.map(delivery => (
+            <EmailRow
+              key={delivery.id}
+              delivery={delivery}
+              on={on}
+              onResent={setFeedback}
+            />
+          ))}
+        </ul>
+      ) : null}
+      <AppToast
+        open={feedback !== null}
+        onOpenChange={open => {
+          if (!open) setFeedback(null)
+        }}
+        title={feedback?.ok ? 'E-mail renvoyé' : 'L’e-mail n’est pas parti'}
+        description={feedback?.message}
+        variant={feedback?.ok ? 'success' : 'danger'}
+      />
+    </>
   )
 }

@@ -110,28 +110,34 @@ final class AdminActivity
         $activityId = "JSON_VALUE(e.changes, '$.after.activityId')";
         $startsAt = sprintf(self::ISO, 'a.appointmentStartsAt');
         $previous = sprintf(self::ISO, 'a.previousAppointmentStartsAt');
-        $preference = "CASE WHEN {$activityId} = a.id THEN 0 ELSE 1 END, ABS(TIMESTAMPDIFF(MICROSECOND, a.createdAt, e.createdAt))";
+        // Deux appariements, chacun sur son index : un seul `OR` comparait chaque
+        // ligne du journal à chaque activité. La conversion en ASCII garde celui
+        // de `a.id` utilisable.
+        $linkedId = "CONVERT({$activityId} USING ascii) COLLATE ascii_bin";
+        $near = "{$activityId} IS NULL AND a.createdAt <= e.createdAt AND a.createdAt >= e.createdAt - INTERVAL 1 MINUTE";
 
-        return "WITH candidates AS (
-            SELECT e.id AS auditId, a.id AS activityId,
-              ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY {$preference}, a.id) AS auditRank,
-              ROW_NUMBER() OVER (PARTITION BY a.id ORDER BY {$preference}, e.id) AS activityRank
-            FROM audit_event e JOIN appointment_activity a ON (
-              {$activityId} = a.id
-              OR ({$activityId} IS NULL
-                AND a.createdAt <= e.createdAt AND a.createdAt >= e.createdAt - INTERVAL 1 MINUTE
-                AND (
-                  (e.entityType = 'APPOINTMENT' AND e.actorType = 'CUSTOMER' AND e.entityId = a.appointmentId AND CAST(e.action AS CHAR) = CAST(a.type AS CHAR)
-                    AND (JSON_VALUE(e.changes, '$.after.startsAt') IS NULL OR JSON_VALUE(e.changes, '$.after.startsAt') = {$startsAt})
-                    AND (a.type <> 'RESCHEDULED' OR JSON_VALUE(e.changes, '$.before.startsAt') = {$previous}))
-                  OR (e.entityType = 'APPOINTMENT_REQUEST' AND e.action = 'ACCEPTED' AND a.type = 'CREATED'
-                    AND (EXISTS (SELECT 1 FROM appointment_request r WHERE r.id = e.entityId AND r.appointmentId = a.appointmentId)
-                      OR (NOT EXISTS (SELECT 1 FROM appointment_request r WHERE r.id = e.entityId)
-                        AND e.entityLabel = a.serviceNameSnapshot
-                        AND JSON_VALUE(e.changes, '$.after.requestedStartsAt') = {$startsAt})))
-                )
-              )
-            )
+        return "WITH pairs AS (
+            SELECT e.id AS auditId, a.id AS activityId, 0 AS preference, 0 AS distance
+              FROM audit_event e JOIN appointment_activity a ON a.id = {$linkedId}
+            UNION ALL
+            SELECT e.id, a.id, 1, ABS(TIMESTAMPDIFF(MICROSECOND, a.createdAt, e.createdAt))
+              FROM audit_event e JOIN appointment_activity a ON a.appointmentId = CONVERT(e.entityId USING ascii) COLLATE ascii_bin
+             WHERE {$near} AND e.entityType = 'APPOINTMENT' AND e.actorType = 'CUSTOMER' AND CAST(e.action AS CHAR) = CAST(a.type AS CHAR)
+               AND (JSON_VALUE(e.changes, '$.after.startsAt') IS NULL OR JSON_VALUE(e.changes, '$.after.startsAt') = {$startsAt})
+               AND (a.type <> 'RESCHEDULED' OR JSON_VALUE(e.changes, '$.before.startsAt') = {$previous})
+            UNION ALL
+            SELECT e.id, a.id, 1, ABS(TIMESTAMPDIFF(MICROSECOND, a.createdAt, e.createdAt))
+              FROM audit_event e JOIN appointment_activity a ON a.createdAt BETWEEN e.createdAt - INTERVAL 1 MINUTE AND e.createdAt
+             WHERE {$activityId} IS NULL AND e.entityType = 'APPOINTMENT_REQUEST' AND e.action = 'ACCEPTED' AND a.type = 'CREATED'
+               AND (EXISTS (SELECT 1 FROM appointment_request r WHERE r.id = e.entityId AND r.appointmentId = a.appointmentId)
+                 OR (NOT EXISTS (SELECT 1 FROM appointment_request r WHERE r.id = e.entityId)
+                   AND e.entityLabel = a.serviceNameSnapshot
+                   AND JSON_VALUE(e.changes, '$.after.requestedStartsAt') = {$startsAt}))
+          ), candidates AS (
+            SELECT auditId, activityId,
+              ROW_NUMBER() OVER (PARTITION BY auditId ORDER BY preference, distance, activityId) AS auditRank,
+              ROW_NUMBER() OVER (PARTITION BY activityId ORDER BY preference, distance, auditId) AS activityRank
+            FROM pairs
           ), matched AS (
             SELECT auditId, activityId FROM candidates WHERE auditRank = 1 AND activityRank = 1
           ), activity_rows AS (
