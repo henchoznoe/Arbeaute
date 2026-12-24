@@ -1027,7 +1027,10 @@ export const ReservationWizard = ({
                 {forms.map(form => (
                   <ConsentFormNotice key={form.url} {...form} />
                 ))}
-                <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
+                <CancellationPolicy
+                  cutoffLabel={customerChangeCutoffLabel}
+                  startsAt={visits.map(({ startsAt }) => startsAt)}
+                />
               </ReviewFields>
             </div>
             {result && !result.ok ? (

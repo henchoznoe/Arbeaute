@@ -353,7 +353,10 @@ export const PackageReservationWizard = ({
               }}
               consentError={consentError}
             >
-              <CancellationPolicy cutoffLabel={customerChangeCutoffLabel} />
+              <CancellationPolicy
+                cutoffLabel={customerChangeCutoffLabel}
+                startsAt={startsAt ? [startsAt] : []}
+              />
             </ReviewFields>
             {failure}
             <Button

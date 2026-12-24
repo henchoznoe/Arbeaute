@@ -14,6 +14,7 @@ use Arbeaute\Mail\SmtpMailer;
 use Arbeaute\Notifications\MailNotifier;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\LateRequest;
+use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Tests\Database\DatabaseTestCase;
 use Arbeaute\Tests\Support\FakeMailer;
 use Arbeaute\Tests\Support\FixedClock;
@@ -235,7 +236,7 @@ final class OutboxTest extends DatabaseTestCase
 
     public function testKeepsAStaleReminderWhenItsReplacementCannotBeQueued(): void
     {
-        $this->visit('v1', ['a' => ['2026-08-17 08:00:00.000', '2026-08-17 08:30:00.000'], 'b' => ['2026-08-17 08:30:00.000', '2026-08-17 09:00:00.000']]);
+        $this->visit('v1', ['a' => ['2026-08-18 08:00:00.000', '2026-08-18 08:30:00.000'], 'b' => ['2026-08-18 08:30:00.000', '2026-08-18 09:00:00.000']]);
         ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
         $this->pdo->exec("UPDATE appointment SET status = 'CANCELLED' WHERE id = 'b'");
         // Un octet invalide dans l'adresse du site empêche d'écrire le nouveau message.
@@ -420,5 +421,51 @@ final class OutboxTest extends DatabaseTestCase
         self::assertSame(['sent' => 0, 'failed' => 1, 'deferred' => 0], Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+6 minutes')));
         self::assertSame(1, $this->rowCount('email_delivery', "status = 'FAILED' AND payload IS NULL AND error IS NOT NULL"));
         self::assertSame([], $this->mailer->sent);
+    }
+
+    /**
+     * Le contrôle demandé par Noé : la tâche passe chaque jour à 7 h UTC (8 h en
+     * hiver, 9 h en été). Quel que soit le jour, le rappel laisse presque une
+     * journée pour annuler avant la limite.
+     */
+    public function testEveryReminderLeavesTimeToCancel(): void
+    {
+        $shortest = ['semaine' => PHP_INT_MAX, 'week-end' => PHP_INT_MAX];
+        foreach (LocalTime::dateKeysInRange('2027-01-11', '2027-12-31') as $day) {
+            foreach ([480, 510, 720, 1170] as $minute) {
+                $startsAt = LocalTime::localDateMinuteToUtc($day, $minute);
+                $run = new DateTimeImmutable(LocalTime::addLocalDays($day, -8) . 'T07:00:00Z');
+                while (true) {
+                    [$from, $until] = ScheduledMail::reminderWindow($run);
+                    if ($startsAt >= $from && $startsAt < $until) {
+                        break;
+                    }
+                    $run = $run->modify('+1 day');
+                    self::assertLessThan($startsAt, $run, "Aucun rappel pour {$day}");
+                }
+                $kind = in_array(LocalTime::localDayOfWeek($day), [0, 6], true) ? 'week-end' : 'semaine';
+                $shortest[$kind] = min($shortest[$kind], LocalTime::customerChangeDeadline($startsAt)->getTimestamp() - $run->getTimestamp());
+            }
+        }
+
+        self::assertSame(['semaine' => 23.0, 'week-end' => 15.0], array_map(static fn (int $seconds): float => $seconds / 3600, $shortest));
+    }
+
+    public function testRemindsTwoWorkingDaysAheadButNotRightAfterBooking(): void
+    {
+        $person = ['customerEmail' => 'a@example.ch'];
+        $this->appointment('lundi', '2026-08-17 06:00:00', '2026-08-17 06:30:00', $person);
+        $this->appointment('mardi', '2026-08-18 06:00:00', '2026-08-18 06:30:00', $person);
+        $this->appointment('nouveau', '2026-08-17 08:00:00', '2026-08-17 08:30:00', $person + ['createdAt' => '2026-08-12 09:00:00']);
+        $reminded = function (string $now): array {
+            ScheduledMail::queueReminders($this->pdo, self::config(), new DateTimeImmutable($now));
+
+            return array_column(Sql::rows($this->pdo, 'SELECT appointmentId FROM email_delivery ORDER BY appointmentId'), 'appointmentId');
+        };
+
+        self::assertSame([], $reminded('2026-08-12T07:00:00.000Z'));
+        // Jeudi : le lundi, sauf celui pris il y a moins de 24 heures.
+        self::assertSame(['lundi'], $reminded('2026-08-13T07:00:00.000Z'));
+        self::assertSame(['lundi', 'mardi', 'nouveau'], $reminded('2026-08-14T07:00:00.000Z'));
     }
 }

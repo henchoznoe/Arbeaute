@@ -41,7 +41,7 @@ final class Templates
 {
     public const string REALDEALS_INSTRUCTION = 'Bon Realdeals à présenter sur place';
 
-    private const string CHANGE_RULE = 'Vous pouvez déplacer ou annuler jusqu’à 24 heures avant. Après, la séance est due à 100 %.';
+    private const string CHANGE_RULE = 'Vous pouvez déplacer ou annuler jusqu’à 24 heures avant, sans compter le week-end. Après, la séance est due à 100 %.';
 
     /**
      * Couleurs écrites en dur : les variables CSS ne fonctionnent pas dans un
@@ -207,7 +207,7 @@ final class Templates
     }
 
     /**
-     * Le rappel du matin de la veille. « Demain » est absent : un rattrapage
+     * Le rappel, deux jours ouvrables avant. « Demain » est absent : un rattrapage
      * peut partir le jour même sans annoncer une fausse date.
      *
      * @param AppointmentMail $data

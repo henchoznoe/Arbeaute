@@ -426,8 +426,8 @@ final readonly class CustomerController
             'priceLabel' => $priceLabel,
             'state' => $state,
             'stateLabel' => ['UPCOMING' => 'Rendez-vous confirmé', 'IN_PROGRESS' => 'En cours', 'PAST' => 'Rendez-vous passé', 'CANCELLED' => 'Annulé', 'COMPLETED' => 'Terminé', 'NO_SHOW' => 'Absence'][$state],
-            'canChange' => $appointment->status === 'CONFIRMED' && LocalTime::canCustomerChangeAppointment($members[0]->startsAt, $now),
-            'changeDeadlineLabel' => French::appointmentDate(LocalTime::customerChangeDeadline($members[0]->startsAt)),
+            'canChange' => $appointment->status === 'CONFIRMED' && $now < $members[0]->customerChangeDeadline(),
+            'changeDeadlineLabel' => French::appointmentDate($members[0]->customerChangeDeadline()),
             'bookingPath' => $bookingPath,
             'calendar' => match (true) {
                 !$withCalendar => null,

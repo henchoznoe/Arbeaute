@@ -95,17 +95,20 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame(422, $invalid->getStatusCode());
     }
 
-    public function testCancelsUntil24HoursBeforeThenRefuses(): void
+    public function testCancelsUntilTheDeadlineThenRefuses(): void
     {
+        // Lundi à 8 h, réservé le mercredi : la limite est vendredi à 8 h.
+        $this->clock->now = new DateTimeImmutable('2026-08-05T10:00:00.000Z');
         $this->call('POST', '/api/bookings', self::bookingBody());
         $id = self::str($this->dashboard(), 'upcoming.0.id');
 
-        $this->clock->now = new DateTimeImmutable('2026-08-09T06:00:00.000Z');
+        $this->clock->now = new DateTimeImmutable('2026-08-07T06:00:00.000Z');
         $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
+        self::assertSame('vendredi 7 août 2026 à 08:00', self::at($this->dashboard(), 'upcoming.0.changeDeadlineLabel'));
         $late = $this->call('POST', "/api/me/appointments/{$id}/cancel");
         self::assertSame(409, $late->getStatusCode());
 
-        $this->clock->now = new DateTimeImmutable('2026-08-09T05:00:00.000Z');
+        $this->clock->now = new DateTimeImmutable('2026-08-07T05:00:00.000Z');
         $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         self::assertTrue(self::at(self::json($this->call('POST', "/api/me/appointments/{$id}/cancel")), 'ok'));
         self::assertSame('CANCELLED', self::at($this->dashboard(), 'history.0.state'));
@@ -187,8 +190,9 @@ final class CustomerApiTest extends ApiTestCase
         }
         self::assertStringContainsString("DTSTART:20260810T060000Z\r\nDTEND:20260810T070000Z", self::str($dashboard, 'upcoming.1.calendar'));
 
-        // 23 h 45 avant le premier soin, 24 h 15 avant le second.
-        $this->clock->now = new DateTimeImmutable('2026-08-09T06:15:00.000Z');
+        // Limite passée pour le premier soin, pas pour le second.
+        $this->pdo->exec("UPDATE appointment SET createdAt = '2026-08-01 08:00:00'");
+        $this->clock->now = new DateTimeImmutable('2026-08-07T06:15:00.000Z');
         $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
         $late = $this->dashboard();
         self::assertSame([false, false], [self::at($late, 'upcoming.0.canChange'), self::at($late, 'upcoming.1.canChange')]);

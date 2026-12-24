@@ -20,7 +20,7 @@ final class LocalTime
 {
     public const string TIME_ZONE = 'Europe/Zurich';
 
-    /** Règle publique stable : un rendez-vous reste modifiable jusqu'à 24 h avant. */
+    /** Règle publique : un rendez-vous reste modifiable jusqu'à 24 h avant, sans compter le week-end. */
     public const int CUSTOMER_CHANGE_CUTOFF_HOURS = 24;
 
     public static function zone(): DateTimeZone
@@ -128,15 +128,35 @@ final class LocalTime
         return ['min' => self::localDateKey($now), 'max' => self::localDateKey($latest), 'latest' => $latest];
     }
 
-    /** Délai fixe de 24 heures réelles : ni le week-end ni le changement d'heure ne le modifient. */
+    /**
+     * La veille ouvrable à la même heure : lundi 9 h → vendredi 9 h. Un
+     * rendez-vous du week-end se compte depuis samedi 0 h. L'heure d'été ne
+     * change qu'un dimanche : reculer en jours suisses garde donc 24 heures.
+     */
     public static function customerChangeDeadline(DateTimeImmutable $startsAt): DateTimeImmutable
     {
-        return $startsAt->modify(sprintf('-%d hours', self::CUSTOMER_CHANGE_CUTOFF_HOURS));
+        $local = $startsAt->setTimezone(self::zone());
+        $deadline = match ($local->format('N')) {
+            '1' => $local->modify('-3 days'),
+            '6' => $local->modify('midnight -1 day'),
+            '7' => $local->modify('midnight -2 days'),
+            default => $local->modify('-1 day'),
+        };
+
+        return $deadline->setTimezone(self::utc());
     }
 
-    public static function canCustomerChangeAppointment(DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    /** Avance de `$amount` jours, samedis et dimanches non comptés : jeudi + 2 → lundi. */
+    public static function addWorkingDays(string $dateKey, int $amount): string
     {
-        return $now < self::customerChangeDeadline($startsAt);
+        while ($amount > 0) {
+            $dateKey = self::addLocalDays($dateKey, 1);
+            if (!in_array(self::localDayOfWeek($dateKey), [0, 6], true)) {
+                $amount--;
+            }
+        }
+
+        return $dateKey;
     }
 
     public static function formatSlotTime(DateTimeInterface $instant): string

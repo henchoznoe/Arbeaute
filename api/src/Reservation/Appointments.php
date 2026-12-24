@@ -114,6 +114,7 @@ final readonly class Appointments
                 'durationMinutes' => $service->durationMinutes,
                 'preparationMinutes' => $service->preparationMinutes,
                 'cleanupMinutes' => $service->cleanupMinutes,
+                'createdAt' => $now,
                 'startsAt' => $visit['startsAt']->modify("+{$offsets[$position]} minutes"),
                 'hasRealdeals' => $withRealdeals,
                 'realdealsValidUntil' => $withRealdeals ? $service->realdealsValidUntil : null,
@@ -237,7 +238,7 @@ final readonly class Appointments
         }
         $members = Visit::ownMembers($pdo, $appointment, $forUpdate);
 
-        return $members !== [] && LocalTime::canCustomerChangeAppointment($members[0]->startsAt, $now) ? $members : [];
+        return $members !== [] && $now < $members[0]->customerChangeDeadline() ? $members : [];
     }
 
     /** @return array<string, scalar> */

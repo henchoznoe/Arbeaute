@@ -1,8 +1,5 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import {
-  CUSTOMER_CHANGE_CUTOFF_HOURS,
-  RESERVATION_TIME_ZONE,
-} from '@/lib/reservation/constants'
+import { RESERVATION_TIME_ZONE } from '@/lib/reservation/constants'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -81,18 +78,22 @@ export const getLocalWeekDateKeys = (anchorDateKey: string): string[] => {
 }
 
 /**
- * Dernier instant auquel le client peut encore déplacer ou annuler lui-même.
- *
- * La règle est fixe et calendaire : le week-end comme les changements d'heure
- * ne changent jamais la promesse lisible « jusqu'à 24 heures avant ».
+ * Dernier instant auquel le client peut déplacer ou annuler lui-même : 24
+ * heures avant, sans compter le week-end. Même règle que `LocalTime.php`, qui
+ * décide ; ici, elle sert à l'annoncer avant de réserver.
  */
-export const getCustomerChangeDeadline = (startsAt: Date): Date =>
-  new Date(startsAt.getTime() - CUSTOMER_CHANGE_CUTOFF_HOURS * 60 * 60_000)
-
-export const canCustomerChangeAppointment = (
-  startsAt: Date,
-  now = new Date(),
-): boolean => now.getTime() < getCustomerChangeDeadline(startsAt).getTime()
+export const getCustomerChangeDeadline = (startsAt: Date): Date => {
+  const dateKey = getLocalDateKey(startsAt)
+  const day = getLocalDayOfWeek(dateKey)
+  // Un rendez-vous du week-end se compte depuis samedi 0 h.
+  if (day === 6) return localDateMinuteToUtc(addLocalDays(dateKey, -1), 0)
+  if (day === 0) return localDateMinuteToUtc(addLocalDays(dateKey, -2), 0)
+  const [hours, minutes] = formatSlotTime(startsAt).split(':').map(Number)
+  return localDateMinuteToUtc(
+    addLocalDays(dateKey, day === 1 ? -3 : -1),
+    hours * 60 + minutes,
+  )
+}
 
 /**
  * Deux gabarits de date, et deux seulement.

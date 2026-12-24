@@ -48,7 +48,7 @@ final class VisitTest extends DatabaseTestCase
         $id = AppointmentWriter::insertConfirmed($this->pdo, [
             'serviceId' => 'svc', 'customerId' => $this->customer(), 'serviceName' => 'Soin', 'priceCents' => 9000,
             'durationMinutes' => 30, 'preparationMinutes' => 0, 'cleanupMinutes' => 0,
-            'startsAt' => new DateTimeImmutable('2026-08-10T06:00:00Z'), 'firstName' => null, 'lastName' => 'Dupont',
+            'createdAt' => new DateTimeImmutable('2026-08-01T06:00:00Z'), 'startsAt' => new DateTimeImmutable('2026-08-10T06:00:00Z'), 'firstName' => null, 'lastName' => 'Dupont',
             'email' => 'cliente@example.ch', 'phone' => '079 000 00 00', 'comment' => null,
             'visitId' => 'v', 'bookingId' => 'r',
         ]);

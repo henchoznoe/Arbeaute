@@ -119,6 +119,7 @@ final readonly class LateRequests
                 $customer = Customers::find($pdo, $request->customerId) ?? throw new LateRequestException('REQUEST_NOT_FOUND');
 
                 $appointmentId = AppointmentWriter::insertConfirmed($pdo, [
+                    'createdAt' => $now,
                     'serviceId' => $request->serviceId,
                     'customerId' => $customer->id,
                     'serviceName' => $request->serviceName,
