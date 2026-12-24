@@ -3,6 +3,7 @@ import { formatServiceLabel } from '@/lib/reservation/service-label'
 import {
   formatAppointmentDate,
   formatShortMoment,
+  formatSlotTime,
 } from '@/lib/reservation/time'
 import { formatPrice } from '@/lib/utils/format'
 
@@ -21,10 +22,20 @@ export const activityTopics = {
   appointments: 'Rendez-vous',
   requests: 'Demandes',
   customers: 'Clients',
+  packages: 'Forfaits',
   services: 'Prestations',
   settings: 'Horaires et réglages',
+  exports: 'Téléchargements',
 } as const
 export type ActivityTopic = keyof typeof activityTopics
+
+/** Un seul mot de passe : l'historique ne sait pas qui, à l'institut. */
+export const activityActors = {
+  all: 'Tous',
+  institute: 'L’institut',
+  site: 'Le site',
+} as const
+export type ActivityActor = keyof typeof activityActors
 
 /** Une ligne telle que la renvoie `GET /api/admin/activity`. */
 export interface ActivityRow {
@@ -49,22 +60,24 @@ export interface ActivityRow {
   appointment: { id: string; name: string; categoryName: string | null } | null
   customer: { name: string } | null
   serviceExists: boolean
+  /** Les soins d'une visite changés d'un geste, par heure ; vide pour un seul. */
+  group: {
+    serviceName: string
+    categoryName: string | null
+    startsAt: string
+    previousStartsAt: string | null
+  }[]
 }
 
 export interface ActivityItem {
   id: string
   createdAt: Date
   title: string
-  actor: string
+  actor: 'l’institut' | 'le site'
   subject: string
   details: string[]
   href: string | null
   linkLabel: string
-}
-
-const auditActorLabels: Record<string, string> = {
-  ADMIN: 'Arzu',
-  CUSTOMER: 'Depuis le site',
 }
 
 const auditEntityLabels: Record<string, string> = {
@@ -79,6 +92,7 @@ const auditEntityLabels: Record<string, string> = {
   APPOINTMENT_REQUEST: 'Demande de dernière minute',
   PACKAGE: 'Forfait',
   CUSTOMER_PACKAGE: 'Forfait vendu',
+  EXPORT: 'Téléchargement',
 }
 
 const auditActionLabels: Record<string, string> = {
@@ -100,6 +114,7 @@ const auditActionLabels: Record<string, string> = {
   ACCEPTED: 'Demande acceptée',
   DECLINED: 'Demande refusée',
   EMAIL_RESENT: 'E-mail renvoyé',
+  DOWNLOADED: 'Liste téléchargée',
 }
 
 const getAuditEntityHref = (event: {
@@ -308,6 +323,16 @@ export const describeActivity = (row: ActivityRow): ActivityItem => {
     details.unshift(
       `Heure demandée : ${formatAppointmentDate(new Date(request.requestedStartsAt))}`,
     )
+  // Les horaires disent déjà le mouvement ; reste à nommer chaque soin.
+  if (row.group.length)
+    details.splice(
+      details.findIndex(detail => detail.startsWith('Ancien horaire')) + 1 || 1,
+      details.length,
+      ...row.group.map(
+        service =>
+          `${formatServiceLabel(service.serviceName, service.categoryName)}, ${formatSlotTime(new Date(service.startsAt))}`,
+      ),
+    )
   let href = event
     ? getAuditEntityHref(event)
     : appointment
@@ -338,18 +363,18 @@ export const describeActivity = (row: ActivityRow): ActivityItem => {
     id: row.id,
     createdAt: new Date(row.createdAt),
     title: title ?? 'Modification',
-    actor: event
-      ? (auditActorLabels[event.actorType] ?? 'Arzu')
-      : 'Depuis le site',
+    actor: event && event.actorType !== 'CUSTOMER' ? 'l’institut' : 'le site',
     subject: [
       name,
-      appointment || activity
-        ? formatServiceLabel(
-            activity?.serviceName ?? event?.entityLabel ?? 'Rendez-vous',
-            appointment?.categoryName,
-          )
-        : (event?.entityLabel ??
-          (event ? auditEntityLabels[event.entityType] : 'Rendez-vous')),
+      row.group.length
+        ? `${row.group.length} soins`
+        : appointment || activity
+          ? formatServiceLabel(
+              activity?.serviceName ?? event?.entityLabel ?? 'Rendez-vous',
+              appointment?.categoryName,
+            )
+          : (event?.entityLabel ??
+            (event ? auditEntityLabels[event.entityType] : 'Rendez-vous')),
     ]
       .filter(Boolean)
       .join(', '),

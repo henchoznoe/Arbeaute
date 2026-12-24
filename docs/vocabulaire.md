@@ -59,6 +59,7 @@ explication l’emporte, même si elle est plus longue.
 | visitId                                                   | La même visite (sur le site public : rendez-vous)  |
 | E-mail reçu, délivré                                      | Parti                                              |
 | SKIPPED                                                   | Non envoyé                                         |
+| Admin, vous (auteur d’un changement)                      | L’institut                                         |
 | Échec déjà renvoyé                                        | Renvoyé                                            |
 
 Restent tels quels parce qu’ils appartiennent au français courant et que

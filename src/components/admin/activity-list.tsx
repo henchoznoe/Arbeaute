@@ -36,7 +36,8 @@ export const ActivityList = ({
               <p className="font-medium">
                 {activity.title}
                 <span className="font-normal text-muted-foreground">
-                  , {activity.actor === 'Arzu' ? 'par vous' : 'depuis le site'}
+                  , {activity.actor === 'le site' ? 'depuis' : 'par'}{' '}
+                  {activity.actor}
                 </span>
               </p>
               <p className="wrap-anywhere">
