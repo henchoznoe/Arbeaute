@@ -102,6 +102,20 @@ describe('buildServiceMetaDescription', () => {
     )
   })
 
+  it('ne répète pas le nom du soin devant son propre texte', () => {
+    expect(
+      buildServiceMetaDescription(
+        {
+          ...soin,
+          description: 'L’épilation laser des aisselles, sans rasoir.',
+        },
+        laser,
+      ),
+    ).toBe(
+      'À Bulle, 30\u00a0min, 120\u00a0CHF. L’épilation laser des aisselles, sans rasoir. Réservation en ligne.',
+    )
+  })
+
   it('n’annonce pas « 1 min » pour un soin à la minute', () => {
     expect(
       buildServiceMetaDescription(parMinute, {

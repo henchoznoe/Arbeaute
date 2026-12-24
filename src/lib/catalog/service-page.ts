@@ -77,15 +77,16 @@ export const buildServiceMetaDescription = (
   const { duration, price } = describeService(service, category.name)
   const facts = [duration, price].filter(Boolean).join(', ')
   // Les retours à la ligne de la description ne valent que sur la page.
-  const details = (service.description?.trim() || category.description || '')
+  const ownText = service.description?.trim()
+  const details = (ownText || category.description || '')
     .replace(/\s+/g, ' ')
     .trim()
-  const description = [
-    `${buildServiceTitle(service, category)}, chez ${contact.name} : ${facts}.`,
-    details,
-  ]
-    .filter(Boolean)
-    .join(' ')
+  // Le texte d'un soin le nomme déjà, comme le titre au-dessus : ne pas le
+  // répéter laisse la place à ce qui donne envie.
+  const opening = ownText
+    ? `À Bulle, ${facts}.`
+    : `${buildServiceTitle(service, category)}, chez ${contact.name} : ${facts}.`
+  const description = [opening, details].filter(Boolean).join(' ')
   const invitation = service.isBookable
     ? ' Réservation en ligne.'
     : ' Sur rendez-vous, par téléphone.'

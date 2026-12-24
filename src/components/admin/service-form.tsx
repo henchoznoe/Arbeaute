@@ -104,7 +104,7 @@ export const ServiceForm = ({
         <textarea
           id="service-description"
           name="description"
-          rows={5}
+          rows={10}
           defaultValue={service?.description ?? ''}
           className={textareaClass}
         />
