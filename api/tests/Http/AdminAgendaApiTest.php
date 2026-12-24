@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
+use Arbeaute\Admin\AdminData;
 use Arbeaute\Database\Sql;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
@@ -394,6 +395,20 @@ final class AdminAgendaApiTest extends ApiTestCase
         self::assertSame(1, Sql::int($this->pdo, "SELECT COUNT(DISTINCT customerId) FROM appointment WHERE visitId = 'v'"));
         self::assertSame('cus', Sql::scalar($this->pdo, "SELECT customerId FROM appointment WHERE id = 'b'"));
         self::assertSame('- autre@example.ch +41791234567 -', str_replace('Léa', '-', $this->contacts()['c']));
+    }
+
+    /** La remarque appartient à la personne : elle ne passe pas dans la fiche d'une autre. */
+    public function testChangingTheVisitsCustomerTakesNoRemarkAlong(): void
+    {
+        $this->visit();
+        $this->pdo->exec("UPDATE appointment SET comment = 'Allergie au latex'");
+
+        self::assertSame(200, $this->edit('a', ['email' => 'autre@example.ch', 'comment' => 'Vient avec sa mère'])->getStatusCode());
+
+        self::assertSame(['a' => 'Léa autre@example.ch +41791234567 Vient avec sa mère', 'b' => 'Léa autre@example.ch +41791234567 Vient avec sa mère'], $this->contacts());
+        self::assertSame(1, $this->rowCount('audit_event', "entityId = 'b' AND changes LIKE '%noteChanged%'"));
+        AdminData::anonymize($this->pdo, 'cus', AdminData::anonymizationConfirmation(0));
+        self::assertSame(0, $this->rowCount('appointment', "comment LIKE '%latex%'"));
     }
 
     public function testChangingTheTimeLeavesTheVisitButChangingTheCareDoesNot(): void

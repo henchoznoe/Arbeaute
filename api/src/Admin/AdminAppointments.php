@@ -196,28 +196,35 @@ final class AdminAppointments
      * Une visite n'a jamais deux clients : les coordonnées corrigées d'un soin
      * valent pour tous ses soins confirmés. Si le client change, les autres
      * gardent le leur et quittent la visite, pour y revenir seuls s'ils sont
-     * rétablis. La remarque reste propre à chaque soin.
+     * rétablis. La remarque reste propre à chaque soin, sauf quand le client
+     * change : elle parle de l'ancien, et celle du soin modifié la remplace.
      */
     private static function alignVisit(PDO $pdo, Appointment $before, Appointment $updated): void
     {
-        if ($before->customerId !== $updated->customerId) {
+        $customerChanged = $before->customerId !== $updated->customerId;
+        if ($customerChanged) {
             Sql::run($pdo, "UPDATE appointment SET visitId = NULL WHERE visitId = ? AND status <> 'CONFIRMED'", [$before->visitId]);
         }
         foreach (Visit::members($pdo, $before, forUpdate: true) as $member) {
             if ($member->id === $updated->id || ($member->customerId === $updated->customerId && !self::identityChanged($member, $updated))) {
                 continue;
             }
+            $comment = $customerChanged ? $updated->comment : $member->comment;
             Sql::run(
                 $pdo,
-                'UPDATE appointment SET customerId = ?, customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ? WHERE id = ?',
+                'UPDATE appointment SET customerId = ?, customerFirstName = ?, customerLastName = ?, customerSearchName = ?, customerEmail = ?, customerPhone = ?, comment = ? WHERE id = ?',
                 [
                     $updated->customerId, $updated->customerFirstName, $updated->customerLastName,
                     Customers::searchName($updated->customerFirstName, $updated->customerLastName),
-                    $updated->customerEmail, $updated->customerPhone, $member->id,
+                    $updated->customerEmail, $updated->customerPhone, $comment, $member->id,
                 ],
             );
             $values = ['serviceId' => $member->serviceId, ...self::auditValues($member)];
-            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $member->id, 'UPDATED', $member->serviceName, $values, [...$values, 'identityChanged' => true]);
+            Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $member->id, 'UPDATED', $member->serviceName, $values, [
+                ...$values,
+                'identityChanged' => true,
+                ...($member->comment !== $comment ? ['noteChanged' => true] : []),
+            ]);
         }
     }
 
