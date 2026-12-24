@@ -48,7 +48,7 @@ final class AdminEmails
         'failed' => self::FAILED,
         'waiting' => "d.status = 'PENDING'",
         'confirmations' => "d.kind = 'BOOKING_CONFIRMATION'",
-        'changes' => "d.kind IN ('BOOKING_RESCHEDULED', 'BOOKING_CANCELLED')",
+        'changes' => "d.kind IN ('BOOKING_RESCHEDULED', 'BOOKING_CANCELLED', 'DAY_MESSAGE')",
         'reminders' => "d.kind IN ('APPOINTMENT_REMINDER', 'EVE_REMINDER')",
         'requests' => "d.kind IN ('LATE_REQUEST_RECEIVED', 'LATE_REQUEST_DECLINED')",
         'institute' => 'd.kind IN (' . self::INSTITUTE_KINDS . ')',

@@ -149,8 +149,8 @@ export const AdminAgendaView = ({
           </p>
         ) : null}
         <p className="mt-3 text-sm text-muted-foreground">
-          Touchez une heure libre pour ajouter un rendez-vous, ou un rendez-vous
-          pour l’ouvrir
+          Touchez une heure libre pour ajouter un rendez-vous ou une pause, ou
+          un rendez-vous pour l’ouvrir
         </p>
       </section>
 
@@ -212,6 +212,14 @@ export const AdminAgendaView = ({
           <AdminDayList day={selectedDay} today={today} />
         </section>
       ) : null}
+      {days[days.length - 1].dateKey < today ? null : (
+        <Link
+          href={`/admin/journee?date=${selectedDay.dateKey}`}
+          className="mt-3 inline-flex min-h-11 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
+        >
+          Un empêchement ? Prévenir tout le monde d’un coup
+        </Link>
+      )}
     </>
   )
 }

@@ -430,6 +430,25 @@ export const getFreeTimelineStarts = (day: AdminTimelineDay): number[] => {
   return starts
 }
 
+/** Les pauses et fermetures qui coupent la journée, pour la liste du jour. */
+export const getTimelinePauses = (
+  day: AdminTimelineDay,
+): AdminTimelineException[] => {
+  const first = Math.min(...day.openings.map(opening => opening.startMinute))
+  const last = Math.max(...day.openings.map(opening => opening.endMinute))
+  return day.exceptions
+    .filter(
+      exception =>
+        exception.type === 'UNAVAILABLE' &&
+        day.openings.some(opening => overlaps(opening, exception)),
+    )
+    .map(exception => ({
+      ...exception,
+      startMinute: Math.max(exception.startMinute, first),
+      endMinute: Math.min(exception.endMinute, last),
+    }))
+}
+
 /** Les quarts d'heure libres qui se suivent, réunis : « libre de 10:45 à 14:00 ». */
 export const getFreeTimelineRuns = (
   day: AdminTimelineDay,
@@ -449,6 +468,14 @@ export const formatTimelineMinute = (minute: number): string =>
   `${Math.floor(minute / 60)
     .toString()
     .padStart(2, '0')}:${(minute % 60).toString().padStart(2, '0')}`
+
+/** « 14:00 » + 60 → « 15:00 », sans passer minuit. */
+export const addMinutesToTime = (time: string, minutes: number): string => {
+  const [hour = 0, minute = 0] = time.split(':').map(Number)
+  return formatTimelineMinute(
+    Math.min(hour * 60 + minute + minutes, MINUTES_PER_DAY - 15),
+  )
+}
 
 export const isAdminAppointmentTime = (value: string): boolean => {
   const match = /^(\d{2}):(\d{2})$/.exec(value)

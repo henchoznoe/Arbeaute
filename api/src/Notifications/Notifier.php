@@ -43,8 +43,16 @@ interface Notifier
     /**
      * @param non-empty-list<Appointment> $cancelled
      * @param list<Appointment> $kept
+     * @param ?string $message le mot d'Arzu, placé avant le reste
      */
-    public function visitCancelled(array $cancelled, array $kept): ?string;
+    public function visitCancelled(array $cancelled, array $kept, ?string $message = null): ?string;
+
+    /**
+     * Le mot d'Arzu aux personnes d'une journée, sans rien changer au rendez-vous.
+     *
+     * @param non-empty-list<Appointment> $members
+     */
+    public function dayMessage(array $members, string $message): ?string;
 
     /** Prévient Arzu, et accuse réception à la personne ; rend l'adresse de l'accusé. */
     public function lateRequestSubmitted(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, string $phone): ?string;

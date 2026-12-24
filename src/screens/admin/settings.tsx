@@ -51,8 +51,13 @@ const groups = [
     ],
   },
   {
-    title: 'Le site',
+    title: 'Suivi',
     entries: [
+      {
+        href: '/admin/bilan',
+        title: 'Bilan',
+        detail: 'Mois et année : montants, soins, heures calmes',
+      },
       {
         href: '/admin/activity',
         title: 'Historique',

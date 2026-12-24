@@ -112,6 +112,7 @@ B10 et B11 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
 ## Pour Arzu
 
 A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
+A6, A8, A9, A10, A12, A14 et A15 : [PR 16](https://github.com/henchoznoe/Arbeaute/pull/16).
 
 - [ ] **A2. Ajouter quelqu'un sans adresse e-mail.** _Lu._ Taille G. L'e-mail est
       obligatoire même pour un rendez-vous pris par téléphone, ce qui pousse à
@@ -122,20 +123,20 @@ A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
       part.
 - [x] **A5. Repères dans l'agenda** : allergies, formulaire à signer, premier
       rendez-vous, absences passées, remarque, note.
-- [ ] **A6. Bloquer un moment depuis l'agenda.** _Lu._ Taille M. Toucher une heure
+- [x] **A6. Bloquer un moment depuis l'agenda.** _Lu._ Taille M. Toucher une heure
       libre ne propose qu'un rendez-vous. Ajouter « Pause ou absence ».
-- [ ] **A8. Prix différent pour une personne.** Taille M. Rabais, geste
+- [x] **A8. Prix différent pour une personne.** Taille M. Rabais, geste
       commercial, soin raccourci.
-- [ ] **A9. Bilan du mois et de l'année.** _Lu._ Taille M. Les chiffres
+- [x] **A9. Bilan du mois et de l'année.** _Lu._ Taille M. Les chiffres
       s'arrêtent à la semaine. Montrer l'évolution, les soins qui rapportent, les
       heures creuses, les personnes qui reviennent.
-- [ ] **A10. Clients à recontacter.** Taille M. Qui n'est pas revenu depuis trois
+- [x] **A10. Clients à recontacter.** Taille M. Qui n'est pas revenu depuis trois
       mois, quel forfait se termine bientôt.
-- [ ] **A12. Message aux clients d'une journée.** Taille M. En cas de maladie :
+- [x] **A12. Message aux clients d'une journée.** Taille M. En cas de maladie :
       annuler ou prévenir tout le monde en un geste.
-- [ ] **A14. Réunir deux fiches.** Taille M. Une adresse corrigée sur un
+- [x] **A14. Réunir deux fiches.** Taille M. Une adresse corrigée sur un
       rendez-vous crée une seconde fiche pour la même personne.
-- [ ] **A15. Remplir les trous.** Taille M. Proposer d'abord les heures qui
+- [x] **A15. Remplir les trous.** Taille M. Proposer d'abord les heures qui
       touchent un autre rendez-vous, pour éviter les 20 minutes perdues.
 
 ## Pour les clients

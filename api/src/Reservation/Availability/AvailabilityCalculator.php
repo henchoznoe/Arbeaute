@@ -92,12 +92,14 @@ final class AvailabilityCalculator
         }
 
         $blocked = $unavailable;
+        $booked = [];
         foreach ($window->appointments as $appointment) {
-            $blocked[] = [
+            $booked[] = [
                 LocalTime::toMilliseconds($appointment->startsAt),
                 LocalTime::toMilliseconds($appointment->endsAt),
             ];
         }
+        $blocked = [...$blocked, ...$booked];
 
         $nowMs = LocalTime::toMilliseconds($now);
         $earliest = $nowMs + $settings->minBookingNoticeHours * self::HOUR;
@@ -126,7 +128,7 @@ final class AvailabilityCalculator
             }
 
             $iso = LocalTime::toIso($startsAtInstant);
-            $slots[$iso] = new Slot($iso, LocalTime::formatSlotTime($startsAtInstant), !$admin && $startsAt < $earliest);
+            $slots[$iso] = new Slot($iso, LocalTime::formatSlotTime($startsAtInstant), !$admin && $startsAt < $earliest, self::touches($booked, $startsAt, $endsAt, $interval * self::MINUTE));
         }
 
         $slots = array_values($slots);
@@ -172,6 +174,23 @@ final class AvailabilityCalculator
     {
         foreach ($intervals as $interval) {
             if ($start >= $interval[0] && $end <= $interval[1]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Le trou laissé avant ou après un rendez-vous est plus court que le pas des
+     * heures proposées : aucune heure de la grille ne ferait mieux.
+     *
+     * @param list<array{int, int}> $booked
+     */
+    private static function touches(array $booked, int $start, int $end, int $step): bool
+    {
+        foreach ($booked as [$from, $to]) {
+            if (($start >= $to && $start - $to < $step) || ($from >= $end && $from - $end < $step)) {
                 return true;
             }
         }

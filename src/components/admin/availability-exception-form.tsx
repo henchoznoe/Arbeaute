@@ -156,7 +156,13 @@ export const AvailabilityExceptionForm = ({
             ? 'L’heure de fin doit venir après l’heure de début'
             : !proposed.length
               ? 'Aucun jour habituel n’a d’heures à reprendre'
-              : hasAvailabilityExceptionOverlap(proposed, segments)
+              : hasAvailabilityExceptionOverlap(
+                    proposed,
+                    // Une fermeture peut couvrir une ouverture : elle l'emporte.
+                    intent === 'OPEN'
+                      ? segments
+                      : segments.filter(({ type }) => type === 'UNAVAILABLE'),
+                  )
                 ? 'Une fermeture ou une ouverture existe déjà à ce moment. Supprimez-la d’abord, ou changez les dates.'
                 : null
 

@@ -58,6 +58,14 @@ export const saveAdminCustomerProfile = ({
 }): Promise<ActionResult> =>
   send(`/api/admin/customers/${encodeURIComponent(customerId)}`, input)
 
+export const markCustomerRecontacted = (customerId: string, done: boolean) =>
+  send(`/api/admin/customers/${encodeURIComponent(customerId)}/recontacted`, {
+    done,
+  })
+
+export const mergeCustomers = (keptId: string, otherId: string) =>
+  send(`/api/admin/customers/${encodeURIComponent(keptId)}/merge`, { otherId })
+
 export const openCustomerPackage = async (input: {
   customerId: string
   packageId: string

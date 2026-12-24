@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { Copy, Mail, Pencil, UserRound } from 'lucide-react'
+import { Copy, Mail, Pencil, Tag, UserRound } from 'lucide-react'
 import { useTransition } from 'react'
 import { useLoaderData } from 'react-router'
 import {
@@ -15,6 +15,7 @@ import {
 import { AppointmentEditForm } from '@/components/admin/appointment-edit-form'
 import { AppointmentEmailStatus } from '@/components/admin/appointment-email-status'
 import { MarkerBadges } from '@/components/admin/appointment-markers'
+import { AppointmentPriceForm } from '@/components/admin/appointment-price'
 import { AppointmentStatusActions } from '@/components/admin/appointment-status-actions'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
@@ -229,6 +230,20 @@ const AppointmentScreen = () => {
               </DisclosureRow>
             </li>
           ) : null}
+          {customerPackage || appointment.hasRealdeals || status ? null : (
+            <li>
+              <DisclosureRow
+                icon={<Tag aria-hidden="true" />}
+                label="Changer le prix"
+              >
+                <AppointmentPriceForm
+                  key={appointment.servicePriceCents}
+                  appointmentId={appointment.id}
+                  priceCents={appointment.servicePriceCents}
+                />
+              </DisclosureRow>
+            </li>
+          )}
           <li>
             <DisclosureRow
               icon={<Mail aria-hidden="true" />}

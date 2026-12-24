@@ -66,6 +66,7 @@ export const AppointmentTimeStep = ({
       ) : null}
       <WeekAvailabilityPicker
         announcement=""
+        suggestedTitle="Juste avant ou après un autre rendez-vous"
         availability={ready ? week.days : {}}
         date={date}
         loading={false}

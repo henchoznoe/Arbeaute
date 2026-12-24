@@ -53,7 +53,12 @@ final class SilentNotifier implements Notifier
         return null;
     }
 
-    public function visitCancelled(array $cancelled, array $kept): ?string
+    public function visitCancelled(array $cancelled, array $kept, ?string $message = null): ?string
+    {
+        return null;
+    }
+
+    public function dayMessage(array $members, string $message): ?string
     {
         return null;
     }

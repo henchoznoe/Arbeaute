@@ -1,3 +1,4 @@
+import { Link } from '@/components/ui/link'
 import type { DashboardMetrics as DashboardMetricsValues } from '@/lib/admin/dashboard-metrics'
 import { formatCount, formatDuration, formatPrice } from '@/lib/utils/format'
 
@@ -13,7 +14,7 @@ export const DashboardMetrics = ({
     {
       label: 'Montant attendu',
       value: formatPrice(metrics.plannedRevenueCents),
-      help: 'Au prix du jour de la réservation, sans les absences',
+      help: 'Au prix de chaque rendez-vous, sans les absences',
     },
     {
       label: 'Temps de soin',
@@ -52,6 +53,12 @@ export const DashboardMetrics = ({
           </div>
         ))}
       </dl>
+      <Link
+        href="/admin/bilan"
+        className="mt-5 inline-flex min-h-11 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
+      >
+        Voir le bilan du mois et de l’année
+      </Link>
     </section>
   )
 }

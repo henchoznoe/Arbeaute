@@ -37,6 +37,14 @@ export const formatPrice = (priceCents: number): string => {
   return `${priceCents < 0 ? '-' : ''}${francs}${centimes ? `.${centimes.toString().padStart(2, '0')}` : ''}\u00a0CHF`
 }
 
+/** « 75.50 », « 75,5 » ou « 1'250 CHF » en centimes ; `null` si illisible. */
+export const parsePriceCents = (text: string): number | null => {
+  const plain = text.replace(/chf|[\s'’]/gi, '').replace(',', '.')
+  return /^\d{1,5}(\.\d{1,2})?$/.test(plain)
+    ? Math.round(Number(plain) * 100)
+    : null
+}
+
 /** « 45 min », « 1 h », « 1 h 30 » : personne ne compte en 120 minutes. */
 export const formatDuration = (minutes: number): string => {
   const hours = Math.floor(minutes / 60)

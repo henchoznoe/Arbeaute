@@ -69,7 +69,7 @@ final class AdminAppointments
      * modification, l'heure et le soin d'avant : seul un changement de l'un ou
      * de l'autre justifie d'écrire à la personne.
      *
-     * @param array{appointmentId: ?string, customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOverlap: bool} $input
+     * @param array{appointmentId: ?string, customerPackageId: ?string, hasRealdeals: bool, serviceId: string, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOverlap: bool, priceCents?: ?int} $input `priceCents` : un prix convenu, à la création seulement
      * @return array{appointment: Appointment, previous: array{startsAt: DateTimeImmutable, serviceId: string}|null}
      */
     public static function save(PDO $pdo, array $input, DateTimeImmutable $now): array
@@ -108,7 +108,7 @@ final class AdminAppointments
                         'serviceId' => $service['id'],
                         'customerId' => $customer->id,
                         'serviceName' => $service['name'],
-                        'priceCents' => $service['priceCents'],
+                        'priceCents' => $input['priceCents'] ?? $service['priceCents'],
                         'durationMinutes' => $service['durationMinutes'],
                         'startsAt' => $input['startsAt'],
                         'firstName' => $input['firstName'],
@@ -250,7 +250,7 @@ final class AdminAppointments
      * Crée toute la répétition, ou rien. Superposer reste un geste à l'unité :
      * une date qui tombe sur un rendez-vous existant refuse toute la série.
      *
-     * @param array{serviceId: string, customerPackageId: ?string, hasRealdeals: bool, date: string, minute: int, occurrenceCount: int, intervalWeeks: int, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool} $input
+     * @param array{serviceId: string, customerPackageId: ?string, hasRealdeals: bool, date: string, minute: int, occurrenceCount: int, intervalWeeks: int, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOutsideHours: bool, priceCents?: ?int} $input
      * @return list<Appointment>
      */
     public static function createSeries(PDO $pdo, array $input, DateTimeImmutable $now): array
@@ -278,7 +278,7 @@ final class AdminAppointments
                         'serviceId' => $service['id'],
                         'customerId' => $customer->id,
                         'serviceName' => $service['name'],
-                        'priceCents' => $service['priceCents'],
+                        'priceCents' => $input['priceCents'] ?? $service['priceCents'],
                         'durationMinutes' => $service['durationMinutes'],
                         'startsAt' => $startsAt,
                         'firstName' => $input['firstName'],

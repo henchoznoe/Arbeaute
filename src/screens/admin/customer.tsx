@@ -9,6 +9,7 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { CustomerCallButton } from '@/components/admin/customer-call-button'
+import { CustomerMerge } from '@/components/admin/customer-merge'
 import { CustomerProfileForm } from '@/components/admin/customer-profile-form'
 import { DisclosureRow } from '@/components/admin/disclosure-row'
 import { EmailList } from '@/components/admin/email-list'
@@ -65,7 +66,7 @@ const AppointmentRows = ({
 )
 
 const CustomerScreen = () => {
-  const { profile, customerPackages, packageTemplates, emails } =
+  const { profile, customerPackages, packageTemplates, emails, lookalikes } =
     useLoaderData<CustomerResponse>()
   const navigate = useNavigate()
   const [openError, setOpenError] = useState<string | null>(null)
@@ -221,6 +222,13 @@ const CustomerScreen = () => {
           ) : null}
         </AdminSection>
       ) : null}
+
+      <AdminSection title="Deux fiches pour la même personne ?">
+        <CustomerMerge
+          kept={{ id: customer.id, name: customerName, email: customer.email }}
+          lookalikes={lookalikes}
+        />
+      </AdminSection>
 
       {emails.length ? (
         <AdminSection title="E-mails">

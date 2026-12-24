@@ -18,6 +18,7 @@ final class Visit
 {
     public const int MAX_SERVICES = 3;
     public const int MAX_VISITS = 4;
+    public const string FREE = 'Offert';
 
     /**
      * Les soins dans l'ordre des choix ; `null` dès que l'un n'est pas
@@ -195,7 +196,8 @@ final class Visit
         if ($paid === []) {
             return Realdeals::INSTRUCTION;
         }
-        $price = French::price(array_sum(array_column($paid, 'priceCents')));
+        $total = array_sum(array_column($paid, 'priceCents'));
+        $price = $total === 0 ? self::FREE : French::price($total);
 
         return count($paid) === count($members) ? $price : "{$price}, et " . lcfirst(Realdeals::INSTRUCTION);
     }

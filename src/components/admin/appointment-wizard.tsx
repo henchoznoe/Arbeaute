@@ -7,6 +7,7 @@ import {
   PersonFields,
   readPerson,
 } from '@/components/admin/appointment-fields'
+import { INVALID_PRICE, PriceField } from '@/components/admin/appointment-price'
 import {
   AppointmentSeries,
   type SeriesRhythm,
@@ -50,6 +51,7 @@ import {
   capitalizeFirst,
   formatDuration,
   formatPrice,
+  parsePriceCents,
 } from '@/lib/utils/format'
 import type { NewAppointmentResponse } from '@/pages/admin/appointment-new'
 
@@ -208,6 +210,8 @@ export const AppointmentWizard = ({
   )
   const [hasRealdeals, setHasRealdeals] = useState(appointment.hasRealdeals)
   const [comment, setComment] = useState('')
+  /** Le prix saisi ; `null` garde celui du catalogue. */
+  const [price, setPrice] = useState<string | null>(null)
   const [rhythm, setRhythm] = useState<SeriesRhythm | null>(null)
   const [preview, setPreview] = useState<AdminAppointmentSeriesPreview | null>(
     null,
@@ -249,9 +253,17 @@ export const AppointmentWizard = ({
     email: person?.email ?? '',
     phone: person?.phone ?? '',
     comment,
+    priceCents:
+      price === null || hasRealdeals
+        ? undefined
+        : (parsePriceCents(price) ?? undefined),
   })
 
   const save = (accepted?: AppointmentOverride) => {
+    if (price !== null && !hasRealdeals && parsePriceCents(price) === null) {
+      setError(INVALID_PRICE)
+      return
+    }
     setError(null)
     startTransition(async () => {
       if (rhythm) {
@@ -375,6 +387,7 @@ export const AppointmentWizard = ({
             services={services}
             onSelect={selected => {
               setServiceId(selected)
+              setPrice(null)
               goTo(nextStep({ person, service: selected, moment }))
             }}
           />
@@ -430,19 +443,40 @@ export const AppointmentWizard = ({
                 {formatServiceLabel(service.name, service.category?.name)}
               </span>
               <span className="block text-base text-muted-foreground">
-                {formatDuration(service.durationMinutes)},{' '}
-                {data.package
-                  ? `compris dans ${data.package.name}`
-                  : hasRealdeals
-                    ? REALDEALS_NAME
-                    : formatPrice(service.priceCents)}
+                {[
+                  formatDuration(service.durationMinutes),
+                  data.package
+                    ? `compris dans ${data.package.name}`
+                    : hasRealdeals && REALDEALS_NAME,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
               </span>
             </ReviewRow>
             <ReviewRow label="Date et heure" onEdit={() => goTo('time')}>
               <span className="font-medium">{describeMoment(moment)}</span>
             </ReviewRow>
+            {packageId || hasRealdeals || price !== null ? null : (
+              <ReviewRow
+                label="Prix"
+                onEdit={() => setPrice(String(service.priceCents / 100))}
+              >
+                <span className="font-medium">
+                  {formatPrice(service.priceCents)}
+                </span>
+              </ReviewRow>
+            )}
           </ReviewList>
 
+          {price !== null && !hasRealdeals ? (
+            <div className="mt-4">
+              <PriceField
+                value={price}
+                onChange={setPrice}
+                help="Seulement pour cette personne. Mettez 0 pour l’offrir."
+              />
+            </div>
+          ) : null}
           <div className="mt-3">
             {packageId ? null : (
               <CheckRow

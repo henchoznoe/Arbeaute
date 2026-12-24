@@ -117,7 +117,7 @@ final class Templates
      * @param list<AppointmentMail> $kept
      * @return Mail
      */
-    public static function visitCancelled(array $cancelled, array $kept, string $site): array
+    public static function visitCancelled(array $cancelled, array $kept, string $site, ?string $message = null): array
     {
         $first = $cancelled[0];
         $lines = count($cancelled) === 1 ? [$first['serviceLabel']] : array_map(self::timedLabel(...), $cancelled);
@@ -144,8 +144,39 @@ final class Templates
             ['when' => self::moment($first['startsAt']), 'lines' => $lines],
             $notes,
             [['label' => 'Prendre un autre rendez-vous', 'url' => $site . '/reservation']],
-            lead: $kept === [] ? null : 'Vous gardez : ' . implode(', ', $keptLabels) . '.',
+            lead: implode("\n\n", [
+                ...($message === null ? [] : [self::ownerMessage($message)]),
+                ...($kept === [] ? [] : ['Vous gardez : ' . implode(', ', $keptLabels) . '.']),
+            ]) ?: null,
         );
+    }
+
+    /**
+     * Un mot d'Arzu à qui vient ce jour-là ; le rendez-vous, lui, tient.
+     *
+     * @param VisitMail $visit
+     * @return Mail
+     */
+    public static function dayMessage(array $visit, string $message, string $site): array
+    {
+        $first = $visit['services'][0];
+
+        return self::compose(
+            $site,
+            'Votre rendez-vous ' . self::shortMoment($first['startsAt']) . ' : un message d’Arzu',
+            self::greeting($first),
+            'Arzu vous écrit',
+            'taken',
+            ['when' => self::moment($first['startsAt']), 'lines' => self::visitLines($visit)],
+            [self::CHANGE_RULE],
+            [self::manageAction($first['manageUrl']), self::callAction()],
+            lead: self::ownerMessage($message),
+        );
+    }
+
+    private static function ownerMessage(string $message): string
+    {
+        return '« ' . trim($message) . ' »';
     }
 
     /**
@@ -492,6 +523,7 @@ final class Templates
             ],
             $package !== null => [$data['serviceLabel'], 'Inclus dans : ' . $package['name']],
             $data['hasRealdeals'] => [$data['serviceLabel'], self::REALDEALS_INSTRUCTION],
+            $data['priceCents'] === 0 => [$data['serviceLabel'], 'Offert'],
             default => [$data['serviceLabel'], French::price($data['priceCents']) . ($perSession ? ' par séance' : '') . ', à payer sur place'],
         };
     }
@@ -743,7 +775,7 @@ final class Templates
         ' . $p(self::e(Contact::NAME), 'padding-bottom:28px;font-family:' . self::SERIF . ';font-size:22px') . '
         ' . $knot . $p('Bonjour ' . self::e($greeting) . ',') . '
         <h1 style="margin:4px 0 20px;font-family:' . self::SERIF . ';font-size:28px;font-weight:400;line-height:1.2">' . self::e($title) . '</h1>
-        ' . ($lead === null ? '' : $p(self::e($lead), 'padding-bottom:20px;font-weight:600')) . $block . $body . '
+        ' . ($lead === null ? '' : $p(nl2br(self::e($lead)), 'padding-bottom:20px;font-weight:600')) . $block . $body . '
         <div style="padding-top:24px">' . $buttons . '</div>
         ' . $p($footer, 'margin-top:26px;padding-top:18px;border-top:1px solid ' . self::LINE . ';font-size:14px;color:' . self::MUTED) . '
       </td></tr></table>

@@ -228,4 +228,25 @@ final class TemplatesTest extends TestCase
         self::assertBothSay('Valable 15 minutes', $mail);
         self::assertStringNotContainsString("\n\n\n", $mail['text']);
     }
+
+    public function testCarriesTheMessageOfTheOwner(): void
+    {
+        $service = self::service('2026-08-10T06:00:00.000Z', 'Visage — Soin éclat');
+        $cancelled = Templates::visitCancelled([$service], [], self::SITE, "Je suis malade.\nÀ bientôt <3");
+        self::assertBothSay('Votre rendez-vous est annulé', $cancelled);
+        self::assertStringContainsString("« Je suis malade.\nÀ bientôt <3 »", $cancelled['text']);
+        self::assertStringContainsString("Je suis malade.<br />\nÀ bientôt &lt;3", $cancelled['html']);
+
+        $message = Templates::dayMessage(['services' => [$service], 'price' => null], 'Parking fermé.', self::SITE);
+        self::assertBothSay('« Parking fermé. »', $message);
+        self::assertStringNotContainsString('annulé', $message['text']);
+        self::assertStringNotContainsString('Parking', $message['subject']);
+    }
+
+    public function testSaysAGiftIsFree(): void
+    {
+        $mail = Templates::confirmation([...self::service('2026-08-10T06:00:00.000Z', 'Visage — Soin éclat'), 'priceCents' => 0], self::SITE);
+        self::assertBothSay('Offert', $mail);
+        self::assertStringNotContainsString('CHF', $mail['text']);
+    }
 }
