@@ -52,6 +52,8 @@ R1, R2, R3 et R5 : [PR 11](https://github.com/henchoznoe/Arbeaute/pull/11).
 Décidé avec Noé le 24.12.2026 : **un code reçu par e-mail, pas de mot de passe**,
 et l'appareil reconnu 30 jours. Un mot de passe peut s'ajouter plus tard.
 
+S1, S2, S3 et S5 : [PR 12](https://github.com/henchoznoe/Arbeaute/pull/12).
+
 - [x] **S1. Code avant d'ouvrir « Mes rendez-vous ».** Réserver n'ouvre plus
       l'espace.
 - [x] **S2. Liens d'e-mail signés**, valables 30 jours. Les anciens liens mènent à
