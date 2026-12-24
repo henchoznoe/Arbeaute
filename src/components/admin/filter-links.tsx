@@ -13,7 +13,11 @@ export const FilterLinks = ({
   current: string
   href: (key: string) => string
 }>) => (
-  <nav aria-label={label} className="mt-4 flex flex-wrap gap-2">
+  // Sur téléphone, une ligne qui défile : la liste reste visible sans descendre.
+  <nav
+    aria-label={label}
+    className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+  >
     {Object.entries(options).map(([key, name]) => (
       <Link
         key={key}
@@ -21,7 +25,7 @@ export const FilterLinks = ({
         preventScrollReset
         aria-current={current === key ? 'page' : undefined}
         className={cn(
-          'inline-flex min-h-11 items-center rounded-lg border px-4 font-medium transition-colors',
+          'inline-flex min-h-11 shrink-0 items-center rounded-lg border px-4 font-medium transition-colors',
           current === key
             ? 'border-primary bg-brand-soft'
             : 'border-input bg-card hover:bg-muted',
