@@ -26,11 +26,12 @@ final class PublicCatalog
      */
     public static function categories(PDO $pdo): array
     {
-        $categories = Sql::rows($pdo, 'SELECT id, name, description, color FROM service_category WHERE isActive = 1 ORDER BY sortOrder, name');
+        $categories = Sql::rows($pdo, 'SELECT id, slug, name, description, color FROM service_category WHERE isActive = 1 ORDER BY sortOrder, name');
         $services = Sql::rows($pdo, 'SELECT s.categoryId, ' . self::SERVICE_FIELDS . ' FROM service s WHERE s.isVisible = 1 AND s.isArchived = 0 ORDER BY s.sortOrder, s.name');
 
         return array_map(static fn (array $category): array => [
             'id' => Row::string($category, 'id'),
+            'slug' => Row::string($category, 'slug'),
             'name' => Row::string($category, 'name'),
             'description' => Row::nullableString($category, 'description'),
             'color' => Row::string($category, 'color'),

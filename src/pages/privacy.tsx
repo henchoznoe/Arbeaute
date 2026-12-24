@@ -40,9 +40,11 @@ const PrivacyPage = () => (
         <strong>numéro de téléphone</strong> et, si vous le souhaitez, un{' '}
         <strong>commentaire</strong> libre. Ces informations servent à créer le
         rendez-vous, à vous l’envoyer par e-mail, à vous le rappeler et à vous
-        permettre de le retrouver dans l’espace « Mes rendez-vous ». N’écrivez
-        dans le commentaire une information sur votre santé que si elle est
-        utile au soin.
+        permettre de le retrouver dans l’espace « Mes rendez-vous ». Le
+        lendemain de votre visite, un seul e-mail vous propose de donner votre
+        avis ; il ne part pas si vous avez arrêté les rappels. N’écrivez dans le
+        commentaire une information sur votre santé que si elle est utile au
+        soin.
       </p>
       <p>
         Une demande de dernière minute — une heure trop proche pour être
@@ -163,8 +165,21 @@ const PrivacyPage = () => (
     <section>
       <h2>Mesure d’audience</h2>
       <p>
-        Le site <strong>ne mesure pas son audience</strong> : aucun outil de
-        statistiques ni de suivi n’y est installé.
+        Le site compte ses visites lui-même, <strong>sans cookie</strong> et
+        sans prestataire. Il garde des totaux par jour : combien de fois chaque
+        page a été vue, depuis quel type de site les visites arrivent (une
+        recherche Google, Instagram, un annuaire) et combien ont mené à une
+        réservation.
+      </p>
+      <p>
+        Il ne garde{' '}
+        <strong>
+          ni votre adresse IP, ni votre appareil, ni votre parcours
+        </strong>{' '}
+        : ces totaux ne permettent pas de vous reconnaître. Si votre navigateur
+        demande à ne pas être suivi, votre visite n’est pas comptée du tout.
+        Pour éviter les abus, le nombre d’envois est plafonné par adresse IP,
+        sous forme d’empreinte effacée ensuite.
       </p>
     </section>
 

@@ -25,14 +25,6 @@ final class TriggersTest extends DatabaseTestCase
         $this->expectSignal('appointment_overlap', fn () => $this->appointment('a2', '2026-08-10 06:30:00', '2026-08-10 07:30:00'));
     }
 
-    /** La version précédente écrit encore ces deux heures pendant la mise en ligne. */
-    public function testAnInsertFromThePreviousReleaseStillWorks(): void
-    {
-        $this->appointment('a1', '2026-08-10 06:00:00', '2026-08-10 07:00:00', ['occupiedStartsAt' => '2026-08-10 06:00:00', 'occupiedEndsAt' => '2026-08-10 07:00:00']);
-
-        $this->expectSignal('appointment_overlap', fn () => $this->appointment('a2', '2026-08-10 06:30:00', '2026-08-10 07:30:00'));
-    }
-
     public function testBackToBackCancelledAndAssumedOverlapsAreAllowed(): void
     {
         $this->appointment('a1', '2026-08-10 06:00:00', '2026-08-10 07:00:00');

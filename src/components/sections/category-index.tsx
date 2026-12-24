@@ -1,4 +1,5 @@
 import { Link } from '@/components/ui/link'
+import { familyHref } from '@/lib/catalog/family'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import type { CatalogCategory } from '@/lib/catalog/types'
 
@@ -12,7 +13,7 @@ export const CategoryIndex = ({
         {categories.map(category => (
           <li key={category.id}>
             <Link
-              href={`/prestations#${category.id}`}
+              href={familyHref(category)}
               className="group flex h-full flex-col items-center gap-3 rounded-xl text-center md:flex-row md:gap-6 md:text-left"
             >
               <img

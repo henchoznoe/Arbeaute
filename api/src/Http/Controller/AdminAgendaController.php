@@ -210,7 +210,7 @@ final readonly class AdminAgendaController
         return Json::write($response, ['ok' => true, 'message' => count($appointments) . ' rendez-vous ont été créés.' . self::notification($recipient, true)]);
     }
 
-    /** Sept jours d'heures libres pour un soin, à partir de `?date=` et jamais avant aujourd'hui. */
+    /** Sept jours d'heures libres pour un soin et ceux de `?with=`, à partir de `?date=` et jamais avant aujourd'hui. */
     public function freeHours(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $now = $this->services->clock->now();
@@ -220,8 +220,12 @@ final readonly class AdminAgendaController
         if (!is_string($serviceId) || !is_string($date) || !LocalTime::isDateKey($date)) {
             return Json::write($response, ['ok' => false], 400);
         }
+        $with = is_string($query['with'] ?? null) && $query['with'] !== '' ? explode(',', $query['with']) : [];
+        if (count($with) >= Visit::MAX_SERVICES) {
+            return Json::write($response, ['ok' => false], 400);
+        }
         $from = max($date, LocalTime::localDateKey($now));
-        $days = AdminAppointments::freeDays($this->services->pdo(), $serviceId, $from, LocalTime::addLocalDays($from, 6), $now);
+        $days = AdminAppointments::freeDays($this->services->pdo(), [$serviceId, ...$with], $from, LocalTime::addLocalDays($from, 6), $now);
 
         return $days === null
             ? Json::write($response, ['ok' => false], 404)
@@ -490,9 +494,16 @@ final readonly class AdminAgendaController
         if (is_string($form)) {
             return Json::write($response, ['ok' => false, 'message' => $form], 400);
         }
+        $extras = $appointmentId === null ? $this->extraServices($request, $form) : [];
+        if ($extras === null) {
+            return Json::write($response, ['ok' => false, 'message' => self::INVALID_FORM], 400);
+        }
+        $services = [['serviceId' => $form['serviceId'], 'hasRealdeals' => $form['hasRealdeals'], 'priceCents' => $form['priceCents']], ...$extras];
         $pdo = $this->services->pdo();
         try {
-            $placement = AdminAppointments::placement($pdo, $form['serviceId'], $form['startsAt'], $appointmentId);
+            $placement = $extras === []
+                ? AdminAppointments::placement($pdo, $form['serviceId'], $form['startsAt'], $appointmentId)
+                : AdminAppointments::visitPlacement($pdo, array_column($services, 'serviceId'), $form['startsAt']);
             $needsOutside = !$placement['insidePublicHours'] && !$form['acknowledgeOutsideHours'];
             $needsOverlap = $placement['conflictTime'] !== null && !$form['acknowledgeOverlap'];
             // Les deux réserves sont annoncées ensemble : Arzu confirme une fois.
@@ -506,6 +517,16 @@ final readonly class AdminAgendaController
                     'needsOutsideHoursConfirmation' => $needsOutside,
                     'needsOverlapConfirmation' => $needsOverlap,
                 ], 409);
+            }
+            if ($extras !== []) {
+                $visit = AdminAppointments::createVisit($pdo, [...$form, 'services' => $services], $this->services->clock->now());
+                $recipient = $this->notifySafely(fn (): ?string => $this->services->notifier->bookingConfirmed([$visit]));
+
+                return Json::write($response, [
+                    'ok' => true,
+                    'message' => 'Le rendez-vous a été créé, avec ses ' . count($visit) . ' soins.' . self::notification($recipient, true),
+                    'appointmentId' => $visit[0]->id,
+                ]);
             }
             $saved = AdminAppointments::save($pdo, [...$form, 'appointmentId' => $appointmentId], $this->services->clock->now());
         } catch (AdminException $exception) {
@@ -538,6 +559,38 @@ final readonly class AdminAgendaController
             'message' => ($appointmentId !== null ? 'Le rendez-vous a été mis à jour.' : 'Le rendez-vous a été créé.') . self::notification($recipient, $change !== 'unchanged'),
             'appointmentId' => $appointment->id,
         ]);
+    }
+
+    /**
+     * Les soins qui suivent le premier, deux au plus et jamais deux fois le
+     * même ; `null` si la liste est illisible. Une séance de forfait reste seule.
+     *
+     * @param array{serviceId: string, customerPackageId: ?string, ...} $form
+     * @return list<array{serviceId: string, hasRealdeals: bool, priceCents: ?int}>|null
+     */
+    private function extraServices(ServerRequestInterface $request, array $form): ?array
+    {
+        $body = $request->getParsedBody();
+        $extras = is_array($body) ? $body['extraServices'] ?? [] : [];
+        if ($extras === []) {
+            return [];
+        }
+        if (!is_array($extras) || !array_is_list($extras) || count($extras) >= Visit::MAX_SERVICES || $form['customerPackageId'] !== null) {
+            return null;
+        }
+        $services = [];
+        foreach ($extras as $extra) {
+            $id = is_array($extra) ? $extra['serviceId'] ?? null : null;
+            $realdeals = is_array($extra) ? $extra['hasRealdeals'] ?? false : null;
+            $price = is_array($extra) ? $extra['priceCents'] ?? null : null;
+            if (!is_string($id) || $id === $form['serviceId'] || isset($services[$id]) || !is_bool($realdeals)
+                || ($price !== null && (!is_int($price) || $price < 0 || $price > AdminController::MAX_PRICE_CENTS))) {
+                return null;
+            }
+            $services[$id] = ['serviceId' => $id, 'hasRealdeals' => $realdeals, 'priceCents' => $price];
+        }
+
+        return array_values($services);
     }
 
     /**

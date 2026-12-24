@@ -25,6 +25,12 @@ interface AdminAppointmentFormInput {
   comment?: string
   /** Un prix convenu ; sans lui, celui du catalogue. */
   priceCents?: number
+  /** Les soins qui suivent le premier, à la création. */
+  extraServices?: {
+    serviceId: string
+    hasRealdeals: boolean
+    priceCents?: number
+  }[]
   acknowledgeOutsideHours?: boolean
   acknowledgeOverlap?: boolean
 }
@@ -112,11 +118,16 @@ export const createAdminAppointmentSeries = async (
   )
 
 /** Sept jours d'heures libres à partir de `date`, sans délai ni horizon. */
-export const loadFreeHours = (input: {
-  serviceId: string
+export const loadFreeHours = ({
+  serviceIds: [serviceId, ...others],
+  date,
+}: {
+  serviceIds: string[]
   date: string
 }): Promise<{ from: string; days: Record<string, DayAvailability> }> =>
-  adminGet(`/api/admin/free-hours${query(input)}`)
+  adminGet(
+    `/api/admin/free-hours${query({ serviceId, date, with: others.length ? others.join(',') : undefined })}`,
+  )
 
 export const moveAdminAppointment = async (input: {
   appointmentId: string

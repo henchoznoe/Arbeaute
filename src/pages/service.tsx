@@ -6,17 +6,23 @@ import {
   useLoaderData,
 } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
+import { NextFreeHour } from '@/components/reservation/next-free-hour'
+import { FamilyPage } from '@/components/sections/family-page'
 import { JsonLd } from '@/components/seo/json-ld'
 import { Button } from '@/components/ui/button'
 import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { familyContent } from '@/lib/catalog/family-content.server'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import {
   buildServiceMetaDescription,
   buildServiceTitle,
   createServiceJsonLd,
+  type FamilyPageData,
+  findFamilyBySlug,
   findServiceBySlug,
+  type ServicePageData,
 } from '@/lib/catalog/service-page'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
@@ -27,19 +33,23 @@ import {
 } from '@/lib/reservation/service-label'
 
 /**
- * Une page par soin.
+ * Une page par soin, et une par famille de soins : elles partagent leur forme
+ * d'adresse, `/prestations/…`.
  *
  * Chaque adresse est prérendue depuis le catalogue figé au build
  * (react-router.config.ts) ; une prestation ajoutée dans l'administration
  * déclenche une nouvelle publication, qui crée sa page.
  */
-export const loader = async ({ params }: LoaderFunctionArgs) => {
-  const found = findServiceBySlug(
-    (await loadCatalog()).categories,
-    params.slug ?? '',
-  )
-  if (!found) throw data(null, { status: 404 })
-  return found
+export const loader = async ({
+  params,
+}: LoaderFunctionArgs): Promise<ServicePageData | FamilyPageData> => {
+  const slug = params.slug ?? ''
+  const { categories } = await loadCatalog()
+  const service = findServiceBySlug(categories, slug)
+  if (service) return service
+  const family = findFamilyBySlug(categories, slug)
+  if (!family) throw data(null, { status: 404 })
+  return { family, content: familyContent[slug] ?? null }
 }
 
 export const meta = ({
@@ -53,6 +63,15 @@ export const meta = ({
       description: 'Cette prestation n’est plus proposée par l’institut.',
       path: `/prestations/${slug}`,
       index: false,
+    })
+
+  if ('family' in found)
+    return createPageMetadata({
+      title: found.content?.title ?? `${found.family.name} à Bulle`,
+      description:
+        found.content?.description ??
+        `${found.family.name} à Bulle, chez ${contact.name} : ${found.family.description ?? 'soins, prix et durées.'}`,
+      path: `/prestations/${slug}`,
     })
 
   const { service, category } = found
@@ -70,23 +89,27 @@ export const meta = ({
   })
 }
 
-const ServiceDetailPage = () => {
-  const { service, category, siblings } = useLoaderData<typeof loader>()
+const ServiceDetails = ({
+  service,
+  category,
+  familyHref,
+  siblings,
+}: Readonly<ServicePageData>) => {
   const label = describeService(service, category.name)
 
   return (
     <PublicShell>
-      <JsonLd data={createServiceJsonLd(service, category)} />
+      <JsonLd data={createServiceJsonLd(service, category, familyHref)} />
       <article>
         <section className="px-5 pt-22 pb-14 sm:px-8 md:pt-28 md:pb-20 lg:px-6">
           <div className="mx-auto max-w-6xl">
             <Link
-              href={`/prestations#${category.id}`}
+              href={familyHref ?? '/prestations'}
               viewTransition
               className="-ml-1 inline-flex min-h-11 items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               <ChevronLeft className="size-4" aria-hidden="true" />
-              Toutes les prestations
+              {familyHref ? category.name : 'Toutes les prestations'}
             </Link>
 
             <div className="mt-4 grid gap-8 md:mt-8 lg:grid-cols-2 lg:items-center lg:gap-16">
@@ -116,6 +139,10 @@ const ServiceDetailPage = () => {
                   <p className="mt-6 max-w-xl text-lg leading-relaxed whitespace-pre-line">
                     {service.description}
                   </p>
+                ) : null}
+
+                {service.isBookable ? (
+                  <NextFreeHour serviceId={service.id} />
                 ) : null}
 
                 {/* La barre fixe du bas s'efface quand un vrai bouton de
@@ -253,4 +280,13 @@ const ServiceDetailPage = () => {
   )
 }
 
-export default ServiceDetailPage
+const ServiceOrFamilyPage = () => {
+  const found = useLoaderData<typeof loader>()
+  return 'family' in found ? (
+    <FamilyPage {...found} />
+  ) : (
+    <ServiceDetails {...found} />
+  )
+}
+
+export default ServiceOrFamilyPage

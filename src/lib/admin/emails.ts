@@ -17,6 +17,7 @@ export type EmailKind =
   | 'EVE_REMINDER'
   | 'EMAIL_CHANGED'
   | 'DAY_MESSAGE'
+  | 'REVIEW_REQUEST'
 type EmailStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED'
 
 /** Un envoi tel que le renvoie l'API. */
@@ -54,6 +55,7 @@ export const emailKindLabels: Record<EmailKind, string> = {
   EVE_REMINDER: 'Rappel de la veille',
   EMAIL_CHANGED: 'Changement d’adresse e-mail',
   DAY_MESSAGE: 'Votre message pour la journée',
+  REVIEW_REQUEST: 'Demande d’avis',
 }
 
 const emailStates = {

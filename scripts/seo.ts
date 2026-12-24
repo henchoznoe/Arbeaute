@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { familyPath, hasFamilyPage } from '../src/lib/catalog/family.ts'
 import { installTargets } from '../src/lib/config/pwa.ts'
 import { siteConfig } from '../src/lib/config/site.ts'
 
@@ -17,7 +18,22 @@ const indexable = origin === siteConfig.url
 
 const catalog = JSON.parse(
   await readFile('src/content/catalog.json', 'utf8'),
-) as { sitemap: { slug: string; lastModified: string }[] }
+) as {
+  sitemap: { slug: string; lastModified: string }[]
+  categories: { id: string; slug?: string; services: { slug: string }[] }[]
+}
+
+/** Une famille change quand l'un de ses soins change. */
+const familyEntries = catalog.categories.filter(hasFamilyPage).map(family => ({
+  path: familyPath(family),
+  lastModified: catalog.sitemap
+    .filter(entry =>
+      family.services.some(service => service.slug === entry.slug),
+    )
+    .map(entry => entry.lastModified)
+    .sort()
+    .at(-1),
+}))
 
 const escapeXml = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -32,6 +48,7 @@ const entries: { path: string; lastModified?: string }[] = [
   { path: '/forfaits' },
   { path: '/institut' },
   { path: '/contact' },
+  ...familyEntries,
   ...catalog.sitemap.map(entry => ({
     path: `/prestations/${entry.slug}`,
     lastModified: entry.lastModified,

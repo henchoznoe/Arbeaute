@@ -192,6 +192,94 @@ final class AdminAppointments
     }
 
     /**
+     * Plusieurs soins à la suite pour la même personne : une visite, comme
+     * quand elle réserve en ligne. Un rendez-vous superposé s'assume soin par
+     * soin : seul celui qui en croise un autre porte la marque.
+     *
+     * @param array{services: non-empty-list<array{serviceId: string, hasRealdeals: bool, priceCents: ?int}>, startsAt: DateTimeImmutable, firstName: ?string, lastName: string, email: string, phone: string, comment: ?string, acknowledgeOverlap: bool} $input
+     * @return non-empty-list<Appointment>
+     */
+    public static function createVisit(PDO $pdo, array $input, DateTimeImmutable $now): array
+    {
+        try {
+            return Transaction::run($pdo, static function (PDO $pdo) use ($input, $now): array {
+                BookingLock::acquire($pdo);
+                $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone'], 'ADMIN');
+                $visitId = Id::generate();
+                $startsAt = $input['startsAt'];
+                $created = [];
+                foreach ($input['services'] as $choice) {
+                    $service = self::service($pdo, $choice['serviceId']);
+                    if ($service === null || $service['isArchived']) {
+                        throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+                    }
+                    $interval = self::interval($startsAt, $service);
+                    $conflict = self::firstConflict($pdo, $interval, null);
+                    if ($conflict !== null && !$input['acknowledgeOverlap']) {
+                        throw new AdminException(AdminException::OVERLAP, LocalTime::formatSlotTime($conflict));
+                    }
+                    $id = AppointmentWriter::insertConfirmed($pdo, [
+                        'createdAt' => $now,
+                        'serviceId' => $service['id'],
+                        'customerId' => $customer->id,
+                        'serviceName' => $service['name'],
+                        'priceCents' => $choice['priceCents'] ?? $service['priceCents'],
+                        'durationMinutes' => $service['durationMinutes'],
+                        'startsAt' => $startsAt,
+                        'firstName' => $input['firstName'],
+                        'lastName' => $input['lastName'],
+                        'email' => $input['email'],
+                        'phone' => $input['phone'],
+                        'comment' => $input['comment'],
+                        'hasRealdeals' => $choice['hasRealdeals'],
+                        'source' => 'ADMIN',
+                        'allowsOverlap' => $conflict !== null,
+                        'visitId' => $visitId,
+                    ]);
+                    $appointment = self::load($pdo, $id);
+                    Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $id, 'CREATED', $appointment->serviceName, after: [
+                        'serviceId' => $appointment->serviceId,
+                        ...self::auditValues($appointment),
+                        'status' => $appointment->status,
+                        ...($conflict !== null ? ['allowsOverlap' => true] : []),
+                    ]);
+                    $created[] = $appointment;
+                    $startsAt = $interval['end'];
+                }
+
+                return $created;
+            });
+        } catch (PDOException $exception) {
+            if (DatabaseSignal::is($exception, 'appointment_overlap')) {
+                throw new AdminException(AdminException::OVERLAP);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Les réserves de chaque soin d'une visite, réunies.
+     *
+     * @param non-empty-list<string> $serviceIds
+     * @return array{insidePublicHours: bool, conflictTime: string|null}
+     */
+    public static function visitPlacement(PDO $pdo, array $serviceIds, DateTimeImmutable $startsAt): array
+    {
+        $result = ['insidePublicHours' => true, 'conflictTime' => null];
+        foreach ($serviceIds as $serviceId) {
+            $service = self::service($pdo, $serviceId) ?? throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+            $placement = self::placement($pdo, $serviceId, $startsAt);
+            $result = [
+                'insidePublicHours' => $result['insidePublicHours'] && $placement['insidePublicHours'],
+                'conflictTime' => $result['conflictTime'] ?? $placement['conflictTime'],
+            ];
+            $startsAt = self::interval($startsAt, $service)['end'];
+        }
+
+        return $result;
+    }
+
+    /**
      * Une visite n'a jamais deux clients : les coordonnées corrigées d'un soin
      * valent pour tous ses soins confirmés. Si le client change, les autres
      * gardent le leur et quittent la visite, pour y revenir seuls s'ils sont
@@ -412,21 +500,27 @@ final class AdminAppointments
     }
 
     /**
-     * Les heures libres pour un nouveau rendez-vous ; `null` si le soin n'existe pas.
+     * Les heures libres pour un nouveau rendez-vous, soins à la suite ; `null`
+     * si l'un d'eux n'existe pas.
      *
+     * @param non-empty-list<string> $serviceIds
      * @return array<string, DayAvailability>|null
      */
-    public static function freeDays(PDO $pdo, string $serviceId, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): ?array
+    public static function freeDays(PDO $pdo, array $serviceIds, string $fromDateKey, string $toDateKey, DateTimeImmutable $now): ?array
     {
-        $service = self::service($pdo, $serviceId);
-        if ($service === null) {
-            return null;
+        $timings = [];
+        foreach ($serviceIds as $serviceId) {
+            $service = self::service($pdo, $serviceId);
+            if ($service === null) {
+                return null;
+            }
+            $timings[] = new ServiceTimings($service['durationMinutes']);
         }
 
         return (new Availability(new PdoWindowLoader($pdo)))->adminAvailabilityByDate(
             [],
-            $serviceId,
-            new ServiceTimings($service['durationMinutes']),
+            $serviceIds[0],
+            Visit::timings($timings),
             $fromDateKey,
             $toDateKey,
             $now,

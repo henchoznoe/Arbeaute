@@ -13,9 +13,9 @@ dans le code ou en ligne), _à vérifier_ (soupçon, non confirmé).
 1. ~~**R1, R2** : règle d'annulation et rappels.~~ Faits.
 2. ~~**S1** : fermer l'accès aux rendez-vous d'autrui.~~ Fait.
 3. ~~**B1 à B9** : les bugs.~~ Faits.
-4. **C1** : le forfait d'épilation, sans code.
-5. **G1 à G3** : fiche Google, ancien site et annuaires, sans code.
-6. **A2** : accepter une personne sans e-mail.
+4. **C1** : le forfait d'épilation, sans code, avec Arzu.
+5. **G1** : les horaires de la fiche Google, sans code.
+6. **K2** : la liste d'attente, le prochain gros morceau de code.
 
 ## Rappels et règle d'annulation
 
@@ -106,18 +106,16 @@ B10 et B11 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
       refus est retenté.
 - [x] **B11. Supprimer les colonnes devenues inutiles** : temps, conseils et
       questions. Le contrôle des chevauchements porte sur les heures du soin.
-- [ ] **B12. Supprimer `occupiedStartsAt` et `occupiedEndsAt`.** Taille P, à livrer
+- [x] **B12. Supprimer `occupiedStartsAt` et `occupiedEndsAt`.** Taille P, à livrer
       dans la version suivante : la 1.8.0 les écrit encore pendant la mise en ligne.
 
 ## Pour Arzu
 
 A4 et A5 : [PR 13](https://github.com/henchoznoe/Arbeaute/pull/13).
 A6, A8, A9, A10, A12, A14 et A15 : [PR 16](https://github.com/henchoznoe/Arbeaute/pull/16).
+A3 : [PR 17](https://github.com/henchoznoe/Arbeaute/pull/17).
 
-- [ ] **A2. Ajouter quelqu'un sans adresse e-mail.** _Lu._ Taille G. L'e-mail est
-      obligatoire même pour un rendez-vous pris par téléphone, ce qui pousse à
-      inventer une adresse. L'adresse sert d'identité partout : à concevoir.
-- [ ] **A3. Plusieurs soins en une fois.** _Lu._ Taille M. Les clients le peuvent,
+- [x] **A3. Plusieurs soins en une fois.** _Lu._ Taille M. Les clients le peuvent,
       Arzu non. C'était la « deuxième étape » prévue.
 - [x] **A4. Notes visibles sur le rendez-vous**, avec un champ « Allergies » à
       part.
@@ -141,23 +139,26 @@ A6, A8, A9, A10, A12, A14 et A15 : [PR 16](https://github.com/henchoznoe/Arbeaut
 
 ## Pour les clients
 
+K1, K5 et K7 : [PR 17](https://github.com/henchoznoe/Arbeaute/pull/17).
+
 - [ ] **K1. Montrer les avis Google.** _Lu._ Taille P. **4,9 sur 5 avec 109 avis**,
       parmi les plus nombreux de Bulle, et le site n'en dit rien. Afficher la
-      note, deux ou trois avis choisis avec accord, et le lien.
+      note, trois avis et le lien. **Fait sauf les trois avis** : leurs textes sont
+      à coller dans `src/lib/constants/reviews.ts`.
 - [ ] **K2. Liste d'attente.** Taille G. « Prévenez-moi si une heure se libère ».
       Très utile avec deux jours d'ouverture par semaine.
+      **Reporté** par Noé.
 - [ ] **K3. « Je ne sais pas quel soin choisir ».** Taille M. Deux ou trois
       questions simples, ou un premier rendez-vous de conseil.
-- [ ] **K4. Reprendre le même soin.** Taille P. Après la visite, un e-mail qui
-      propose la bonne date (remplissage à trois semaines, laser à six), avec les
-      conseils après le soin.
-- [ ] **K5. Demander un avis après la visite.** Taille M. Un seul e-mail, à toutes
+      **Reporté** : à voir avec Arzu.
+- [x] **K5. Demander un avis après la visite.** Taille M. Un seul e-mail, à toutes
       les personnes et sans trier les mécontents : Google l'interdit.
-- [ ] **K7. Prochaine heure libre visible.** Taille M. Sur la page d'un soin :
+- [x] **K7. Prochaine heure libre visible.** Taille M. Sur la page d'un soin :
       « Prochaine heure libre : lundi à 9:15 », lue en direct, jamais gardée en
       mémoire.
 - [ ] **K8. Photos.** Aucun code pour les soins. L'institut, et des avant-après
       avec accord écrit.
+      **Reporté** : à voir avec Arzu.
 
 ## Contenu, à voir avec Arzu
 
@@ -169,16 +170,20 @@ Se règle dans l'administration, sans développement.
       (290 CHF) y gagnent, et la description ne les cite pas. Prix à revoir, ou
       un forfait par zone. Le soin du dos à l'argile y figure sans doute par
       erreur.
+      **Reporté** : à voir avec Arzu.
 - [x] **C2. Textes des soins** : les 38 soins ont un texte, installé par la
       migration `0009`. Arzu peut les corriger dans l'administration ; à lui faire
       confirmer, surtout ce qui touche à la santé (laser, peelings, sourcils).
 - [ ] **C3. Fautes et doublons.** _Lu._ « Réhaussement » s'écrit « Rehaussement ».
       Endosphères « Corps » et « Corps + visage » ont le même texte et la même
       photo. Trois soins n'ont pas de photo.
+      **Reporté** : à voir avec Arzu.
 - [ ] **C4. Durées à confirmer.** _Lu._ Retouche des sourcils : 3 h, autant que le
       microblading complet. Lèvre au fil : 30 min.
+      **Reporté** : à voir avec Arzu.
 - [ ] **C5. Portrait de l'accueil.** _Lu._ Le détourage des cheveux se voit sur
       grand écran. Une photo faite sur place serait plus chaleureuse.
+      **Reporté** : à voir avec Arzu.
 
 ## Référencement
 
@@ -188,28 +193,36 @@ locale. Sur une recherche d'essai « institut de beauté Bulle épilation laser
 soins visage », le site n'est pas dans les dix premiers résultats ; il est
 premier sur son nom.
 
+G6, G10 et G12 : [PR 17](https://github.com/henchoznoe/Arbeaute/pull/17).
+
 ### Hors du site
 
 - [ ] **G1. Horaires de la fiche Google.** _Lu._ Elle annonce lundi et mardi
       8:00–11:30 et 13:30–18:30, plus **mercredi matin**. Le site dit lundi
       8:30–11:30 et 13:30–19:30, mardi 8:30–11:30 et 13:00–19:30, mercredi fermé.
       Corriger celui qui se trompe.
+      **Reporté** : Noé s’en occupe plus tard.
 - [ ] **G2. Ancien site `arbeaute.ch`.** _Lu._ Toujours en ligne, il concurrence
       le nouveau. Le rediriger (301) vers `www.arbeaute-bulle.ch`, sans toucher
       aux e-mails `@arbeaute.ch`.
+      **En attente** : Noé n’a pas la main sur ce site, son créateur doit le
+      supprimer.
 - [ ] **G3. Annuaires.** _Lu._ local.ch, search.ch et 1820.ch indiquent encore
       « Rue de la Condémine ». Mettre partout le même nom, la même adresse et le
       même téléphone.
+      **Reporté** : Noé demandera la mise à jour plus tard.
 - [ ] **G4. Compléter la fiche Google.** Lien de réservation direct, soins et
       prix, photos, réponses aux avis, adresse du site avec `www`.
+      **Reporté** : Noé s’en occupe plus tard.
 - [ ] **G5. Search Console.** _À vérifier._ Contrôler que le site y est, que le
       plan du site est lu et que rien n'est tombé depuis le changement du 22.12.
+      **Reporté** : Noé s’en occupe plus tard.
 
 ### Dans le site
 
 C2, G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
 
-- [ ] **G6. Une page par famille de soins.** _Lu._ Taille M. « Épilation laser à
+- [x] **G6. Une page par famille de soins.** _Lu._ Taille M. « Épilation laser à
       Bulle » n'a aucune page : seulement une ancre dans `/prestations` et neuf
       pages presque vides. Créer `/prestations/epilation-laser`, etc., avec
       présentation, prix, questions fréquentes et liens. **Le plus gros gain
@@ -221,17 +234,18 @@ C2, G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
       et un soin à la minute n'annonce plus « 1 min ».
 - [x] **G9. Lien vers la bonne fiche Maps** : itinéraire, carte, e-mails et données
       de l'institut visent la fiche Arbeauté et ses avis.
-- [ ] **G10. Adresses maladroites.** _Lu._ Taille M. `corps-copie` et
+- [x] **G10. Adresses maladroites.** _Lu._ Taille M. `corps-copie` et
       `epilation-dielectrique-tarif` : l'adresse d'une copie ne suit pas son
       nouveau nom. Les corriger avec une redirection de l'ancienne.
 - [x] **G11. Données structurées des soins** : le soin, son prix et le fil d'Ariane.
       Pas d'avis : Google n'affiche pas les étoiles qu'un commerce se donne.
-- [ ] **G12. Mesurer les visites.** _Lu._ Taille M. Aucune statistique : impossible
+- [x] **G12. Mesurer les visites.** _Lu._ Taille M. Aucune statistique : impossible
       de savoir ce qui amène des réservations. Un outil sans cookie suffit ; la
       politique de confidentialité est à adapter.
 - [ ] **G13. Articles de conseil.** Taille M. Trois ou quatre, utiles et signés
       Arzu : « Combien de séances de laser ? », « Microblading ou
       microshading ? ». Après G6.
+      **Reporté** : à voir avec Arzu.
 
 ## Déjà tranché, ne pas reproposer
 
@@ -245,12 +259,13 @@ C2, G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
 
 ## Non retenu
 
-Écarté par Noé le 24.12.2026.
+Écarté par Noé le 24.12.2026, puis A2 et K4 le 25.12.2026.
 
 - R6, bouton « Je confirme ma venue » dans le rappel ; R7, rappels par SMS.
 - S6, sauvegarde hors de Hostinger ; S7, alerte quand une tâche planifiée échoue ;
   S8, durée de conservation.
+- A2, ajouter quelqu'un sans adresse : l'e-mail reste obligatoire.
 - A7, suivi des paiements ; A11, agenda dans le téléphone d'Arzu ; A13, WhatsApp et
   SMS à côté d'« Appeler » ; A16, jours fériés proposés d'avance.
-- K6, bons cadeaux ; K9, étage, parking et bus ; K10, vacances annoncées ; K11,
+- K4, e-mail pour reprendre le même soin ; K6, bons cadeaux ; K9, étage, parking et bus ; K10, vacances annoncées ; K11,
   moyens de paiement ; K12, réserver pour quelqu'un d'autre ; K13, autres langues.

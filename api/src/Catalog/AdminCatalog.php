@@ -130,7 +130,7 @@ final class AdminCatalog
                 $ordered = array_map(static fn (string $column): bool|float|int|string|null => $values[$column] ?? null, $columns);
                 if ($id === null) {
                     $id = Id::generate();
-                    $slug = self::uniqueSlug($pdo, 'service', (string) $values['name'], 'prestation');
+                    $slug = self::serviceSlug($pdo, $values);
                     $order = Sql::int($pdo, 'SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM service WHERE categoryId <=> ?', [$values['categoryId'] ?? null]);
                     Sql::run(
                         $pdo,
@@ -139,7 +139,12 @@ final class AdminCatalog
                     );
                     Audit::write($pdo, 'ADMIN', 'admin', 'SERVICE', $id, 'CREATED', (string) $values['name'], after: self::audited($values));
                 } else {
-                    $before = Sql::rows($pdo, 'SELECT ' . implode(', ', self::AUDITED) . ' FROM service WHERE id = ? FOR UPDATE', [$id])[0] ?? throw new AdminException(AdminException::NOT_FOUND);
+                    $before = Sql::rows($pdo, 'SELECT slug, ' . implode(', ', self::AUDITED) . ' FROM service WHERE id = ? FOR UPDATE', [$id])[0] ?? throw new AdminException(AdminException::NOT_FOUND);
+                    // Une copie qui reçoit son vrai nom en prend aussi l'adresse ; les
+                    // autres gardent la leur, que Google connaît.
+                    if (preg_match('/(^|-)copie(-\d+)?$/', Row::string($before, 'slug')) === 1 && Row::string($before, 'name') !== $values['name']) {
+                        Sql::run($pdo, 'UPDATE service SET slug = ? WHERE id = ?', [self::serviceSlug($pdo, $values, $id), $id]);
+                    }
                     Sql::run(
                         $pdo,
                         'UPDATE service SET ' . implode(', ', array_map(static fn (string $column): string => "{$column} = ?", $columns)) . ' WHERE id = ?',
@@ -285,6 +290,20 @@ final class AdminCatalog
         });
     }
 
+    /**
+     * « Épilation laser » + « Nuque » → `epilation-laser-nuque` : « Visage »
+     * seul existe dans plusieurs groupes.
+     *
+     * @param array<string, scalar|null> $values
+     */
+    private static function serviceSlug(PDO $pdo, array $values, ?string $excludeId = null): string
+    {
+        $name = (string) $values['name'];
+        $category = Sql::rows($pdo, 'SELECT name FROM service_category WHERE id = ?', [$values['categoryId'] ?? null])[0]['name'] ?? '';
+
+        return self::uniqueSlug($pdo, 'service', is_string($category) && mb_stripos($name, $category) === false ? "{$category} {$name}" : $name, 'prestation', $excludeId);
+    }
+
     public static function uniqueSlug(PDO $pdo, string $table, string $name, string $fallback, ?string $excludeId = null): string
     {
         $decomposed = \Normalizer::normalize($name, \Normalizer::FORM_D);
@@ -292,7 +311,15 @@ final class AdminCatalog
         $base = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($ascii)) ?? '', '-');
         $base = $base === '' ? $fallback : $base;
         $slug = $base;
-        for ($suffix = 2; Sql::int($pdo, "SELECT COUNT(*) FROM {$table} WHERE slug = ? AND id <> ?", [$slug, $excludeId ?? '']) > 0; $suffix++) {
+        // Un soin et une famille partagent `/prestations/…` : jamais la même adresse.
+        $other = match ($table) {
+            'service' => 'service_category',
+            'service_category' => 'service',
+            default => null,
+        };
+        $taken = static fn (string $slug): bool => Sql::int($pdo, "SELECT COUNT(*) FROM {$table} WHERE slug = ? AND id <> ?", [$slug, $excludeId ?? '']) > 0
+            || ($other !== null && Sql::int($pdo, "SELECT COUNT(*) FROM {$other} WHERE slug = ?", [$slug]) > 0);
+        for ($suffix = 2; $taken($slug); $suffix++) {
             $slug = "{$base}-{$suffix}";
         }
 

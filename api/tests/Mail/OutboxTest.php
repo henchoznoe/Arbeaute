@@ -586,4 +586,29 @@ final class OutboxTest extends DatabaseTestCase
         $this->pdo->exec("UPDATE customer SET email = 'nouvelle@example.ch', emailNormalized = 'nouvelle@example.ch'");
         self::assertStringContainsString("Déplacer ou annuler : https://site.test/mes-rendez-vous\n", $text());
     }
+
+    /** Dimanche 16 août : la visite de la veille, une fois, sans trier personne. */
+    public function testAsksForAReviewOnceTheDayAfter(): void
+    {
+        foreach (['venue', 'ancienne', 'absente', 'refus', 'aujourdhui'] as $id) {
+            $this->customer($id, "{$id}@example.ch");
+        }
+        $this->pdo->exec("UPDATE customer SET remindersEnabled = 0 WHERE id = 'refus'");
+        $yesterday = ['2026-08-15 08:00:00', '2026-08-15 09:00:00'];
+        $this->appointment('v1', ...$yesterday, overrides: ['customerId' => 'venue', 'allowsOverlap' => 1]);
+        $this->appointment('v2', '2026-08-15 09:00:00', '2026-08-15 10:00:00', ['customerId' => 'venue']);
+        $this->appointment('a1', '2026-08-01 08:00:00', '2026-08-01 09:00:00', ['customerId' => 'ancienne']);
+        $this->appointment('n1', ...$yesterday, overrides: ['customerId' => 'absente', 'status' => 'NO_SHOW']);
+        $this->appointment('r1', ...$yesterday, overrides: ['customerId' => 'refus', 'allowsOverlap' => 1]);
+        $this->appointment('j1', '2026-08-16 04:00:00', '2026-08-16 05:00:00', ['customerId' => 'aujourdhui']);
+
+        self::assertSame(1, ScheduledMail::queueReviewRequests($this->pdo, self::config(), $this->now));
+        self::assertSame('venue@example.ch', Sql::scalar($this->pdo, "SELECT recipient FROM email_delivery WHERE kind = 'REVIEW_REQUEST'"));
+        self::assertSame(0, ScheduledMail::queueReviewRequests($this->pdo, self::config(), $this->now));
+        // Le lendemain, c'est au tour de la personne venue aujourd'hui, et d'elle seule.
+        self::assertSame(1, ScheduledMail::queueReviewRequests($this->pdo, self::config(), $this->now->modify('+1 day')));
+
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        self::assertStringContainsString('writereview', $this->mailer->sent[0]['text']);
+    }
 }

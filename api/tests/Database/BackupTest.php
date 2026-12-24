@@ -57,7 +57,7 @@ final class BackupTest extends DatabaseTestCase
                 $restored->exec($statement);
             }
             self::assertSame(self::state($this->pdo), self::state($restored));
-            $this->expectSignal('appointment_overlap', static fn () => $restored->exec("INSERT INTO appointment (id, serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerLastName, customerSearchName, source) SELECT 'autre', serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerLastName, customerSearchName, source FROM (SELECT * FROM appointment) copie"));
+            $this->expectSignal('appointment_overlap', static fn () => $restored->exec("INSERT INTO appointment (id, serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, customerLastName, customerSearchName, source) SELECT 'autre', serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, customerLastName, customerSearchName, source FROM (SELECT * FROM appointment) copie"));
         } finally {
             $this->pdo->exec("DROP DATABASE {$copy}");
         }

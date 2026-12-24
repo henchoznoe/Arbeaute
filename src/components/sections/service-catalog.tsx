@@ -5,6 +5,7 @@ import {
 } from '@/components/catalog/catalog-filters'
 import { Image } from '@/components/ui/image'
 import { Link } from '@/components/ui/link'
+import { familyPath, hasFamilyPage } from '@/lib/catalog/family'
 import { filterCatalog } from '@/lib/catalog/filter'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import type { CatalogCategory } from '@/lib/catalog/types'
@@ -23,7 +24,13 @@ const hasPhoto = (service: CatalogService): boolean =>
 
 const CategoryChapter = ({
   category,
-}: Readonly<{ category: CatalogCategory }>) => {
+  familiesWithPage,
+}: Readonly<{
+  category: CatalogCategory
+  familiesWithPage: ReadonlySet<string>
+}>) => {
+  // La recherche filtre les soins : la page, elle, existe toujours.
+  const hasPage = familiesWithPage.has(category.id)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const photo =
     category.services.find(
@@ -50,13 +57,32 @@ const CategoryChapter = ({
             id={`${category.id}-title`}
             className="font-heading text-title lg:mt-3"
           >
-            {category.name}
+            {hasPage ? (
+              <Link
+                href={familyPath(category)}
+                viewTransition
+                className="decoration-primary/50 underline-offset-6 hover:underline"
+              >
+                {category.name}
+              </Link>
+            ) : (
+              category.name
+            )}
           </h2>
         </div>
         {category.description ? (
           <p className="mt-2 leading-relaxed text-muted-foreground">
             {category.description}
           </p>
+        ) : null}
+        {hasPage ? (
+          <Link
+            href={familyPath(category)}
+            viewTransition
+            className={`${bookingLinkClass} mt-1`}
+          >
+            Séances, préparation, questions
+          </Link>
         ) : null}
         {photo?.imageUrl ? (
           <Image
@@ -153,6 +179,9 @@ export const ServiceCatalog = ({
   categories,
 }: Readonly<{ categories: CatalogCategory[] }>) => {
   const [query, setQuery] = useState('')
+  const familiesWithPage = new Set(
+    categories.filter(hasFamilyPage).map(category => category.id),
+  )
   const visible = filterCatalog(categories, useDeferredValue(query), null)
 
   return (
@@ -188,7 +217,11 @@ export const ServiceCatalog = ({
 
       {visible.length > 0 ? (
         visible.map(category => (
-          <CategoryChapter key={category.id} category={category} />
+          <CategoryChapter
+            key={category.id}
+            category={category}
+            familiesWithPage={familiesWithPage}
+          />
         ))
       ) : (
         <CatalogEmptyState onReset={() => setQuery('')} />

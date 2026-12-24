@@ -28,8 +28,8 @@ final class ConcurrencyTest extends DatabaseTestCase
     private function insertWith(PDO $pdo, string $id): void
     {
         $pdo->prepare(
-            "INSERT INTO appointment (id, serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, occupiedStartsAt, occupiedEndsAt, customerLastName, customerSearchName, source)
-             VALUES (?, 'svc', 'Soin', 9000, 60, '2026-08-10 06:00:00', '2026-08-10 07:00:00', '2026-08-10 06:00:00', '2026-08-10 07:00:00', 'Dupont', 'dupont', 'PUBLIC')",
+            "INSERT INTO appointment (id, serviceId, serviceNameSnapshot, servicePriceCents, serviceDurationMinutes, startsAt, endsAt, customerLastName, customerSearchName, source)
+             VALUES (?, 'svc', 'Soin', 9000, 60, '2026-08-10 06:00:00', '2026-08-10 07:00:00', 'Dupont', 'dupont', 'PUBLIC')",
         )->execute([$id]);
     }
 

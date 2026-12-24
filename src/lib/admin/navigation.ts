@@ -13,6 +13,7 @@ const SETTINGS_PATHS = [
   '/admin/packages',
   '/admin/activity',
   '/admin/bilan',
+  '/admin/visites',
 ]
 
 /**

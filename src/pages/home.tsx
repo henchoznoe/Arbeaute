@@ -1,6 +1,7 @@
 import { useLoaderData } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
 import { CategoryIndex } from '@/components/sections/category-index'
+import { GoogleReviews } from '@/components/sections/google-reviews'
 import { Hero } from '@/components/sections/hero'
 import { PackagesShowcase } from '@/components/sections/packages-showcase'
 import { VeraRecommendation } from '@/components/sections/vera-recommendation'
@@ -54,6 +55,7 @@ const Page = () => {
         </figure>
       </section>
 
+      <GoogleReviews />
       <PackagesShowcase packages={packages} compact />
       <VeraRecommendation />
     </PublicShell>

@@ -1,3 +1,5 @@
+import { familyPath, familySlug, hasFamilyPage } from '@/lib/catalog/family'
+import type { FamilyContent } from '@/lib/catalog/family-content.server'
 import type { CatalogCategory } from '@/lib/catalog/types'
 import { siteConfig } from '@/lib/config/site'
 import { contact } from '@/lib/constants/contact'
@@ -15,8 +17,15 @@ type CatalogService = CatalogCategory['services'][number]
 export interface ServicePageData {
   service: CatalogService
   category: Pick<CatalogCategory, 'id' | 'name' | 'description' | 'color'>
+  /** L'adresse de la page de la famille, si elle en a une. */
+  familyHref: string | null
   /** Les autres soins du même groupe, pour proposer une suite. */
   siblings: CatalogService[]
+}
+
+export interface FamilyPageData {
+  family: CatalogCategory
+  content: FamilyContent | null
 }
 
 type ServiceForSearch = Pick<
@@ -96,6 +105,20 @@ export const buildServiceMetaDescription = (
     : truncateMetaDescription(description)
 }
 
+const createBreadcrumb = (pages: { name: string; item: string }[]) => ({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { name: 'Accueil', item: siteConfig.url },
+    { name: 'Prestations', item: `${siteConfig.url}/prestations` },
+    ...pages,
+  ].map((entry, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    ...entry,
+  })),
+})
+
 /**
  * Le soin, son prix et son fil d'Ariane pour les moteurs. Pas d'avis : Google
  * n'affiche pas les étoiles qu'un commerce se donne à lui-même.
@@ -103,6 +126,7 @@ export const buildServiceMetaDescription = (
 export const createServiceJsonLd = (
   service: ServiceForSearch,
   category: CategoryForSearch,
+  familyHref: string | null = null,
 ) => {
   const url = `${siteConfig.url}/prestations/${service.slug}`
   const name = searchName(service, category)
@@ -141,21 +165,51 @@ export const createServiceJsonLd = (
           : {}),
       },
     },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { name: 'Accueil', item: siteConfig.url },
-        { name: 'Prestations', item: `${siteConfig.url}/prestations` },
-        { name, item: url },
-      ].map((entry, index) => ({
-        '@type': 'ListItem',
-        position: index + 1,
-        ...entry,
-      })),
-    },
+    createBreadcrumb([
+      ...(familyHref
+        ? [{ name: category.name, item: `${siteConfig.url}${familyHref}` }]
+        : []),
+      { name, item: url },
+    ]),
   ]
 }
+
+/** La famille et sa fourchette de prix, sans les soins à la minute. */
+export const createFamilyJsonLd = (family: CatalogCategory) => {
+  const url = `${siteConfig.url}${familyPath(family)}`
+  const prices = family.services
+    .filter(service => service.priceNote !== PER_MINUTE)
+    .map(service => service.priceCents / 100)
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      '@id': `${url}#famille`,
+      name: family.name,
+      serviceType: family.name,
+      url,
+      ...(family.description ? { description: family.description } : {}),
+      provider: { '@id': `${siteConfig.url}/#institut` },
+      areaServed: { '@type': 'City', name: 'Bulle' },
+      offers: {
+        '@type': 'AggregateOffer',
+        priceCurrency: 'CHF',
+        lowPrice: Math.min(...prices).toFixed(2),
+        highPrice: Math.max(...prices).toFixed(2),
+        offerCount: prices.length,
+      },
+    },
+    createBreadcrumb([{ name: family.name, item: url }]),
+  ]
+}
+
+export const findFamilyBySlug = (
+  categories: readonly CatalogCategory[],
+  slug: string,
+): CatalogCategory | null =>
+  categories.find(
+    category => hasFamilyPage(category) && familySlug(category) === slug,
+  ) ?? null
 
 export const findServiceBySlug = (
   categories: readonly CatalogCategory[],
@@ -173,6 +227,7 @@ export const findServiceBySlug = (
         description: category.description,
         color: category.color,
       },
+      familyHref: hasFamilyPage(category) ? familyPath(category) : null,
       siblings: category.services.filter(item => item.id !== service.id),
     }
   }

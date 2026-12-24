@@ -19,6 +19,8 @@ interface CatalogService {
 
 export interface CatalogCategory {
   id: string
+  /** Absent d'un catalogue lu avant la 1.12 : passer par `familySlug`. */
+  slug?: string
   name: string
   description: string | null
   color: string

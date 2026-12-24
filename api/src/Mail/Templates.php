@@ -174,6 +174,30 @@ final class Templates
         );
     }
 
+    /**
+     * Le lendemain, à tout le monde et une seule fois. Le même message pour
+     * chacun : demander seulement à qui est content est interdit par Google.
+     *
+     * @return Mail
+     */
+    public static function reviewRequest(string $greeting, string $site): array
+    {
+        return self::compose(
+            $site,
+            'Votre avis sur votre visite chez Arbeauté',
+            $greeting,
+            'Merci de votre visite',
+            'plain',
+            ['lines' => []],
+            [
+                'Votre avis aide d’autres personnes à choisir, et aide Arzu à s’améliorer. Une phrase suffit, et cela prend une minute.',
+                'Quelque chose ne vous a pas plu ? Vous pouvez aussi répondre à cet e-mail, Arzu le lira.',
+                'Vous ne recevrez ce message qu’une seule fois.',
+            ],
+            [['label' => 'Donner mon avis sur Google', 'url' => Contact::REVIEW_URL]],
+        );
+    }
+
     private static function ownerMessage(string $message): string
     {
         return '« ' . trim($message) . ' »';
