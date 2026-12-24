@@ -343,9 +343,11 @@ final readonly class AdminAgendaController
         } catch (AdminException $exception) {
             return Json::write($response, [
                 'ok' => false,
-                'message' => $exception->reason === AdminException::CHANGED
-                    ? 'Ce rendez-vous a changé. Les informations ont été actualisées : vérifiez-les avant de choisir une autre heure.'
-                    : 'Cette heure n’est plus disponible. Les propositions ont été actualisées : choisissez une autre heure.',
+                'message' => match ($exception->reason) {
+                    AdminException::CHANGED => 'Ce rendez-vous a changé. Les informations ont été actualisées : vérifiez-les avant de choisir une autre heure.',
+                    AdminException::PACKAGE_UNAVAILABLE => 'Avec cette date, une séance tomberait après la fin du forfait. Choisissez une autre date, ou prolongez d’abord le forfait.',
+                    default => 'Cette heure n’est plus disponible. Les propositions ont été actualisées : choisissez une autre heure.',
+                },
             ], 409);
         }
         $recipient = $this->notifySafely(fn (): ?string => count($moved) === 1 ? $this->services->notifier->appointmentRescheduled($moved[0]) : $this->services->notifier->visitRescheduled($moved));
@@ -390,23 +392,26 @@ final readonly class AdminAgendaController
         ]);
     }
 
-    /** Les cinquante demandes de dernière minute les plus utiles : en attente d'abord. */
+    /** Les cinquante demandes les plus utiles : celles à décider, de la plus proche à la plus lointaine, puis les plus récentes. */
     public function lateRequests(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
+        $now = $this->services->clock->now();
         $rows = Sql::rows(
             $this->services->pdo(),
-            'SELECT r.id, r.requestedStartsAt, r.serviceNameSnapshot, r.serviceDurationMinutes, r.servicePriceCents, r.hasRealdeals, r.comment, r.status,
-                    c.name AS categoryName, cu.id AS customerId, cu.firstName, cu.lastName, cu.phone
+            "SELECT r.id, r.requestedStartsAt, r.serviceNameSnapshot, r.serviceDurationMinutes, r.servicePriceCents, r.hasRealdeals, r.comment, r.status,
+                    c.name AS categoryName, cu.id AS customerId, cu.firstName, cu.lastName, cu.phone,
+                    r.status = 'PENDING' AND r.requestedStartsAt > ? AS isWaiting
                FROM appointment_request r
                JOIN service s ON s.id = r.serviceId
                LEFT JOIN service_category c ON c.id = s.categoryId
                JOIN customer cu ON cu.id = r.customerId
-              ORDER BY r.status, r.requestedStartsAt LIMIT 50',
+              ORDER BY isWaiting DESC, IF(isWaiting, r.requestedStartsAt, NULL), r.requestedStartsAt DESC LIMIT 50",
+            [LocalTime::toDatabase($now)],
         );
 
         return Json::write($response, [
             'ok' => true,
-            'now' => LocalTime::toIso($this->services->clock->now()),
+            'now' => LocalTime::toIso($now),
             'requests' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
                 'requestedStartsAt' => self::iso($row, 'requestedStartsAt'),
@@ -441,6 +446,7 @@ final readonly class AdminAgendaController
             return Json::write($response, ['ok' => false, 'message' => match ($exception->reason) {
                 'OVERLAP' => 'Cette heure se superpose à un rendez-vous existant. Déplacez l’autre rendez-vous, ou refusez la demande.',
                 'ALREADY_DECIDED' => self::REQUEST_DECIDED,
+                'EXPIRED' => 'L’heure demandée est passée. Rechargez la page.',
                 default => self::REQUEST_UNKNOWN,
             }], 409);
         }

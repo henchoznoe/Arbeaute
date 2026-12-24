@@ -38,6 +38,7 @@ final readonly class AdminController
     public const string LOGIN_FAILED = 'Connexion impossible. Vérifiez le mot de passe ou réessayez plus tard.';
     private const string STATUS_INVALID = 'Ce changement n’est pas possible pour ce rendez-vous. Revenez à l’agenda et rouvrez-le.';
     private const string STATUS_OVERLAP = 'Cette heure se superpose maintenant à un autre rendez-vous confirmé. Déplacez-en un, puis réessayez.';
+    private const string STATUS_PACKAGE = 'Cette séance ne peut plus revenir dans son forfait : il n’y reste aucune séance, ou il est terminé. Ajoutez plutôt un nouveau rendez-vous.';
     private const string STATUS_STALE = 'Ce rendez-vous a changé entre-temps. Revenez à l’agenda et rouvrez-le pour voir son état actuel.';
     private const string NOT_FOUND = 'Ce rendez-vous n’existe plus. Revenez à l’agenda.';
     private const int QUARTER_HOUR = 15 * 60 * 1000;
@@ -273,7 +274,11 @@ final readonly class AdminController
         try {
             $appointment = AppointmentStatus::change($this->services->pdo(), $args['id'] ?? '', $target, $input->value('scope') === 'visit');
         } catch (AdminException $exception) {
-            return Json::write($response, ['ok' => false, 'message' => $exception->reason === AdminException::OVERLAP ? self::STATUS_OVERLAP : self::STATUS_STALE], 409);
+            return Json::write($response, ['ok' => false, 'message' => match ($exception->reason) {
+                AdminException::OVERLAP => self::STATUS_OVERLAP,
+                AdminException::PACKAGE_UNAVAILABLE => self::STATUS_PACKAGE,
+                default => self::STATUS_STALE,
+            }], 409);
         }
 
         return Json::write($response, [

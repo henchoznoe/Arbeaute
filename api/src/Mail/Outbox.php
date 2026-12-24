@@ -95,6 +95,13 @@ final class Outbox
     {
         $report = ['sent' => 0, 'failed' => 0, 'deferred' => 0];
         $retryBefore = LocalTime::toDatabase($now->modify('-' . self::RETRY_MINUTES . ' minutes'));
+        // Interrompu pendant son dernier essai : plus personne ne le reprendrait.
+        $abandoned = Sql::run(
+            $pdo,
+            "UPDATE email_delivery SET status = 'FAILED', error = 'Envoi interrompu pendant le dernier essai.', payload = NULL, updatedAt = ?
+              WHERE status = 'PENDING' AND payload IS NOT NULL AND attempts >= ? AND updatedAt < ?",
+            [LocalTime::toDatabase($now), self::MAX_ATTEMPTS, $retryBefore],
+        )->rowCount();
         $rows = Sql::rows(
             $pdo,
             "SELECT id, kind, recipient, subject, appointmentId, appointmentStartsAt, deduplicationKey, attempts, payload FROM email_delivery
@@ -166,7 +173,7 @@ final class Outbox
             }
         }
 
-        return $report;
+        return [...$report, 'failed' => $report['failed'] + $abandoned];
     }
 
     /** @param array<string, mixed> $row */

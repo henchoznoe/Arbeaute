@@ -406,4 +406,19 @@ final class OutboxTest extends DatabaseTestCase
         self::assertStringContainsString("180\u{00A0}CHF, à payer sur place", $this->mailer->sent[0]['text']);
         self::assertSame(1, $this->rowCount('email_delivery', "appointmentId = 'a'"));
     }
+
+    /** Le serveur s'est arrêté pendant le dernier essai : le message ne reste pas « En attente ». */
+    public function testGivesUpAMessageInterruptedOnItsLastAttempt(): void
+    {
+        $id = (string) Outbox::queue($this->pdo, 'BOOKING_CONFIRMATION', 'a@example.ch', self::MAIL);
+        Sql::run($this->pdo, 'UPDATE email_delivery SET attempts = 3, updatedAt = ? WHERE id = ?', ['2026-08-16 05:50:00.000', $id]);
+
+        // Il y a dix minutes : l'envoi est peut-être encore en cours.
+        Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now);
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'PENDING'"));
+
+        self::assertSame(['sent' => 0, 'failed' => 1, 'deferred' => 0], Outbox::drain($this->pdo, $this->mailer, self::config(), $this->now->modify('+6 minutes')));
+        self::assertSame(1, $this->rowCount('email_delivery', "status = 'FAILED' AND payload IS NULL AND error IS NOT NULL"));
+        self::assertSame([], $this->mailer->sent);
+    }
 }

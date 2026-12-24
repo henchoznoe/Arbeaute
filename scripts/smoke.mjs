@@ -10,6 +10,8 @@ const expectations = [
   ['/page-inconnue', 404],
   ['/reservation', 200],
   ['/admin', 200],
+  // Demandée d'office par les navigateurs et par Google.
+  ['/favicon.ico', 200],
   ['/api/health', 200],
   ['/api/inconnue', 404],
   ['/api/vendor/autoload.php', 403],

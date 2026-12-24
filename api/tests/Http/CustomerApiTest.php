@@ -274,4 +274,39 @@ final class CustomerApiTest extends ApiTestCase
     {
         return self::json($this->call('GET', '/api/me'));
     }
+
+    public function testOffersNoHourPastTheEndOfThePackage(): void
+    {
+        $this->insert('package', ['id' => 'pkg', 'slug' => 'cure', 'name' => 'Cure éclat', 'priceCents' => 30000, 'sessionCount' => 2, 'validityMonths' => 1]);
+        $this->insert('package_service', ['packageId' => 'pkg', 'serviceId' => 'svc']);
+        $this->call('POST', '/api/package-purchases', ['packageId' => 'pkg', 'installmentCount' => 1] + self::bookingBody());
+        // Seule séance du forfait, elle en fixe le début : rien ne la borne.
+        $first = self::str($this->dashboard(), 'upcoming.0.id');
+        $slots = fn (string $id, string $day): array => self::arrayAt(self::json($this->call('GET', "/api/me/appointments/{$id}/availability?from={$day}")), "days.{$day}.slots");
+        self::assertNotSame([], $slots($first, '2026-09-21'));
+
+        $this->call('POST', '/api/me/package-sessions', ['customerPackageId' => self::str($this->dashboard(), 'packages.0.id'), 'serviceId' => 'svc', 'startsAt' => '2026-08-17T07:00:00.000Z', 'consent' => true]);
+        $second = self::str($this->dashboard(), 'upcoming.1.id');
+
+        // Première séance le 10 août, un mois de validité.
+        self::assertNotSame([], $slots($second, '2026-09-07'));
+        self::assertSame([], $slots($second, '2026-09-14'));
+        // Le dernier jour, une heure proposée peut encore tomber après la fin.
+        $this->pdo->exec("UPDATE customer_package SET expiresAtOverride = '2026-08-17 07:15:00'");
+        $refused = $this->call('POST', "/api/me/appointments/{$second}/move", ['startsAt' => '2026-08-17T08:00:00.000Z']);
+        self::assertSame(409, $refused->getStatusCode(), (string) $refused->getBody());
+        self::assertStringContainsString('fin de votre forfait', self::str(self::json($refused), 'message'));
+    }
+
+    public function testForgetsARequestOnceItsHourHasPassed(): void
+    {
+        $this->settings(['lateRequestsEnabled' => 1]);
+        $this->clock->now = new DateTimeImmutable('2026-08-10T06:00:00.000Z');
+        $this->call('POST', '/api/late-requests', ['startsAt' => '2026-08-10T08:00:00.000Z'] + self::bookingBody());
+        self::assertCount(1, self::arrayAt($this->dashboard(), 'pendingRequests'));
+
+        $this->clock->now = new DateTimeImmutable('2026-08-10T08:00:00.000Z');
+        $this->call('POST', '/api/session', ['email' => 'lea@example.ch']);
+        self::assertSame([], self::at($this->dashboard(), 'pendingRequests'));
+    }
 }

@@ -54,6 +54,39 @@ final class Milestones
         ]);
     }
 
+    /**
+     * Le dernier jour où déplacer ces séances, pour chaque forfait en cause. La
+     * validité se compte depuis les autres séances : seule, une séance fixe
+     * elle-même le début, et rien ne la borne.
+     *
+     * @param non-empty-list<string> $appointmentIds déplacés ensemble
+     * @return list<string> clés de date
+     */
+    public static function lastDays(PDO $pdo, array $appointmentIds): array
+    {
+        $marks = implode(', ', array_fill(0, count($appointmentIds), '?'));
+        $packages = Sql::rows(
+            $pdo,
+            "SELECT cp.validityMonthsSnapshot, cp.expiresAtOverride,
+                    (SELECT MIN(a.startsAt) FROM package_session other JOIN appointment a ON a.id = other.appointmentId
+                      WHERE other.customerPackageId = cp.id AND other.creditState <> 'RETURNED' AND other.appointmentId NOT IN ({$marks})) AS othersStartAt
+               FROM customer_package cp
+              WHERE cp.id IN (SELECT customerPackageId FROM package_session WHERE appointmentId IN ({$marks}))",
+            [...$appointmentIds, ...$appointmentIds],
+        );
+        $days = [];
+        foreach ($packages as $package) {
+            $start = Row::nullableString($package, 'othersStartAt');
+            $override = Row::nullableString($package, 'expiresAtOverride');
+            $expiry = PackageRules::expiry($start === null ? null : LocalTime::fromDatabase($start), Row::int($package, 'validityMonthsSnapshot'), $override === null ? null : LocalTime::fromDatabase($override));
+            if ($expiry !== null) {
+                $days[] = LocalTime::localDateKey($expiry);
+            }
+        }
+
+        return $days;
+    }
+
     /** Recalcule les jalons du forfait auquel ce rendez-vous est rattaché, s'il y en a un. */
     public static function syncForAppointment(PDO $pdo, string $appointmentId): void
     {

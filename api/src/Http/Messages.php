@@ -30,6 +30,7 @@ final class Messages
     public const string PACKAGE_SESSION_EXPIRED = 'Votre accès a expiré. Identifiez-vous à nouveau avec votre adresse e-mail.';
     public const string MOVE_INVALID = 'Cette nouvelle heure n’est pas valable. Choisissez-en une autre dans le calendrier.';
     public const string MOVE_TAKEN = 'Cette heure vient d’être prise. Choisissez-en une autre, s’il vous plaît.';
+    public const string MOVE_PACKAGE_EXPIRED = 'Avec cette date, une séance tomberait après la fin de votre forfait. Choisissez une autre heure, ou appelez l’institut.';
     public const string MOVE_UNAVAILABLE = 'Ce rendez-vous ne peut plus être déplacé.';
     public const string SERVICE_CANCELLED = 'Votre soin a bien été annulé. Le reste de votre rendez-vous est maintenu.';
     public const string CANCEL_INVALID = 'Ce rendez-vous n’a pas pu être identifié. Rechargez « Mes rendez-vous », puis recommencez.';

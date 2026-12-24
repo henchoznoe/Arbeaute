@@ -94,6 +94,9 @@ final class AppointmentStatus
             if (DatabaseSignal::is($exception, 'appointment_overlap')) {
                 throw new AdminException(AdminException::OVERLAP);
             }
+            if (str_starts_with((string) DatabaseSignal::code($exception), 'customer_package')) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
             throw $exception;
         }
     }

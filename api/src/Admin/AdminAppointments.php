@@ -53,7 +53,8 @@ final class AdminAppointments
      */
     public static function placement(PDO $pdo, string $serviceId, DateTimeImmutable $startsAt, ?string $appointmentId = null): array
     {
-        $service = self::service($pdo, $serviceId) ?? throw new AdminException(AdminException::SERVICE_NOT_FOUND);
+        $current = $appointmentId === null ? null : Appointment::find($pdo, $appointmentId);
+        $service = self::service($pdo, $serviceId, $current) ?? throw new AdminException(AdminException::SERVICE_NOT_FOUND);
         $occupied = self::occupied($startsAt, $service);
         $conflict = self::firstConflict($pdo, $occupied, $appointmentId);
 
@@ -81,7 +82,7 @@ final class AdminAppointments
                     $current = Appointment::find($pdo, $input['appointmentId'], forUpdate: true)
                         ?? throw new AdminException(AdminException::NOT_FOUND);
                 }
-                $service = self::service($pdo, $input['serviceId']);
+                $service = self::service($pdo, $input['serviceId'], $current);
                 if ($service === null || ($service['isArchived'] && $service['id'] !== $current?->serviceId && $input['customerPackageId'] === null)) {
                     throw new AdminException(AdminException::SERVICE_NOT_FOUND);
                 }
@@ -491,6 +492,9 @@ final class AdminAppointments
             if (DatabaseSignal::is($exception, 'appointment_overlap')) {
                 throw new AdminException(AdminException::UNAVAILABLE);
             }
+            if (DatabaseSignal::is($exception, 'customer_package_expired')) {
+                throw new AdminException(AdminException::PACKAGE_UNAVAILABLE);
+            }
             throw $exception;
         }
     }
@@ -575,18 +579,28 @@ final class AdminAppointments
         Milestones::sync($pdo, $customerPackageId);
     }
 
-    /** @return array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}|null */
-    private static function service(PDO $pdo, string $serviceId): ?array
+    /**
+     * Le soin du catalogue. Un rendez-vous qui garde son soin garde aussi le
+     * nom, le prix et les durées promis à la réservation.
+     *
+     * @return array{id: string, name: string, priceCents: int, durationMinutes: int, preparationMinutes: int, cleanupMinutes: int, isArchived: bool}|null
+     */
+    private static function service(PDO $pdo, string $serviceId, ?Appointment $current = null): ?array
     {
         $row = Sql::rows($pdo, 'SELECT id, name, priceCents, durationMinutes, preparationMinutes, cleanupMinutes, isArchived FROM service WHERE id = ?', [$serviceId])[0] ?? null;
 
-        return $row === null ? null : [
+        if ($row === null) {
+            return null;
+        }
+        $booked = $current?->serviceId === $serviceId ? $current : null;
+
+        return [
             'id' => Row::string($row, 'id'),
-            'name' => Row::string($row, 'name'),
-            'priceCents' => Row::int($row, 'priceCents'),
-            'durationMinutes' => Row::int($row, 'durationMinutes'),
-            'preparationMinutes' => Row::int($row, 'preparationMinutes'),
-            'cleanupMinutes' => Row::int($row, 'cleanupMinutes'),
+            'name' => $booked->serviceName ?? Row::string($row, 'name'),
+            'priceCents' => $booked->priceCents ?? Row::int($row, 'priceCents'),
+            'durationMinutes' => $booked->durationMinutes ?? Row::int($row, 'durationMinutes'),
+            'preparationMinutes' => $booked->preparationMinutes ?? Row::int($row, 'preparationMinutes'),
+            'cleanupMinutes' => $booked->cleanupMinutes ?? Row::int($row, 'cleanupMinutes'),
             'isArchived' => Row::bool($row, 'isArchived'),
         ];
     }

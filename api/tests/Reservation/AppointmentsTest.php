@@ -437,4 +437,17 @@ final class AppointmentsTest extends DatabaseTestCase
         $other = $this->reload($visit[2]);
         self::assertSame(['CONFIRMED', '2026-08-10T07:00:00.000Z'], [$other->status, LocalTime::toIso($other->startsAt)]);
     }
+
+    /** Raccourci au catalogue, le soin déjà pris garde sa durée : il doit finir avant la fermeture. */
+    public function testMovesASingleServiceWithItsRecordedDuration(): void
+    {
+        $this->pdo->exec("UPDATE service SET durationMinutes = 60 WHERE id = 'svc'");
+        $created = $this->appointments->create(self::input(), self::earlySunday());
+        $this->pdo->exec("UPDATE service SET durationMinutes = 30 WHERE id = 'svc'");
+        $move = fn (string $startsAt): array => $this->appointments->move($created['appointment']->id, $created['customer']->id, self::at($startsAt), self::earlySunday());
+
+        // Fermeture à 18:30, heure suisse.
+        $this->expectReservationError('SLOT_UNAVAILABLE', fn () => $move('2026-08-10T16:00:00.000Z'));
+        self::assertSame('2026-08-10T16:30:00.000Z', LocalTime::toIso($move('2026-08-10T15:30:00.000Z')[0]->endsAt));
+    }
 }

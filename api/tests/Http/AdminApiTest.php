@@ -211,4 +211,23 @@ final class AdminApiTest extends ApiTestCase
         self::assertSame([null], array_column(self::arrayAt($agenda, 'appointments'), 'visitId'));
         self::assertSame(['v', 'v'], array_column(self::arrayAt(self::json($this->call('GET', '/api/admin/agenda?date=2026-08-10')), 'appointments'), 'visitId'));
     }
+
+    /** La séance redonnée a déjà servi à un autre rendez-vous. */
+    public function testSaysWhyASessionCannotComeBackIntoAFullPackage(): void
+    {
+        $this->customer();
+        $this->insert('customer_package', ['id' => 'cp', 'customerId' => 'cus', 'packageNameSnapshot' => 'Cure', 'packagePriceCents' => 30000, 'sessionCountSnapshot' => 1, 'validityMonthsSnapshot' => 6, 'installmentCount' => 1]);
+        $this->insert('customer_package_service', ['customerPackageId' => 'cp', 'serviceId' => 'svc']);
+        $this->appointment('annulee', '2026-08-10 06:00:00', '2026-08-10 06:30:00', ['customerId' => 'cus', 'status' => 'CANCELLED']);
+        $this->appointment('reprise', '2026-08-10 08:00:00', '2026-08-10 08:30:00', ['customerId' => 'cus']);
+        $this->insert('package_session', ['id' => 'p1', 'customerPackageId' => 'cp', 'appointmentId' => 'annulee', 'creditState' => 'RETURNED']);
+        $this->insert('package_session', ['id' => 'p2', 'customerPackageId' => 'cp', 'appointmentId' => 'reprise']);
+        $this->signIn();
+
+        $response = $this->call('POST', '/api/admin/appointments/annulee/status', ['targetStatus' => 'CONFIRMED']);
+
+        self::assertSame(409, $response->getStatusCode(), (string) $response->getBody());
+        self::assertStringContainsString('forfait', self::str(self::json($response), 'message'));
+        self::assertSame(1, $this->rowCount('appointment', "id = 'annulee' AND status = 'CANCELLED'"));
+    }
 }

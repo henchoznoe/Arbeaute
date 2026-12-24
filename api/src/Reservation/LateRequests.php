@@ -65,7 +65,7 @@ final readonly class LateRequests
             }
 
             $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone']);
-            $pending = Sql::int($pdo, "SELECT COUNT(*) FROM appointment_request WHERE customerId = ? AND status = 'PENDING' FOR UPDATE", [$customer->id]);
+            $pending = Sql::int($pdo, "SELECT COUNT(*) FROM appointment_request WHERE customerId = ? AND status = 'PENDING' AND requestedStartsAt > ? FOR UPDATE", [$customer->id, LocalTime::toDatabase($now)]);
             if ($pending >= self::MAX_PENDING_PER_CUSTOMER) {
                 throw new LateRequestException('TOO_MANY_PENDING');
             }
@@ -112,6 +112,9 @@ final readonly class LateRequests
                 // Une seconde acceptation ne doit pas créer un second rendez-vous.
                 if ($request->status !== 'PENDING') {
                     throw new LateRequestException('ALREADY_DECIDED');
+                }
+                if ($request->isExpired($now)) {
+                    throw new LateRequestException('EXPIRED');
                 }
                 $customer = Customers::find($pdo, $request->customerId) ?? throw new LateRequestException('REQUEST_NOT_FOUND');
 
@@ -174,8 +177,8 @@ final readonly class LateRequests
         return Sql::int($this->pdo, "SELECT COUNT(*) FROM appointment_request WHERE status = 'PENDING' AND requestedStartsAt > ?", [LocalTime::toDatabase($now)]);
     }
 
-    /** @return list<LateRequest> */
-    public function pendingForCustomer(string $customerId): array
+    /** @return list<LateRequest> celles dont l'heure est encore à venir */
+    public function pendingForCustomer(string $customerId, DateTimeImmutable $now): array
     {
         return array_map(
             LateRequest::fromRow(...),
@@ -183,8 +186,8 @@ final readonly class LateRequests
                 $this->pdo,
                 "SELECT r.*, c.name AS categoryName FROM appointment_request r
                    JOIN service s ON s.id = r.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
-                  WHERE r.customerId = ? AND r.status = 'PENDING' ORDER BY r.requestedStartsAt",
-                [$customerId],
+                  WHERE r.customerId = ? AND r.status = 'PENDING' AND r.requestedStartsAt > ? ORDER BY r.requestedStartsAt",
+                [$customerId, LocalTime::toDatabase($now)],
             ),
         );
     }
