@@ -1,3 +1,9 @@
+# [1.8.0](https://github.com/henchoznoe/Arbeaute/compare/v1.7.0...v1.8.0) (2026-12-24)
+
+### Features
+
+* **admin:** repères dans l'agenda, allergies, et retrait des champs inutilisés ([8330f7c](https://github.com/henchoznoe/Arbeaute/commit/8330f7cda4eb71ccdb05dc9cbd623f03c2e545bc))
+
 # [1.7.0](https://github.com/henchoznoe/Arbeaute/compare/v1.6.0...v1.7.0) (2026-12-24)
 
 ### Features
