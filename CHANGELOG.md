@@ -1,3 +1,9 @@
+# [1.14.0](https://github.com/henchoznoe/Arbeaute/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+### Features
+
+* les changements d'Arzu se voient tout de suite sur le site ([f44592b](https://github.com/henchoznoe/Arbeaute/commit/f44592b27184be6509611c7e67cb94c7c940e609))
+
 # [1.13.0](https://github.com/henchoznoe/Arbeaute/compare/v1.12.0...v1.13.0) (2026-12-25)
 
 ### Features
