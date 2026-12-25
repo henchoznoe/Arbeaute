@@ -32,8 +32,8 @@ export const Hero = () => (
             Arzu prend soin de vous, à Bulle
           </h1>
           <p className="mt-4 max-w-md text-lg leading-relaxed text-foreground/80 md:mt-6">
-            Visage, ongles, sourcils, épilation. Sur rendez-vous, une personne à
-            la fois.
+            Votre institut de beauté : visage, ongles, sourcils, épilation. Sur
+            rendez-vous, une personne à la fois.
           </p>
           <div
             data-primary-booking-cta

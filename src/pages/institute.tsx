@@ -7,9 +7,9 @@ import { bio, contact } from '@/lib/constants/contact'
 
 export const meta = () =>
   createPageMetadata({
-    title: 'Institut de beauté à Bulle',
+    title: 'Votre esthéticienne à Bulle',
     description:
-      'Arzu Yurdakul vous reçoit seule, sur rendez-vous, dans son institut au cœur de Bulle. Une praticienne, un soin à la fois.',
+      'Arzu Yurdakul, esthéticienne diplômée, vous reçoit seule et sur rendez-vous dans son institut au cœur de Bulle. Une personne à la fois.',
     path: '/institut',
   })
 

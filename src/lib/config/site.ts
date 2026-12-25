@@ -10,7 +10,7 @@ export const siteConfig = {
   name: contact.name,
   shortName: 'Arbeauté',
   description:
-    'À Bulle, Arbeauté vous propose un large éventail de soins esthétiques : épilation laser, soins du visage, onglerie, microblading, endosphère therapy et bien plus encore.',
+    'Institut de beauté à Bulle : épilation laser, soins du visage, onglerie, sourcils et cils. Arzu, esthéticienne, vous reçoit sur rendez-vous. Réservation en ligne.',
   url: 'https://www.arbeaute-bulle.ch',
   locale: 'fr_CH',
   language: 'fr-CH',

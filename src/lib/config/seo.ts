@@ -17,13 +17,11 @@ interface PageMetadataOptions {
   /** Passe à false pour les pages privées (espace client, etc.). */
   readonly index?: boolean
   readonly image?: PageMetadataImage
-  /** Titre complet, sans gabarit : l'accueil porte déjà le nom de l'institut. */
-  readonly absoluteTitle?: boolean
 }
 
 const DEFAULT_SOCIAL_IMAGE: PageMetadataImage = {
   url: siteConfig.ogImage,
-  alt: 'Arbeauté — Soins esthétiques à Bulle',
+  alt: 'Arbeauté — Institut de beauté à Bulle',
 }
 
 /**
@@ -43,9 +41,8 @@ export const createPageMetadata = ({
   path,
   index = true,
   image = DEFAULT_SOCIAL_IMAGE,
-  absoluteTitle = false,
 }: Readonly<PageMetadataOptions>): MetaDescriptor[] => {
-  const fullTitle = absoluteTitle ? title : `${title} | ${siteConfig.name}`
+  const fullTitle = `${title} | ${siteConfig.name}`
   const url = canonicalUrl(path)
   const imageUrl = absolute(image.url)
   return [
