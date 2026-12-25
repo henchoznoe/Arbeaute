@@ -62,7 +62,6 @@ export interface PublicCatalog {
   bookableServices: BookableService[]
   packages: PublicPackage[]
   openingHours: OpeningDay[]
-  sitemap: { slug: string; lastModified: string }[]
   booking: {
     min: string
     max: string

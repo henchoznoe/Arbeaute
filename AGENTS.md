@@ -115,7 +115,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   `next/link` and `next/image`; `src/lib/actions/*` keep the server actions'
   names and result shapes but call the API through `src/lib/api/client.ts`.
 - Public pages read the catalogue in route `loader`s from
-  `src/lib/catalog/catalog.server.ts` (build time only). Screens that depend on
+  `src/lib/catalog/catalog.server.ts` (build time only), then re-read it live in
+  a hydrating `clientLoader` through `src/lib/catalog/live-catalog.ts`: Arzu's
+  changes show at once. Never add a `HydrateFallback` to these routes, it would
+  replace the prerendered HTML. Screens that depend on
   the URL, the session or today's date render after mount, behind a prerendered
   skeleton, and refresh from the API.
 - Admin routes in `src/pages/admin/*` hold only `meta` and a `clientLoader`
@@ -132,7 +135,7 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   call the SMTP inside a booking transaction.
 - Anything that changes a prerendered public page must call
   `Catalog\Publication::request()` inside its transaction: that is what
-  rebuilds the site (see `docs/migration-hostinger.md`, « Publication
+  rebuilds the prerendered HTML the following night (see `docs/migration-hostinger.md`, « Publication
   automatique »). Uploaded files go through `Media\MediaStore` only.
 - `scripts/verify-build.ts` fails the build when a public page stops being
   prerendered or exceeds its JavaScript or image budget (full download,

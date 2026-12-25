@@ -21,6 +21,7 @@ expect_status() {
 
 expect_status 200 /
 expect_status 200 /reservation
+expect_status 200 /sitemap.xml
 expect_status 404 /__controle_deploiement_404__
 expect_status 200 /api/health
 expect_status 403 /api/.env

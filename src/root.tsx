@@ -3,6 +3,7 @@ import '@fontsource/marcellus'
 import './styles.css'
 import { useEffect } from 'react'
 import {
+  type ClientLoaderFunctionArgs,
   isRouteErrorResponse,
   Links,
   Meta,
@@ -20,6 +21,8 @@ import { PublicError } from '@/components/ui/public-error'
 import { SkipLink } from '@/components/ui/skip-link'
 import { countPage } from '@/lib/api/visits'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { liveOr } from '@/lib/catalog/live-catalog'
+import type { PublicCatalog } from '@/lib/catalog/types'
 import { installTargets } from '@/lib/config/pwa'
 import {
   createCatalogPriceRange,
@@ -29,11 +32,10 @@ import { siteConfig } from '@/lib/config/site'
 import PublicNotFound from '@/pages/not-found'
 
 /**
- * La fiche de l'institut (horaires réels, fourchette de prix) est calculée au
- * build, comme le faisait la mise en page racine de la version Next.js.
+ * La fiche de l'institut (horaires réels, fourchette de prix), calculée au
+ * build puis relue en direct.
  */
-export const loader = async () => {
-  const { openingHours, categories } = await loadCatalog()
+const pick = ({ openingHours, categories }: PublicCatalog) => {
   const priceRange = createCatalogPriceRange(
     categories.flatMap(category =>
       category.services
@@ -47,6 +49,24 @@ export const loader = async () => {
     openingHours,
   }
 }
+
+export const loader = async () => pick(await loadCatalog())
+
+export const clientLoader = ({
+  request,
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ReturnType<typeof pick>> =>
+  // L'administration n'affiche rien du catalogue public.
+  new URL(request.url).pathname.startsWith('/admin')
+    ? serverLoader<typeof loader>()
+    : liveOr(pick, () => serverLoader<typeof loader>())
+clientLoader.hydrate = true as const
+
+/**
+ * Une fois par visite suffit. Et une relecture passerait par `serverLoader`,
+ * qui n'a pas de fichier à lire hors des pages prérendues.
+ */
+export const shouldRevalidate = () => false
 
 /**
  * Chrome émet `beforeinstallprompt` dès le chargement, souvent avant

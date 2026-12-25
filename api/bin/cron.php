@@ -6,8 +6,8 @@ declare(strict_types=1);
  * Tâches planifiées, lancées en ligne de commande par les crons de hPanel
  * (jamais par HTTP) :
  *
- *   php api/bin/cron.php publish     toutes les 5 minutes : lance la mise en
- *                                    ligne si le catalogue a changé
+ *   php api/bin/cron.php publish     toutes les 5 minutes : la nuit, relance la
+ *                                    construction des pages si le catalogue a changé
  *   php api/bin/cron.php published   appelé par remote-release.sh après une
  *                                    publication : note l'instant de lecture
  *                                    du catalogue que le site contient
@@ -71,7 +71,7 @@ try {
             break;
         case 'publish':
             $dispatcher = $config->githubDispatchToken === '' ? null : new GithubDispatcher($config->githubDispatchToken, $config->githubRepository);
-            echo Publication::dispatchIfDue($pdo, $dispatcher), "\n";
+            echo Publication::dispatchIfDue($pdo, $dispatcher, $now), "\n";
             break;
         case 'published':
             // Écrit par scripts/package.ts quand le build a lu le catalogue en ligne.

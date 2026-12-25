@@ -85,7 +85,7 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 - [ ] Une fiche de rendez-vous importé, une fiche client (historique, visites), un forfait vendu (séances, échéance).
 - [ ] Créer, modifier, déplacer, annuler un rendez-vous ; une répétition. Les e-mails arrivent chez toi, avec `[Recette → …]` dans l'objet.
 - [ ] Horaires : une fermeture ; elle retire bien les heures du tunnel.
-- [ ] Prestations : modifier un prix, envoyer une photo ; « Le site les montrera dans quelques minutes » s’affiche, puis le site affiche le nouveau prix.
+- [ ] Prestations : modifier un prix, envoyer une photo ; le site affiche le nouveau prix dès qu’on le recharge.
 - [ ] Historique, Fichiers et sauvegardes (un téléchargement de chaque type), E-mails envoyés.
 
 **Administration, avec plusieurs soins**

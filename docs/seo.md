@@ -108,6 +108,12 @@ Le détail de G1 à G4 est dans [ameliorations.md](ameliorations.md).
       (`src/lib/constants/reviews.ts`).
 - [ ] Faire confirmer par Arzu les textes des pages par famille.
 
+## Quand Arzu modifie une prestation
+
+Les visiteurs voient le changement tout de suite et le plan du site suit. Les
+pages complètes que Google lit sont refaites dans la nuit : un prix peut donc y
+avoir une journée de retard, sans conséquence.
+
 ## Journal
 
 ### 25.12.2026

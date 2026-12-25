@@ -22,7 +22,9 @@ production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
 | Méthode et chemin                                                                              | Rôle                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/health`                                                                              | Version publiée, lue par le contrôle de déploiement                                                                                                                                                                                                                                 |
-| `GET /api/public/catalog`                                                                      | Catégories et soins visibles, soins réservables (Realdeals compris), forfaits, horaires, entrées du sitemap, bornes et libellés de réservation. Lu par le build pour prérendre, puis par les pages au chargement                                                                    |
+| `GET /api/public/catalog`                                                                      | Catégories et soins visibles, soins réservables (Realdeals compris), forfaits, horaires, bornes et libellés de réservation. Lu par le build pour prérendre, puis par les pages au chargement                                                                                        |
+| `GET /sitemap.xml`                                                                             | Plan du site, produit à la demande depuis les prestations visibles                                                                                                                                                                                                                  |
+| `GET /prestations/{slug}`                                                                      | Seulement sans page prérendue : la coquille si la prestation existe, sinon 404                                                                                                                                                                                                      |
 | `GET /api/availability?serviceId=&from=YYYY-MM-DD[&realdeals=1]`                               | `{ days }` : trois semaines autour de `from` (une avant, une après), état et créneaux de chaque jour                                                                                                                                                                                |
 | `GET /api/availability/next?serviceId=&from=[&realdeals=1]`                                    | `{ next: { dateKey, slot } \| null }` : le prochain créneau réservable tout de suite                                                                                                                                                                                                |
 | `GET /api/availability[/next]?services=&from=[&vouchers=][&busy=]`                             | Un à trois soins à la suite : `services=id1,id2` dans l'ordre, `vouchers=` ceux pris avec un bon, `busy=<instant>~id1.id2,…` les dates déjà choisies (trois au plus). `/availability` ajoute `visit: { offsets, durationMinutes }`. Requête illisible : `days` vide ou `next: null` |
@@ -128,7 +130,7 @@ chiffres de la semaine) reste dans les modules purs de `src/lib/admin`.
 | `GET` et `POST /api/admin/settings/booking`                               | Les cinq règles de réservation ; le délai doit rester plus court que la période réservable (mois de 28 jours)                                                                                                                                                                                                                      |
 
 Les heures d'ouverture figurent aussi dans les pages prérendues (pied de page,
-JSON-LD) : elles y suivront par la publication automatique (phase 5e). Les
+JSON-LD), qui les relisent en direct. Les
 créneaux proposés, eux, sont toujours calculés en direct.
 
 ### Recherche, fiches et forfaits vendus
@@ -147,9 +149,9 @@ créneaux proposés, eux, sont toujours calculés en direct.
 
 ### Catalogue, fichiers et publication
 
-Chaque écriture de cette section pose une demande de mise en ligne (voir
-[publication automatique](migration-hostinger.md#publication-automatique)) ; les
-lectures renvoient `publication: { state: 'up-to-date' | 'pending' | 'stalled' }`.
+Chaque écriture de cette section se voit aussitôt sur le site, et demande de
+refaire les pages prérendues la nuit suivante (voir
+[publication automatique](migration-hostinger.md#publication-automatique)).
 
 | Méthode et chemin                                                                        | Rôle                                                             |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |

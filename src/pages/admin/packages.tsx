@@ -1,5 +1,4 @@
 import { lazy } from 'react'
-import type { PublicationStatusValue } from '@/components/admin/publication-status'
 import { adminMeta } from '@/lib/admin/meta'
 import { adminGet } from '@/lib/api/admin'
 
@@ -18,7 +17,6 @@ export interface PackagesResponse {
     isArchived: boolean
     openedCount: number
   }>
-  publication: PublicationStatusValue
 }
 
 export const clientLoader = async () =>

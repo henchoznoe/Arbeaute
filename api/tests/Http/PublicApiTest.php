@@ -28,9 +28,40 @@ final class PublicApiTest extends ApiTestCase
         self::assertSame(['svc', 'sourcils'], array_column(self::arrayAt($catalog, 'categories.0.services'), 'id'));
         // Ordre alphabétique français : « Soin éclat » avant « Soin hidden ».
         self::assertSame(['svc', 'hidden', 'sourcils'], array_column(self::arrayAt($catalog, 'bookableServices'), 'id'));
-        self::assertSame(['sourcils', 'svc'], array_column(self::arrayAt($catalog, 'sitemap'), 'slug'));
         self::assertSame(['min' => '2026-08-09', 'max' => '2026-11-09', 'minBookingNoticeLabel' => '12 heures', 'bookingHorizonLabel' => '3 mois', 'customerChangeCutoffLabel' => '24 heures', 'lateRequestsEnabled' => false, 'emailsEnabled' => false], self::at($catalog, 'booking'));
         self::assertSame('Lundi', self::at($catalog, 'openingHours.0.day'));
+    }
+
+    public function testListsTheAddressesOfTheMomentInTheSitemap(): void
+    {
+        $this->service('masque', ['categoryId' => 'cat', 'isVisible' => 0]);
+        $this->insert('service_category', ['id' => 'seule', 'slug' => 'famille-seule', 'name' => 'Seule']);
+        $this->service('unique', ['categoryId' => 'seule']);
+        $response = $this->call('GET', '/sitemap.xml');
+        preg_match_all('#<loc>http://localhost([^<]*)</loc>#', (string) $response->getBody(), $found);
+
+        self::assertStringStartsWith('application/xml', $response->getHeaderLine('Content-Type'));
+        // Une famille d'un seul soin n'a pas de page ; un soin masqué non plus.
+        self::assertSame(['', '/reservation', '/prestations', '/forfaits', '/institut', '/contact', '/prestations/visage', '/prestations/unique', '/prestations/sourcils', '/prestations/svc'], $found[1]);
+        self::assertNotFalse(simplexml_load_string((string) $response->getBody()));
+    }
+
+    public function testOpensAFreshTreatmentPageAndKeepsRealNotFounds(): void
+    {
+        mkdir($this->mediaRoot . '/404', recursive: true);
+        file_put_contents($this->mediaRoot . '/__spa-fallback.html', 'coquille');
+        file_put_contents($this->mediaRoot . '/404/index.html', 'introuvable');
+        $this->service('masque', ['categoryId' => 'cat', 'isVisible' => 0]);
+        $read = function (string $slug): array {
+            $response = $this->call('GET', "/prestations/{$slug}");
+
+            return [$response->getStatusCode(), (string) $response->getBody()];
+        };
+
+        self::assertSame([200, 'coquille'], $read('sourcils'));
+        self::assertSame([200, 'coquille'], $read('visage'));
+        self::assertSame([404, 'introuvable'], $read('masque'));
+        self::assertSame([404, 'introuvable'], $read('inconnu'));
     }
 
     public function testLoadsThreeWeeksAroundTheDisplayedOne(): void

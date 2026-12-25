@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
 import {
+  type ClientLoaderFunctionArgs,
   data,
   type LoaderFunctionArgs,
   type MetaArgs,
@@ -15,6 +16,7 @@ import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
 import { familyContent } from '@/lib/catalog/family-content.server'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
+import { readLiveCatalog } from '@/lib/catalog/live-catalog'
 import {
   buildServiceMetaDescription,
   buildServiceTitle,
@@ -37,8 +39,9 @@ import {
  * d'adresse, `/prestations/…`.
  *
  * Chaque adresse est prérendue depuis le catalogue figé au build
- * (react-router.config.ts) ; une prestation ajoutée dans l'administration
- * déclenche une nouvelle publication, qui crée sa page.
+ * (react-router.config.ts), puis relue en direct. Une prestation ajoutée depuis
+ * n'a pas encore sa page : l'API sert la coquille (`PublicPages.php`), et
+ * `clientLoader` la remplit.
  */
 export const loader = async ({
   params,
@@ -51,6 +54,27 @@ export const loader = async ({
   if (!family) throw data(null, { status: 404 })
   return { family, content: familyContent[slug] ?? null }
 }
+
+export const clientLoader = async ({
+  params,
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ServicePageData | FamilyPageData> => {
+  const slug = params.slug ?? ''
+  const catalog = await readLiveCatalog()
+  if (!catalog) return serverLoader<typeof loader>()
+  const service = findServiceBySlug(catalog.categories, slug)
+  if (service) return service
+  const family = findFamilyBySlug(catalog.categories, slug)
+  if (!family) throw data(null, { status: 404 })
+  // Les textes d'une famille restent hors du JavaScript : ils viennent de la
+  // page prérendue. Une famille toute neuve n'en a pas.
+  const built = await serverLoader<typeof loader>().catch(() => null)
+  return {
+    family,
+    content: built && 'family' in built ? built.content : null,
+  }
+}
+clientLoader.hydrate = true as const
 
 export const meta = ({
   loaderData: found,

@@ -20,7 +20,7 @@ final class AdminCatalogApiTest extends ApiTestCase
 
     public function testManagesCategoriesAndRequestsAPublication(): void
     {
-        self::assertSame('up-to-date', self::str(self::json($this->call('GET', '/api/admin/catalog')), 'publication.state'));
+        self::assertSame(0, $this->rowCount('site_publication', 'requestedAt IS NOT NULL'));
 
         self::assertTrue(self::at(self::json($this->call('POST', '/api/admin/service-categories', ['name' => 'Épilation & cire', 'description' => '', 'color' => '#927B59'])), 'ok'));
         $created = Sql::rows($this->pdo, "SELECT id, slug, color, sortOrder FROM service_category WHERE name = 'Épilation & cire'")[0] ?? [];
@@ -34,7 +34,7 @@ final class AdminCatalogApiTest extends ApiTestCase
         self::assertTrue(self::at(self::json($this->call('POST', "/api/admin/service-categories/{$id}/move", ['direction' => 'up'])), 'ok'));
         $catalog = self::json($this->call('GET', '/api/admin/catalog'));
         self::assertSame(['Cire', 'Visage'], array_column(self::arrayAt($catalog, 'categories'), 'name'));
-        self::assertSame('pending', self::str($catalog, 'publication.state'));
+        self::assertSame(1, $this->rowCount('site_publication', 'requestedAt IS NOT NULL'));
 
         self::assertTrue(self::at(self::json($this->call('POST', "/api/admin/service-categories/{$id}/toggle")), 'ok'));
         self::assertSame(0, Sql::int($this->pdo, 'SELECT isActive FROM service_category WHERE id = ?', [$id]));
@@ -149,7 +149,7 @@ final class AdminCatalogApiTest extends ApiTestCase
         self::assertSame(5, $this->rowCount('audit_event', "entityType = 'PACKAGE'"));
     }
 
-    public function testDispatchesOneBuildPerBurstAndKnowsWhenTheSiteIsUpToDate(): void
+    public function testRebuildsOnceTheFollowingNight(): void
     {
         $dispatcher = new class implements WorkflowDispatcher {
             public int $calls = 0;
@@ -163,35 +163,40 @@ final class AdminCatalogApiTest extends ApiTestCase
                 }
             }
         };
+        // 3 h en Suisse, l'été.
+        $night = new \DateTimeImmutable('2026-08-10T01:00:00Z');
+        $publish = fn (?WorkflowDispatcher $with): string => Publication::dispatchIfDue($this->pdo, $with, $night);
 
-        self::assertSame('Rien à publier.', Publication::dispatchIfDue($this->pdo, $dispatcher));
-        // Les horaires habituels sont dans le pied de page : ils demandent une publication.
+        self::assertSame('Rien à publier.', $publish($dispatcher));
+        // Les horaires habituels sont dans le pied de page : ils demandent une reconstruction.
         $this->call('POST', '/api/admin/weekly-availability', ['dayOfWeek' => 2, 'startTime' => '09:00', 'endTime' => '12:00']);
-        self::assertSame('pending', Publication::status($this->pdo)['state']);
         // Moins de deux minutes : d'autres retouches peuvent suivre.
-        self::assertSame('Rien à publier.', Publication::dispatchIfDue($this->pdo, $dispatcher));
+        self::assertSame('Rien à publier.', $publish($dispatcher));
         $this->ageRequest(3);
-        self::assertStringContainsString('GITHUB_DISPATCH_TOKEN', Publication::dispatchIfDue($this->pdo, null));
+        foreach (['2026-08-10T12:00:00Z', '2026-08-09T23:59:00Z', '2026-08-10T04:00:00Z'] as $day) {
+            self::assertSame('Rien avant cette nuit.', Publication::dispatchIfDue($this->pdo, $dispatcher, new \DateTimeImmutable($day)));
+        }
+        self::assertSame(0, $dispatcher->calls);
+        self::assertStringContainsString('GITHUB_DISPATCH_TOKEN', $publish(null));
 
         $dispatcher->fail = true;
-        self::assertStringContainsString('401', Publication::dispatchIfDue($this->pdo, $dispatcher));
+        self::assertStringContainsString('401', $publish($dispatcher));
         self::assertSame('GitHub a répondu 401', Sql::scalar($this->pdo, "SELECT lastError FROM site_publication WHERE id = 'default'"));
         $dispatcher->fail = false;
-        self::assertSame('Mise en ligne lancée.', Publication::dispatchIfDue($this->pdo, $dispatcher));
-        self::assertSame('Rien à publier.', Publication::dispatchIfDue($this->pdo, $dispatcher));
+        self::assertSame('Mise en ligne lancée.', $publish($dispatcher));
+        self::assertSame('Rien à publier.', $publish($dispatcher));
         self::assertSame(2, $dispatcher->calls);
 
-        // Le build a lu le catalogue après la modification : le site est à jour.
-        $readAt = self::str(self::json($this->call('GET', '/api/public/catalog')), 'generatedAt');
-        Publication::markPublished($this->pdo, $readAt);
-        self::assertSame('up-to-date', Publication::status($this->pdo)['state']);
-        // Une publication plus ancienne n'efface pas ce qui est déjà noté.
-        Publication::markPublished($this->pdo, '2020-01-01 00:00:00.000');
-        self::assertSame('up-to-date', Publication::status($this->pdo)['state']);
+        // Lancé la nuit d'avant et jamais arrivé : il repart.
+        $this->pdo->exec("UPDATE site_publication SET requestedAt = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR, dispatchedAt = UTC_TIMESTAMP(3) - INTERVAL 24 HOUR WHERE id = 'default'");
+        self::assertSame('Mise en ligne lancée.', $publish($dispatcher));
 
-        // Lancé il y a 40 minutes et jamais arrivé : l'écran le signale.
-        $this->pdo->exec("UPDATE site_publication SET publishedAt = UTC_TIMESTAMP(3) - INTERVAL 2 HOUR, requestedAt = UTC_TIMESTAMP(3) - INTERVAL 45 MINUTE, dispatchedAt = UTC_TIMESTAMP(3) - INTERVAL 40 MINUTE WHERE id = 'default'");
-        self::assertSame('stalled', Publication::status($this->pdo)['state']);
+        // Le build a lu le catalogue après la modification : plus rien à faire,
+        // et une publication plus ancienne n'efface pas ce qui est déjà noté.
+        Publication::markPublished($this->pdo, self::str(self::json($this->call('GET', '/api/public/catalog')), 'generatedAt'));
+        Publication::markPublished($this->pdo, '2020-01-01 00:00:00.000');
+        $this->pdo->exec("UPDATE site_publication SET dispatchedAt = UTC_TIMESTAMP(3) - INTERVAL 24 HOUR WHERE id = 'default'");
+        self::assertSame('Rien à publier.', $publish($dispatcher));
     }
 
     /** Recule la dernière demande de `minutes`. */

@@ -110,7 +110,6 @@ export function Footer() {
           ))}
           <InstallAppButton className="px-0 font-normal text-primary-foreground/85" />
         </div>
-        {/* Version et commit injectés par Vite au build (vite.config.ts). */}
         <p className="mt-3 text-sm text-primary-foreground/70">
           © {new Date().getFullYear()} {contact.name}. Créé par{' '}
           <a
@@ -121,7 +120,6 @@ export function Footer() {
           >
             Noé Henchoz
           </a>
-          , v{__APP_VERSION__} {__COMMIT_HASH__}
         </p>
       </div>
     </footer>

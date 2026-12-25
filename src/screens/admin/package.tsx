@@ -8,7 +8,6 @@ import {
 } from '@/components/admin/admin-page'
 import { FileUpload } from '@/components/admin/file-upload'
 import { PackageForm } from '@/components/admin/package-form'
-import { PublicationStatus } from '@/components/admin/publication-status'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { SubmitButton } from '@/components/ui/submit-button'
@@ -17,7 +16,7 @@ import { useRefresh } from '@/lib/api/refresh'
 import type { PackageResponse } from '@/pages/admin/package'
 
 const PackageScreen = () => {
-  const { item, services, publication } = useLoaderData<PackageResponse>()
+  const { item, services } = useLoaderData<PackageResponse>()
   const navigate = useNavigate()
   const router = useRefresh()
   const [searchParams] = useSearchParams()
@@ -52,11 +51,9 @@ const PackageScreen = () => {
         <ErrorNote>{error}</ErrorNote>
       ) : item && searchParams.get('saved') ? (
         <Notice tone="success" className="mt-5">
-          Le forfait est enregistré. Le site le montrera dans quelques minutes.
+          Le forfait est enregistré, et le site est à jour.
         </Notice>
-      ) : (
-        <PublicationStatus status={publication} />
-      )}
+      ) : null}
       <PackageForm
         key={JSON.stringify(item)}
         action={save}

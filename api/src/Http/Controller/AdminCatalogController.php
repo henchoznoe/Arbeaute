@@ -7,7 +7,6 @@ namespace Arbeaute\Http\Controller;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Catalog\AdminCatalog;
 use Arbeaute\Catalog\AdminPackageOffers;
-use Arbeaute\Catalog\Publication;
 use Arbeaute\Database\Sql;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
@@ -25,8 +24,8 @@ use Psr\Http\Message\UploadedFileInterface;
  * photos et formulaires de consentement. Port de `lib/actions/catalog.ts` et
  * du début de `lib/actions/packages.ts`.
  *
- * Les écrans reçoivent l'état de la publication : ce qui change ici n'est
- * visible sur le site qu'après la reconstruction lancée par `cron.php publish`.
+ * Ce qui change ici se voit aussitôt sur le site, qui relit le catalogue ; les
+ * pages prérendues suivent la nuit (`cron.php publish`).
  */
 final readonly class AdminCatalogController
 {
@@ -48,7 +47,7 @@ final readonly class AdminCatalogController
     {
         $pdo = $this->services->pdo();
 
-        return Json::write($response, ['ok' => true, 'categories' => AdminCatalog::overview($pdo), 'publication' => Publication::status($pdo)]);
+        return Json::write($response, ['ok' => true, 'categories' => AdminCatalog::overview($pdo)]);
     }
 
     public function serviceForm(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -69,7 +68,6 @@ final readonly class AdminCatalogController
             'ok' => true,
             'service' => $service,
             'categories' => AdminCatalog::categoryOptions($pdo, false),
-            'publication' => Publication::status($pdo),
         ]);
     }
 
@@ -188,7 +186,7 @@ final readonly class AdminCatalogController
     {
         $pdo = $this->services->pdo();
 
-        return Json::write($response, ['ok' => true, 'packages' => AdminPackageOffers::list($pdo), 'publication' => Publication::status($pdo)]);
+        return Json::write($response, ['ok' => true, 'packages' => AdminPackageOffers::list($pdo)]);
     }
 
     public function packageForm(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -205,7 +203,7 @@ final readonly class AdminCatalogController
             return Json::write($response, ['ok' => false, 'message' => self::GONE], 404);
         }
 
-        return Json::write($response, ['ok' => true, 'item' => $item, 'services' => AdminPackageOffers::serviceOptions($pdo), 'publication' => Publication::status($pdo)]);
+        return Json::write($response, ['ok' => true, 'item' => $item, 'services' => AdminPackageOffers::serviceOptions($pdo)]);
     }
 
     /** @param array<string, string> $args */

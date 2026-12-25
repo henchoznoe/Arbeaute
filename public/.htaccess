@@ -35,6 +35,9 @@ RewriteRule ^api(?:/|$) - [L]
 RewriteRule ^mes-rendez-vous/connexion$ api/index.php [QSA,END]
 RewriteRule (^|/)\. - [F,L]
 
+# Le plan du site suit le catalogue en direct.
+RewriteRule ^sitemap\.xml$ api/index.php [END]
+
 # L'image de partage de la version Next.js avait une adresse générée.
 RewriteRule ^opengraph-image$ /og.jpg [R=301,L]
 
@@ -60,6 +63,11 @@ RewriteRule ^(.+)/$ /$1 [R=301,L,NE]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{DOCUMENT_ROOT}/$1/index.html -f
 RewriteRule ^(.+)$ $1/index.html [END]
+
+# Une prestation ajoutée depuis la dernière nuit n'a pas encore sa page :
+# l'API dit si l'adresse existe, ou répond un vrai 404.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^prestations/[a-z0-9-]+$ api/index.php [END]
 
 # Écrans rendus côté client (réservation, espace client, administration) :
 # la coquille SPA, jamais indexée. Toute autre adresse reste un vrai 404.

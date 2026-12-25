@@ -54,6 +54,9 @@ final class ApplicationFactory
         $visits = new SiteVisitController($services);
 
         $app->get('/mes-rendez-vous/connexion', $customer->signInFromLink(...));
+        // Hors de `/api` aussi : des adresses publiques, confiées par `.htaccess`.
+        $app->get('/sitemap.xml', $public->sitemap(...));
+        $app->get('/prestations/{slug}', $public->treatment(...));
 
         $app->group('/api', static function (RouteCollectorProxy $api) use ($app, $services, $public, $booking, $customer, $admin, $agenda, $settings, $customers, $catalog, $data, $day, $visits): void {
             $api->get('/health', new HealthAction($services->config));

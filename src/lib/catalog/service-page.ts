@@ -8,8 +8,7 @@ import { describeService, PER_MINUTE } from '@/lib/reservation/service-label'
 /**
  * Une prestation retrouvée par son adresse, avec son groupe.
  *
- * Cherchée dans le catalogue figé au build : chaque page soin est prérendue,
- * aucune requête n'a lieu à la visite.
+ * Cherchée dans le catalogue figé au build, puis dans celui du moment.
  */
 
 type CatalogService = CatalogCategory['services'][number]

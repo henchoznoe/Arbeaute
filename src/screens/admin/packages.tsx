@@ -8,7 +8,6 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { OrderButtons } from '@/components/admin/order-buttons'
-import { PublicationStatus } from '@/components/admin/publication-status'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Link } from '@/components/ui/link'
@@ -19,7 +18,7 @@ import { formatPrice } from '@/lib/utils/format'
 import type { PackagesResponse } from '@/pages/admin/packages'
 
 const PackagesScreen = () => {
-  const { packages: items, publication } = useLoaderData<PackagesResponse>()
+  const { packages: items } = useLoaderData<PackagesResponse>()
   const router = useRefresh()
   const [ordering, setOrdering] = useState(false)
 
@@ -38,7 +37,6 @@ const PackagesScreen = () => {
           </Button>
         }
       />
-      <PublicationStatus status={publication} />
       {items.length ? (
         <ul className={`mt-6 ${rowListClass}`}>
           {items.map((item, index) => (

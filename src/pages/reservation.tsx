@@ -7,6 +7,7 @@ import { Skeleton, skeletonKeys } from '@/components/ui/skeleton'
 import { MAIN_CONTENT_ID } from '@/components/ui/skip-link'
 import { apiGet } from '@/lib/api/client'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { readLiveCatalog } from '@/lib/catalog/live-catalog'
 import type { PublicCatalog } from '@/lib/catalog/types'
 import { createPageMetadata } from '@/lib/config/seo'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
@@ -76,7 +77,7 @@ const ReservationPage = () => {
   useEffect(() => {
     let active = true
     void Promise.all([
-      apiGet<PublicCatalog>('/api/public/catalog'),
+      readLiveCatalog(),
       apiGet<{ packages: BookableCustomerPackage[] }>('/api/me/packages'),
     ]).then(([fresh, mine]) => {
       if (!active) return
