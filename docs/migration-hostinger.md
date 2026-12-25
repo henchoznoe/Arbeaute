@@ -8,7 +8,7 @@ Ce qui est décidé :
 
 - **Réécriture complète**, sur le modèle de `Lecaramelartisanal` : React Router v8 + Vite pour les pages prérendues et les écrans client, une API **PHP 8.5 en Slim 4** et **MariaDB**, l'hébergement mutualisé Hostinger ne proposant ni PostgreSQL ni serveur Node persistant ;
 - les e-mails partent par le **SMTP Hostinger** (PHPMailer), Resend est abandonné ;
-- **plus de previews** : CI sur `develop` et sur les PR, déploiement de `main` uniquement ;
+- **plus de previews** : CI sur les PR, déploiement de `main` uniquement ;
 - **plus d'analytics** : seulement Google Search Console ;
 - les pages publiques sont **prérendues depuis le catalogue en base**. Quand Arzu modifie un soin, PHP lance automatiquement le workflow de déploiement ;
 - le code part dans un **nouveau dépôt** sur le GitHub de Noé, qui reste mainteneur. Tout ce qui est hébergé (Hostinger, boîte mail, base) passe au nom d'Arzu ;
@@ -85,7 +85,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 ### Crons (hPanel, en ligne de commande, sans HTTP ni `CRON_SECRET`)
 
 - `0 7 * * *` → `php api/bin/cron.php reminders` ; `0 18 * * 0` → `weekly-digest` (calcul par clés de date locales, comme aujourd'hui) ;
-- `*/5 * * * *` → `outbox` et `publish` (voir rebuild) ;
+- `*/5 * * * *` → `outbox` ; `0 2 * * *` → `publish` (voir rebuild) ;
 - `30 2 * * *` → `backup` : copie SQL compressée, écrite en PHP (l'hébergement désactive `proc_open`, donc pas de `mysqldump`), dans un dossier privé hors `public_html`, avec 14 jours de rotation. Il remplace `scripts/backup-local.sh`, et les sauvegardes Hostinger du plan Premium sont hebdomadaires (à confirmer en phase 0).
 
 ### Rebuild automatique après modification du catalogue
@@ -97,7 +97,7 @@ Les 18 modèles de `prisma/schema.prisma` sont traduits en `api/migrations/0001_
 
 ### CI/CD et versions (repris de Caramel, plus semantic-release)
 
-- `.github/workflows/ci.yml`, sur PR, `develop` et `main` : `pnpm check:com` (biome, knip, typecheck, vitest, build, verify-build), puis `composer check` (lint, PHPStan, PHPUnit contre MariaDB en conteneur), puis la recette Apache + Mailpit (`scripts/smoke.mjs`), puis le test de déploiement/rollback en fixture (`scripts/test-deploy.sh`).
+- `.github/workflows/ci.yml`, sur PR et `main` : `pnpm check:com` (biome, knip, typecheck, vitest, build, verify-build), puis `composer check` (lint, PHPStan, PHPUnit contre MariaDB en conteneur), puis la recette Apache + Mailpit (`scripts/smoke.mjs`), puis le test de déploiement/rollback en fixture (`scripts/test-deploy.sh`).
 - Sur `main` : paquet `dist/hostinger` (statique + `api/` sans dev + migrations), déploiement SSH (`deploy.sh` → `remote-release.sh` : préflight, sauvegarde, **migrations**, publication ordonnée, conservation de `api/.env`, `media/uploads`, `storage/`), contrôle (`check-deployment.sh`), puis **semantic-release** (`.releaserc.json` actuel, PR titles Conventional Commits via `pr-title.yml`).
 - Secrets de l'environnement GitHub `production` : `HOSTINGER_HOST`, `USER`, `SSH_KEY`, `KNOWN_HOSTS`, `DEPLOY_PATH`.
 - Toujours **aucun e2e navigateur** (règle du projet actuel). `smoke.mjs` ne fait que des requêtes HTTP.
@@ -183,7 +183,7 @@ Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/p
 | Fréquence     | Tâche           | Rôle                                                                        |
 | ------------- | --------------- | --------------------------------------------------------------------------- |
 | `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                           |
-| `*/5 * * * *` | `publish`       | La nuit, refait les pages prérendues si le catalogue a changé               |
+| `0 2 * * *`   | `publish`       | La nuit, refait les pages prérendues si le catalogue a changé               |
 | `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant puis la veille (heure UTC : 8 h ou 9 h) |
 | `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                               |
 | `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours                 |
@@ -212,8 +212,9 @@ le build y a mis.
 1. Toute écriture qui se voit sur une page prérendue (groupe, prestation,
    forfait proposé, photo, horaires habituels, règles de réservation) pose
    `site_publication.requestedAt` dans sa transaction.
-2. Le cron hPanel `*/5 * * * *` lance `php <public_html>/api/bin/cron.php publish`.
-   Entre 2 h et 6 h, heure suisse, il appelle `workflow_dispatch` sur `ci.yml`
+2. Le cron hPanel `0 2 * * *` (UTC : 3 h en hiver, 4 h en été) lance
+   `php <public_html>/api/bin/cron.php publish`. La tâche n'agit qu'entre 2 h et
+   6 h, heure suisse : garder l'horaire dans cette plage. Elle appelle `workflow_dispatch` sur `ci.yml`
    (ref `main`) avec `GITHUB_DISPATCH_TOKEN` (`api/.env`, jeton « fine-grained »
    limité au dépôt et à « Actions: write »). Sans jeton, rien n'est lancé et le
    cron le dit.

@@ -6,8 +6,8 @@ declare(strict_types=1);
  * Tâches planifiées, lancées en ligne de commande par les crons de hPanel
  * (jamais par HTTP) :
  *
- *   php api/bin/cron.php publish     toutes les 5 minutes : la nuit, relance la
- *                                    construction des pages si le catalogue a changé
+ *   php api/bin/cron.php publish     une fois par nuit : relance la construction
+ *                                    des pages si le catalogue a changé
  *   php api/bin/cron.php published   appelé par remote-release.sh après une
  *                                    publication : note l'instant de lecture
  *                                    du catalogue que le site contient

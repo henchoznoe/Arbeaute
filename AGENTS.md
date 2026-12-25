@@ -56,7 +56,8 @@ CI (`.github/workflows/ci.yml`) runs the frontend gate, the API gate and the
 smoke checks and the deployment fixture on every PR and push. On `main` it
 then deploys to Hostinger over SSH and runs semantic-release, so
 **PR titles must follow Conventional Commits** (`feat`, `fix`, `chore`, `ci`,
-`docs`, `refactor`, `test`, `perf`). `develop` is the working branch.
+`docs`, `refactor`, `test`, `perf`). Work on a
+branch cut from `main`, merged by PR; `main` is the only long-lived branch.
 
 ### No end-to-end browser tests — do not add any
 

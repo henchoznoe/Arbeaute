@@ -3,7 +3,7 @@ name: Qualité et publication
 on:
   pull_request:
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
