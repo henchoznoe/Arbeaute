@@ -214,10 +214,8 @@ G6, G10 et G12 : [PR 17](https://github.com/henchoznoe/Arbeaute/pull/17).
 - [ ] **G4. Compléter la fiche Google.** Lien de réservation direct, soins et
       prix, photos, réponses aux avis, adresse du site avec `www`.
       **Reporté** : Noé s’en occupe plus tard.
-- [x] **G5. Search Console.** Contrôlée le 25.12.2026 : plan du site lu et
-      renvoyé, rien n'est tombé depuis le 22.12. Titres et textes ajustés aux
-      recherches réelles (« institut de beauté bulle », « epilation homme
-      bulle »). À relire fin janvier.
+- [x] **G5. Search Console.** Premier contrôle fait le 25.12.2026. Le suivi
+      continue dans [seo.md](seo.md).
 
 ### Dans le site
 

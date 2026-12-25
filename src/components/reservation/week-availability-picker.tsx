@@ -94,7 +94,7 @@ export const WeekAvailabilityPicker = ({
   onChangeWeek,
   onFindNext,
   findingNext = false,
-  suggestedTitle = 'Si vous avez le choix',
+  suggestedTitle = 'Heures conseillées',
   onSelectDate,
   onSelectSlot,
   ready,
