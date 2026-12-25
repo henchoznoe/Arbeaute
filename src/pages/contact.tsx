@@ -1,8 +1,10 @@
-import { useLoaderData } from 'react-router'
+import { type ClientLoaderFunctionArgs, useLoaderData } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { liveOr } from '@/lib/catalog/live-catalog'
+import type { PublicCatalog } from '@/lib/catalog/types'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import { summarizeOpeningHours } from '@/lib/reservation/opening-hours'
@@ -17,11 +19,17 @@ export const meta = () =>
 
 /**
  * Les horaires viennent des disponibilités hebdomadaires de l'administration :
- * modifier l'agenda republie la page, sans aucun texte à reprendre.
+ * les modifier suffit, sans aucun texte à reprendre.
  */
-export const loader = async () => ({
-  openingHours: (await loadCatalog()).openingHours,
-})
+const pick = ({ openingHours }: PublicCatalog) => ({ openingHours })
+
+export const loader = async () => pick(await loadCatalog())
+
+export const clientLoader = ({
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ReturnType<typeof pick>> =>
+  liveOr(pick, () => serverLoader<typeof loader>())
+clientLoader.hydrate = true as const
 
 const ContactPage = () => {
   const { openingHours } = useLoaderData<typeof loader>()

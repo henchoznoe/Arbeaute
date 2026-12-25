@@ -183,7 +183,7 @@ Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/p
 | Fréquence     | Tâche           | Rôle                                                                        |
 | ------------- | --------------- | --------------------------------------------------------------------------- |
 | `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                           |
-| `*/5 * * * *` | `publish`       | Lance la mise en ligne après une modification du catalogue                  |
+| `*/5 * * * *` | `publish`       | La nuit, refait les pages prérendues si le catalogue a changé               |
 | `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant puis la veille (heure UTC : 8 h ou 9 h) |
 | `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                               |
 | `30 1 * * *`  | `backup`        | Copie de la base dans `domains/<domaine>/backups`, 14 jours                 |
@@ -194,22 +194,35 @@ Variables à remplir dans `api/.env` : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `M
 
 ## Publication automatique
 
+**Les visiteurs n'attendent rien.** Les pages publiques sont prérendues, puis
+relisent `/api/public/catalog` à l'arrivée (`src/lib/catalog/live-catalog.ts`,
+`clientLoader` de chaque page) : une modification d'Arzu s'y voit dès
+l'enregistrement. Si l'API ne répond pas en cinq secondes, la page garde ce que
+le build y a mis.
+
+- Une prestation ajoutée dans la journée n'a pas encore de page prérendue :
+  `.htaccess` confie son adresse à l'API, qui sert la coquille si elle existe,
+  un vrai 404 sinon.
+- Une prestation masquée affiche « Cette page n'existe pas » tout de suite ; le
+  serveur ne répond 404 qu'après la nuit.
+- `/sitemap.xml` est produit par l'API, toujours à jour.
+
+**Les pages que Google lit sont refaites la nuit**, si quelque chose a changé :
+
 1. Toute écriture qui se voit sur une page prérendue (groupe, prestation,
    forfait proposé, photo, horaires habituels, règles de réservation) pose
    `site_publication.requestedAt` dans sa transaction.
 2. Le cron hPanel `*/5 * * * *` lance `php <public_html>/api/bin/cron.php publish`.
-   Si une demande a plus de deux minutes et n'a pas encore été envoyée, il
-   appelle `workflow_dispatch` sur `ci.yml` (ref `main`) avec
-   `GITHUB_DISPATCH_TOKEN` (`api/.env`, jeton « fine-grained » limité au dépôt
-   et à « Actions: write »). Sans jeton, rien n'est lancé et le cron le dit.
+   Entre 2 h et 6 h, heure suisse, il appelle `workflow_dispatch` sur `ci.yml`
+   (ref `main`) avec `GITHUB_DISPATCH_TOKEN` (`api/.env`, jeton « fine-grained »
+   limité au dépôt et à « Actions: write »). Sans jeton, rien n'est lancé et le
+   cron le dit.
 3. Le build lit `/api/public/catalog` (variable de dépôt `CATALOG_FROM_API=true`),
    dont `generatedAt` est écrit par `scripts/package.ts` dans
    `api/catalog-version.txt` (refusé en HTTP par `api/.htaccess`).
-4. Après publication, `remote-release.sh` lance `cron.php published` : le site
-   est « à jour » quand l'instant de lecture du catalogue n'est pas antérieur
-   à la dernière demande. Un build lancé depuis plus de 30 minutes sans arriver
-   est signalé à l'écran ; il n'est pas relancé automatiquement (coût en
-   minutes GitHub), la modification suivante le relance.
+4. Après publication, `remote-release.sh` lance `cron.php published`. Un build
+   lancé et jamais arrivé repart la nuit suivante ; GitHub prévient Noé d'un
+   échec par e-mail.
 
 À vérifier en recette (phase 8) : GD avec WebP dans le PHP de Hostinger
 (`php -r 'var_dump(function_exists("imagewebp"));'`), sinon l'envoi d'une photo

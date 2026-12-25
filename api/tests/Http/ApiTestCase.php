@@ -88,7 +88,7 @@ abstract class ApiTestCase extends DatabaseTestCase
     protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5', array $files = []): ResponseInterface
     {
         $pdo = $this->pdo;
-        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mailHost: $this->mailHost, mediaRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier, $this->mailer);
+        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mailHost: $this->mailHost, mediaRoot: $this->mediaRoot, webRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier, $this->mailer);
         $request = (new ServerRequestFactory())->createServerRequest($method, 'http://www.arbeaute-bulle.test' . $uri, ['REMOTE_ADDR' => $ip])
             ->withHeader('Host', 'www.arbeaute-bulle.test')
             ->withCookieParams($this->cookies);

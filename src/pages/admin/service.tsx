@@ -1,6 +1,5 @@
 import { lazy } from 'react'
 import type { ClientLoaderFunctionArgs } from 'react-router'
-import type { PublicationStatusValue } from '@/components/admin/publication-status'
 import { adminMeta } from '@/lib/admin/meta'
 import { adminGet } from '@/lib/api/admin'
 
@@ -31,7 +30,6 @@ export interface AdminService {
 export interface ServiceResponse {
   service: AdminService | null
   categories: Array<{ id: string; name: string }>
-  publication?: PublicationStatusValue
 }
 
 export const clientLoader = async ({ params }: ClientLoaderFunctionArgs) =>

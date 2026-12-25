@@ -13,6 +13,9 @@ const expectations = [
   // Demandée d'office par les navigateurs et par Google.
   ['/favicon.ico', 200],
   ['/api/health', 200],
+  // Répondus par l'API : ni page ni fichier à ces adresses.
+  ['/sitemap.xml', 200],
+  ['/prestations/soin-inconnu', 404],
   ['/api/inconnue', 404],
   ['/api/vendor/autoload.php', 403],
   ['/api/.env', 403],

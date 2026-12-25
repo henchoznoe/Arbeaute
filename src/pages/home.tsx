@@ -1,4 +1,4 @@
-import { useLoaderData } from 'react-router'
+import { type ClientLoaderFunctionArgs, useLoaderData } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
 import { CategoryIndex } from '@/components/sections/category-index'
 import { GoogleReviews } from '@/components/sections/google-reviews'
@@ -8,14 +8,24 @@ import { VeraRecommendation } from '@/components/sections/vera-recommendation'
 import { JsonLd } from '@/components/seo/json-ld'
 import { Link } from '@/components/ui/link'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { liveOr } from '@/lib/catalog/live-catalog'
+import type { PublicCatalog } from '@/lib/catalog/types'
 import { createPageMetadata, createWebsiteJsonLd } from '@/lib/config/seo'
 import { siteConfig } from '@/lib/config/site'
 import { bio, contact } from '@/lib/constants/contact'
 
-export const loader = async () => {
-  const { categories, packages } = await loadCatalog()
-  return { categories, packages }
-}
+const pick = ({ categories, packages }: PublicCatalog) => ({
+  categories,
+  packages,
+})
+
+export const loader = async () => pick(await loadCatalog())
+
+export const clientLoader = ({
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ReturnType<typeof pick>> =>
+  liveOr(pick, () => serverLoader<typeof loader>())
+clientLoader.hydrate = true as const
 
 export const meta = () =>
   createPageMetadata({

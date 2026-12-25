@@ -1,14 +1,13 @@
 import { Plus } from 'lucide-react'
 import { useLoaderData } from 'react-router'
 import { AdminPage, AdminPageHeader } from '@/components/admin/admin-page'
-import { PublicationStatus } from '@/components/admin/publication-status'
 import { ServiceCatalogManager } from '@/components/admin/service-catalog-manager'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
 import type { CatalogResponse } from '@/pages/admin/services'
 
 const ServicesScreen = () => {
-  const { categories, publication } = useLoaderData<CatalogResponse>()
+  const { categories } = useLoaderData<CatalogResponse>()
   return (
     <AdminPage>
       <AdminPageHeader
@@ -23,7 +22,6 @@ const ServicesScreen = () => {
           </Button>
         }
       />
-      <PublicationStatus status={publication} />
       <ServiceCatalogManager categories={categories} />
     </AdminPage>
   )

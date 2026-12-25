@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Arbeaute\Catalog;
 
-use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use Throwable;
 
 /**
- * La publication automatique du site. Les pages publiques sont prérendues
- * depuis le catalogue : une modification qui s'y voit (soin, groupe, forfait,
- * horaires habituels, règles affichées) pose une demande, et `cron.php publish`
- * lance le workflow de déploiement de GitHub.
+ * La reconstruction des pages prérendues, celles que Google lit. Les visiteurs
+ * ne l'attendent pas : leur navigateur relit le catalogue en direct. Une
+ * modification qui se voit sur ces pages (soin, groupe, forfait, horaires
+ * habituels, règles affichées) pose une demande, et `cron.php publish` lance la
+ * nuit suivante le workflow de déploiement de GitHub.
  *
  * Toutes les heures viennent de MariaDB (`UTC_TIMESTAMP(3)`) : la demande,
  * l'envoi et l'instant de lecture du catalogue se comparent sur une seule
@@ -23,8 +25,10 @@ final class Publication
 {
     /** Délai de regroupement : une série de retouches part en un seul build. */
     public const int QUIET_SECONDS = 120;
-    /** Au-delà, un build lancé et jamais arrivé est signalé comme échoué. */
-    public const int STALE_MINUTES = 30;
+    /** Heures suisses où un build peut partir : de 2 h à 6 h. */
+    private const array NIGHT_HOURS = [2, 3, 4, 5];
+    /** Un build lancé et jamais arrivé repart la nuit d'après, pas la même. */
+    private const int RETRY_HOURS = 12;
 
     /** À appeler dans la transaction de la modification, pour qu'elles valent ensemble. */
     public static function request(PDO $pdo): void
@@ -41,43 +45,24 @@ final class Publication
     }
 
     /**
-     * L'état affiché dans l'administration :
-     * - `up-to-date` : le site en ligne contient la dernière modification ;
-     * - `pending` : un build est attendu ou en cours ;
-     * - `stalled` : lancé il y a plus de 30 minutes sans arriver.
-     *
-     * @return array{state: string}
-     */
-    public static function status(PDO $pdo): array
-    {
-        $row = Sql::rows(
-            $pdo,
-            "SELECT requestedAt IS NOT NULL AND (publishedAt IS NULL OR publishedAt < requestedAt) AS pending,
-                    dispatchedAt IS NOT NULL AND dispatchedAt >= requestedAt AND dispatchedAt < UTC_TIMESTAMP(3) - INTERVAL ? MINUTE AS stalled
-             FROM site_publication WHERE id = 'default'",
-            [self::STALE_MINUTES],
-        )[0] ?? null;
-        if ($row === null || !Row::bool($row, 'pending')) {
-            return ['state' => 'up-to-date'];
-        }
-
-        return ['state' => Row::bool($row, 'stalled') ? 'stalled' : 'pending'];
-    }
-
-    /**
-     * Lance le build si une demande est plus récente que le dernier envoi et
-     * que plus rien n'a bougé depuis `QUIET_SECONDS`. Renvoie ce qui s'est passé,
+     * La nuit, lance le build si une demande n'est pas encore en ligne et que
+     * plus rien n'a bougé depuis `QUIET_SECONDS`. Renvoie ce qui s'est passé,
      * pour le journal du cron.
+     *
+     * @phpstan-impure
      */
-    public static function dispatchIfDue(PDO $pdo, ?WorkflowDispatcher $dispatcher): string
+    public static function dispatchIfDue(PDO $pdo, ?WorkflowDispatcher $dispatcher, DateTimeImmutable $now): string
     {
+        if (!in_array((int) $now->setTimezone(new DateTimeZone('Europe/Zurich'))->format('G'), self::NIGHT_HOURS, true)) {
+            return 'Rien avant cette nuit.';
+        }
         $due = Sql::rows(
             $pdo,
             "SELECT 1 FROM site_publication WHERE id = 'default' AND requestedAt IS NOT NULL
                AND (publishedAt IS NULL OR publishedAt < requestedAt)
-               AND (dispatchedAt IS NULL OR dispatchedAt < requestedAt)
+               AND (dispatchedAt IS NULL OR dispatchedAt < requestedAt OR dispatchedAt < UTC_TIMESTAMP(3) - INTERVAL ? HOUR)
                AND requestedAt <= UTC_TIMESTAMP(3) - INTERVAL ? SECOND",
-            [self::QUIET_SECONDS],
+            [self::RETRY_HOURS, self::QUIET_SECONDS],
         );
         if ($due === []) {
             return 'Rien à publier.';

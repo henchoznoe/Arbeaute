@@ -1,6 +1,8 @@
-import { useLoaderData } from 'react-router'
+import { type ClientLoaderFunctionArgs, useLoaderData } from 'react-router'
 import { LegalLayout } from '@/components/legal/legal-layout'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { liveOr } from '@/lib/catalog/live-catalog'
+import type { PublicCatalog } from '@/lib/catalog/types'
 import { LEGAL_LAST_UPDATED, VAT_REGISTERED } from '@/lib/config/legal'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
@@ -14,11 +16,19 @@ export const meta = () =>
   })
 
 /**
- * Les deux bornes variables viennent des réglages, figés au build et
- * republiés à chaque modification. Le délai de changement, lui, est fixe :
+ * Les deux bornes variables viennent des réglages, relus à chaque
+ * visite. Le délai de changement, lui, est fixe :
  * une promesse déjà lue ne doit jamais changer ensuite.
  */
-export const loader = async () => (await loadCatalog()).booking
+const pick = ({ booking }: PublicCatalog) => booking
+
+export const loader = async () => pick(await loadCatalog())
+
+export const clientLoader = ({
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ReturnType<typeof pick>> =>
+  liveOr(pick, () => serverLoader<typeof loader>())
+clientLoader.hydrate = true as const
 
 const TermsPage = () => {
   const {

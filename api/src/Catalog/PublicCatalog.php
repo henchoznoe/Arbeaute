@@ -6,7 +6,6 @@ namespace Arbeaute\Catalog;
 
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
-use Arbeaute\Reservation\LocalTime;
 use PDO;
 
 /**
@@ -106,25 +105,6 @@ final class PublicCatalog
         }
 
         return $result;
-    }
-
-    /**
-     * Les pages soins du sitemap, avec leur vraie date d'édition : Google
-     * demande que `lastmod` corresponde à un changement réel.
-     *
-     * @return list<array{slug: string, lastModified: string}>
-     */
-    public static function sitemapEntries(PDO $pdo): array
-    {
-        return array_map(static fn (array $row): array => [
-            'slug' => Row::string($row, 'slug'),
-            'lastModified' => LocalTime::toIso(LocalTime::fromDatabase(Row::string($row, 'lastModified'))),
-        ], Sql::rows(
-            $pdo,
-            'SELECT s.slug, GREATEST(s.updatedAt, c.updatedAt) AS lastModified
-               FROM service s JOIN service_category c ON c.id = s.categoryId
-              WHERE s.isVisible = 1 AND s.isArchived = 0 AND c.isActive = 1 ORDER BY s.slug',
-        ));
     }
 
     /**

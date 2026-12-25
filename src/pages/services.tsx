@@ -1,8 +1,10 @@
-import { useLoaderData } from 'react-router'
+import { type ClientLoaderFunctionArgs, useLoaderData } from 'react-router'
 import { PublicShell } from '@/components/layout/public-shell'
 import { ServiceCatalog } from '@/components/sections/service-catalog'
 import { Button } from '@/components/ui/button'
 import { loadCatalog } from '@/lib/catalog/catalog.server'
+import { liveOr } from '@/lib/catalog/live-catalog'
+import type { PublicCatalog } from '@/lib/catalog/types'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 
@@ -14,9 +16,15 @@ export const meta = () =>
     path: '/prestations',
   })
 
-export const loader = async () => ({
-  categories: (await loadCatalog()).categories,
-})
+const pick = ({ categories }: PublicCatalog) => ({ categories })
+
+export const loader = async () => pick(await loadCatalog())
+
+export const clientLoader = ({
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<ReturnType<typeof pick>> =>
+  liveOr(pick, () => serverLoader<typeof loader>())
+clientLoader.hydrate = true as const
 
 const ServicesPage = () => {
   const { categories } = useLoaderData<typeof loader>()

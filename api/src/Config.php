@@ -43,6 +43,8 @@ final readonly class Config
          * adresse, jamais aux vraies clientes. Vide en production.
          */
         public string $mailRedirectTo = '',
+        /** `public_html` ; vide : le dossier au-dessus de l'API. */
+        public string $webRoot = '',
     ) {
     }
 
@@ -90,6 +92,12 @@ final readonly class Config
     public function mediaDirectory(): string
     {
         return $this->mediaRoot !== '' ? rtrim($this->mediaRoot, '/') : dirname(__DIR__, 2) . '/media/uploads';
+    }
+
+    /** La racine du site, où vivent les pages prérendues. */
+    public function webDirectory(): string
+    {
+        return $this->webRoot !== '' ? rtrim($this->webRoot, '/') : dirname(__DIR__, 2);
     }
 
     public function emailsEnabled(): bool

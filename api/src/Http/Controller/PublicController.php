@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Catalog\PublicCatalog;
+use Arbeaute\Catalog\PublicPages;
 use Arbeaute\Catalog\Publication;
 use Arbeaute\Database\Sql;
 use Arbeaute\Http\ClientIp;
@@ -64,7 +65,6 @@ final readonly class PublicController
             'bookableServices' => PublicCatalog::bookableServices($pdo),
             'packages' => PublicCatalog::packages($pdo),
             'openingHours' => OpeningHours::load($pdo),
-            'sitemap' => PublicCatalog::sitemapEntries($pdo),
             'booking' => [
                 'min' => $limits['min'],
                 'max' => $limits['max'],
@@ -75,6 +75,29 @@ final readonly class PublicController
                 'emailsEnabled' => $this->services->config->emailsEnabled(),
             ],
         ]);
+    }
+
+    /** `/sitemap.xml`, à jour dès qu'une prestation change. */
+    public function sitemap(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $response->getBody()->write(PublicPages::sitemap($this->services->pdo(), $this->services->config->siteOrigin));
+
+        return $response->withHeader('Content-Type', 'application/xml; charset=utf-8');
+    }
+
+    /**
+     * `/prestations/…` sans page prérendue (voir `public/.htaccess`) : une
+     * prestation ajoutée depuis la dernière nuit reçoit la coquille, que le
+     * navigateur remplit ; toute autre adresse reste un vrai 404.
+     *
+     * @param array<string, string> $args
+     */
+    public function treatment(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $exists = isset(PublicPages::treatments($this->services->pdo())[$args['slug'] ?? '']);
+        $response->getBody()->write((string) file_get_contents($this->services->config->webDirectory() . ($exists ? '/__spa-fallback.html' : '/404/index.html')));
+
+        return $response->withStatus($exists ? 200 : 404)->withHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
     /**

@@ -10,7 +10,6 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { FileUpload } from '@/components/admin/file-upload'
-import { PublicationStatus } from '@/components/admin/publication-status'
 import { ServiceForm } from '@/components/admin/service-form'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -25,7 +24,7 @@ import { useRefresh } from '@/lib/api/refresh'
 import type { ServiceResponse } from '@/pages/admin/service'
 
 const ServiceScreen = () => {
-  const { service, categories, publication } = useLoaderData<ServiceResponse>()
+  const { service, categories } = useLoaderData<ServiceResponse>()
   const navigate = useNavigate()
   const router = useRefresh()
   const [searchParams] = useSearchParams()
@@ -89,12 +88,9 @@ const ServiceScreen = () => {
         <ErrorNote>{error}</ErrorNote>
       ) : service && searchParams.get('saved') ? (
         <Notice tone="success" className="mt-5">
-          La prestation est enregistrée. Le site la montrera dans quelques
-          minutes.
+          La prestation est enregistrée, et le site est à jour.
         </Notice>
-      ) : (
-        <PublicationStatus status={publication} />
-      )}
+      ) : null}
 
       {/* La clé recrée le formulaire avec les valeurs relues après l'enregistrement. */}
       <ServiceForm
