@@ -21,4 +21,4 @@ Contrôles : `pnpm check:com` (frontend) et `pnpm api:check` (API, dans Docker).
 
 ## Branches
 
-On travaille sur `develop`. Les titres de PR suivent Conventional Commits (`feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `test`, `perf`). Une fusion dans `main` publie en production.
+On travaille sur une branche partie de `main`, fusionnée par une PR. Les titres de PR suivent Conventional Commits (`feat`, `fix`, `chore`, `ci`, `docs`, `refactor`, `test`, `perf`). Une fusion dans `main` publie en production.
