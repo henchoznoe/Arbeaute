@@ -19,8 +19,7 @@ export const loader = async () => {
 
 export const meta = () =>
   createPageMetadata({
-    title: 'Arbeauté | Soins esthétiques à Bulle',
-    absoluteTitle: true,
+    title: 'Institut de beauté à Bulle',
     description: siteConfig.description,
     path: '/',
   })

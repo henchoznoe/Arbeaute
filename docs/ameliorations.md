@@ -214,9 +214,8 @@ G6, G10 et G12 : [PR 17](https://github.com/henchoznoe/Arbeaute/pull/17).
 - [ ] **G4. Compléter la fiche Google.** Lien de réservation direct, soins et
       prix, photos, réponses aux avis, adresse du site avec `www`.
       **Reporté** : Noé s’en occupe plus tard.
-- [ ] **G5. Search Console.** _À vérifier._ Contrôler que le site y est, que le
-      plan du site est lu et que rien n'est tombé depuis le changement du 22.12.
-      **Reporté** : Noé s’en occupe plus tard.
+- [x] **G5. Search Console.** Premier contrôle fait le 25.12.2026. Le suivi
+      continue dans [seo.md](seo.md).
 
 ### Dans le site
 

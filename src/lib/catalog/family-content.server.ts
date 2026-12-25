@@ -20,7 +20,7 @@ const PEELING_AND_LASER_CARE =
 
 export const familyContent: Record<string, FamilyContent> = {
   'epilation-laser': {
-    title: 'Épilation laser à Bulle',
+    title: 'Épilation laser à Bulle, femme et homme',
     description:
       'Épilation laser à Bulle : visage, aisselles, maillot, jambes, dos, torse. Prix par zone, nombre de séances, préparation. Réservation en ligne.',
     intro: [
@@ -49,6 +49,16 @@ export const familyContent: Record<string, FamilyContent> = {
           'À l’automne, si possible. Il faut éviter le soleil avant et après chaque séance, et l’essentiel sera fait avant l’été.',
       },
       {
+        question: 'Est-ce une épilation définitive ?',
+        answer:
+          'C’est une réduction durable, pas une promesse de zéro poil. Ceux qui reviennent sont plus fins, et une séance d’entretien de temps en temps peut être utile.',
+      },
+      {
+        question: 'Est-ce aussi pour les hommes ?',
+        answer:
+          'Oui. Le dos et le torse se réservent en ligne, comme les autres zones.',
+      },
+      {
         question: 'Est-ce possible pour tout le monde ?',
         answer:
           'Non. Enceinte, sous traitement ou avec une peau bronzée, appelez Arzu avant de réserver.',
@@ -56,7 +66,7 @@ export const familyContent: Record<string, FamilyContent> = {
     ],
   },
   'laser-erbium': {
-    title: 'Laser Erbium à Bulle',
+    title: 'Laser Erbium à Bulle : rides, taches, cicatrices',
     description:
       'Laser Erbium non ablatif à Bulle contre les rides, les taches et les cicatrices : prix par zone, nombre de séances et soins d’après. Réservation en ligne.',
     intro: [
