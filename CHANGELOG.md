@@ -1,3 +1,9 @@
+# [1.13.0](https://github.com/henchoznoe/Arbeaute/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+### Features
+
+* **seo:** titres et textes ajustés aux recherches réelles ([ec4c877](https://github.com/henchoznoe/Arbeaute/commit/ec4c87797e100478428297a5fe7e59334e84603a))
+
 # [1.12.0](https://github.com/henchoznoe/Arbeaute/compare/v1.11.0...v1.12.0) (2026-12-24)
 
 ### Bug Fixes
