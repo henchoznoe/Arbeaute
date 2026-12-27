@@ -41,6 +41,10 @@ RewriteRule ^sitemap\.xml$ api/index.php [END]
 # L'image de partage de la version Next.js avait une adresse générée.
 RewriteRule ^opengraph-image$ /og.jpg [R=301,L]
 
+# Pages d'un site plus ancien, que Google connaît encore.
+RewriteRule ^about/?$ /institut [R=301,L]
+RewriteRule ^services/?$ /prestations [R=301,L]
+
 # Deux soins dont l'adresse a changé (migration 0011). La condition attend la
 # page publiée : pendant une mise en ligne, l'ancienne répond encore.
 RewriteCond %{DOCUMENT_ROOT}/prestations/endospheres-corps-visage/index.html -f

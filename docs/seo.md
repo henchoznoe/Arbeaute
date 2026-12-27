@@ -35,6 +35,7 @@ Trois mois glissants. La Search Console a un à deux jours de retard.
 | Contrôle   | Indexées | Non indexées | Dont « détectée, non indexée » | Adresses au plan du site |
 | ---------- | -------- | ------------ | ------------------------------ | ------------------------ |
 | 25.12.2026 | 29       | 25           | 17                             | 51                       |
+| 27.12.2026 | 40       | 24           | 15                             | 51                       |
 
 ### Recherches suivies
 
@@ -59,15 +60,15 @@ Position moyenne, affichages entre parenthèses.
 
 Indexation demandée le 25.12.2026 pour les sept.
 
-| Page                               | 25.12.2026 |
-| ---------------------------------- | ---------- |
-| `/prestations/laser-erbium`        | indexée    |
-| `/prestations/soins-visage`        | indexée    |
-| `/prestations/endospheres-therapy` | indexée    |
-| `/prestations/epilation-laser`     | pas encore |
-| `/prestations/onglerie`            | pas encore |
-| `/prestations/sourcils-cils`       | pas encore |
-| `/prestations/epilation-au-fil`    | pas encore |
+| Page                               | 25.12.2026 | 27.12.2026 |
+| ---------------------------------- | ---------- | ---------- |
+| `/prestations/laser-erbium`        | indexée    | indexée    |
+| `/prestations/soins-visage`        | indexée    | indexée    |
+| `/prestations/endospheres-therapy` | indexée    | indexée    |
+| `/prestations/epilation-laser`     | pas encore | indexée    |
+| `/prestations/onglerie`            | pas encore | indexée    |
+| `/prestations/sourcils-cils`       | pas encore | indexée    |
+| `/prestations/epilation-au-fil`    | pas encore | indexée    |
 
 ## Ce qui n'est pas un problème
 
@@ -78,6 +79,10 @@ Indexation demandée le 25.12.2026 pour les sept.
   adresses, redirigées exprès.
 - **« Exclue par la balise noindex »** : normal pour les pages privées. À
   regarder seulement si une page du plan du site y figure.
+- **« Explorée, non indexée » sur `favicon.ico`** : c'est une icône, pas une
+  page.
+- **`/docs/consentement-laser.pdf` en 404** : document d'un ancien site, sans
+  équivalent aujourd'hui. Google finira par l'oublier.
 - **Recherches de soins que l'institut ne propose pas** (hydrafacial,
   microneedling, radiofréquence, mésothérapie…) : ne pas écrire de texte pour
   les attirer.
@@ -99,7 +104,10 @@ Indexation demandée le 25.12.2026 pour les sept.
 
 Le détail de G1 à G4 est dans [ameliorations.md](ameliorations.md).
 
-- [ ] Vérifier que les quatre pages « pas encore » sont indexées.
+- [x] Vérifier que les quatre pages « pas encore » sont indexées.
+- [ ] Une fois la PR des anciennes adresses en ligne : « Valider la correction »
+      dans le motif « Introuvable (404) ».
+- [ ] Faire confirmer par Arzu la réponse sur l'acné (page Laser Erbium).
 - [ ] Fiche Google (G1, G4) : corriger les horaires, et mettre l'adresse
       `https://www.arbeaute-bulle.ch`. L'adresse sans `www` reçoit encore
       113 clics en trois mois, sans doute depuis la fiche.
@@ -115,6 +123,19 @@ pages complètes que Google lit sont refaites dans la nuit : un prix peut donc y
 avoir une journée de retard, sans conséquence.
 
 ## Journal
+
+### 27.12.2026
+
+- Mail de Google : une page « Introuvable (404) », `/services`. C'est l'adresse
+  d'un site plus ancien. `/about` était dans le même cas (16 clics et
+  315 affichages en 16 mois). Les deux redirigent maintenant, vers
+  `/prestations` et `/institut`.
+- Les autres motifs sont normaux : redirections voulues, et 15 pages de soins ou
+  de forfaits que Google connaît mais n'a pas encore lues.
+- 11 pages indexées de plus en deux jours, dont les sept pages par famille.
+- Recherches sur le laser et l'acné vues cette semaine, au-delà de la
+  60e place : une question ajoutée à la page Laser Erbium. Les titres changés le
+  25.12 ne bougent pas, il est trop tôt pour les juger.
 
 ### 25.12.2026
 

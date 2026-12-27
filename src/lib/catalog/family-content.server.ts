@@ -68,7 +68,7 @@ export const familyContent: Record<string, FamilyContent> = {
   'laser-erbium': {
     title: 'Laser Erbium à Bulle : rides, taches, cicatrices',
     description:
-      'Laser Erbium non ablatif à Bulle contre les rides, les taches et les cicatrices : prix par zone, nombre de séances et soins d’après. Réservation en ligne.',
+      'Laser Erbium non ablatif à Bulle contre les rides, les taches et les cicatrices d’acné : prix par zone, nombre de séances et suites. Réservation en ligne.',
     intro: [
       'Le laser Erbium non ablatif stimule le renouvellement de la peau sans l’ouvrir. On le choisit pour les rides, les cicatrices d’acné, les taches, les pores visibles ou les vergetures.',
       'Le prix dépend de la surface : une petite zone comme le contour de la bouche, le visage, le visage avec le cou et le décolleté, ou une grande zone comme le ventre.',
@@ -82,6 +82,11 @@ export const familyContent: Record<string, FamilyContent> = {
       {
         question: 'À quoi ressemble la peau après ?',
         answer: `Une rougeur et une peau sèche sont habituelles quelques jours. ${PEELING_AND_LASER_CARE}`,
+      },
+      {
+        question: 'Est-ce utile contre l’acné ?',
+        answer:
+          'Le laser Erbium se choisit pour les cicatrices que l’acné a laissées. Si vous avez encore des boutons, appelez Arzu avant de réserver.',
       },
       {
         question: 'Laser Erbium ou peeling ?',
