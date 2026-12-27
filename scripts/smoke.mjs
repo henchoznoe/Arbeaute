@@ -8,6 +8,9 @@ const expectations = [
   ['/404', 200],
   ['/index.html', 301, '/'],
   ['/page-inconnue', 404],
+  // Adresses d'un ancien site, encore connues de Google.
+  ['/about', 301, '/institut'],
+  ['/services', 301, '/prestations'],
   ['/reservation', 200],
   ['/admin', 200],
   // Demandée d'office par les navigateurs et par Google.
