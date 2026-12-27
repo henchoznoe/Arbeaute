@@ -1,3 +1,9 @@
+## [1.14.1](https://github.com/henchoznoe/Arbeaute/compare/v1.14.0...v1.14.1) (2026-12-27)
+
+### Bug Fixes
+
+* rediriger les anciennes adresses que Google trouve en 404 ([7d136cb](https://github.com/henchoznoe/Arbeaute/commit/7d136cbed0a0bf737d86a99ddf5f7665a8026e74))
+
 # [1.14.0](https://github.com/henchoznoe/Arbeaute/compare/v1.13.0...v1.14.0) (2026-12-25)
 
 ### Features
