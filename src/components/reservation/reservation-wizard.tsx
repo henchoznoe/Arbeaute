@@ -21,6 +21,7 @@ import {
   type DetailsStage,
   ReviewFields,
 } from '@/components/reservation/customer-fields'
+import { SeveralVisitsNotice } from '@/components/reservation/several-visits-notice'
 import { useVisitCalendar } from '@/components/reservation/use-visit-calendar'
 import {
   chosenServices,
@@ -654,7 +655,12 @@ export const ReservationWizard = ({
       <div className="mt-8 sm:mt-10">
         {step === STEPS.service ? (
           <>
-            {choosingFamily && !keepsDate ? notice : null}
+            {choosingFamily && !keepsDate ? (
+              <>
+                {notice}
+                <SeveralVisitsNotice />
+              </>
+            ) : null}
             {keepsDate && (choosingFamily || catalogQuery) ? (
               <BackButton onClick={() => goToStep(STEPS.slot)}>
                 Revenir au calendrier
@@ -763,6 +769,8 @@ export const ReservationWizard = ({
 
         {step === STEPS.slot && selectedService ? (
           <>
+            {/* Un lien « Réserver » d'un soin arrive directement ici. */}
+            {several || severalDates ? null : <SeveralVisitsNotice />}
             {newDate ? (
               <BackButton onClick={dropCurrentDate}>
                 Ne pas ajouter cette date

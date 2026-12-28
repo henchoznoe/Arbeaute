@@ -157,8 +157,8 @@ const PrivacyPage = () => (
       </p>
       <p>
         Votre navigateur peut par ailleurs mémoriser localement que vous avez
-        écarté la proposition d’installer le site en application. Cette
-        information ne quitte jamais votre appareil.
+        écarté une annonce ou la proposition d’installer le site en application.
+        Cette information ne quitte jamais votre appareil.
       </p>
     </section>
 
