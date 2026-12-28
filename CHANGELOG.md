@@ -1,3 +1,9 @@
+# [1.15.0](https://github.com/henchoznoe/Arbeaute/compare/v1.14.1...v1.15.0) (2026-12-28)
+
+### Features
+
+* annoncer la réservation de plusieurs rendez-vous en une fois ([c5a2aa0](https://github.com/henchoznoe/Arbeaute/commit/c5a2aa036aba68b0fb6c1c78c042e8081bceb8f9))
+
 ## [1.14.1](https://github.com/henchoznoe/Arbeaute/compare/v1.14.0...v1.14.1) (2026-12-27)
 
 ### Bug Fixes
