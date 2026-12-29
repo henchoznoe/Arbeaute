@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Arbeaute\Http\Controller;
 
+use Arbeaute\Admin\AdminAccount;
 use Arbeaute\Admin\AdminEmails;
 use Arbeaute\Admin\AdminException;
 use Arbeaute\Admin\AppointmentStatus;
 use Arbeaute\Admin\AdminReport;
 use Arbeaute\Admin\AdminSettings;
+use Arbeaute\Admin\AdminSignIns;
 use Arbeaute\Admin\Conflicts;
 use Arbeaute\Admin\ServiceOptions;
 use Arbeaute\Database\Row;
@@ -25,6 +27,7 @@ use DateTimeImmutable;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Throwable;
 
 /**
  * La connexion de l'institut et l'agenda d'Arzu.
@@ -36,7 +39,7 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class AdminController
 {
-    public const string LOGIN_FAILED = 'Connexion impossible. Vérifiez le mot de passe ou réessayez plus tard.';
+    public const string LOGIN_FAILED = 'Connexion impossible. Vérifiez le prénom et le mot de passe, ou réessayez plus tard.';
     private const string STATUS_INVALID = 'Ce changement n’est pas possible pour ce rendez-vous. Revenez à l’agenda et rouvrez-le.';
     private const string STATUS_OVERLAP = 'Cette heure se superpose maintenant à un autre rendez-vous confirmé. Déplacez-en un, puis réessayez.';
     private const string STATUS_PACKAGE = 'Cette séance ne peut plus revenir dans son forfait : il n’y reste aucune séance, ou il est terminé. Ajoutez plutôt un nouveau rendez-vous.';
@@ -64,42 +67,67 @@ final readonly class AdminController
     {
     }
 
-    /** Mot de passe unique de l'institut ; cinq essais par quart d'heure et par adresse IP. */
+    /** Un mot de passe par personne ; cinq essais par quart d'heure et par adresse IP. */
     public function signIn(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $authenticated = false;
+        $authenticated = null;
         try {
-            $password = Input::from($request)->secret('password', 256);
+            $input = Input::from($request);
+            $account = AdminAccount::tryFrom($input->string('account', 16)) ?? throw new InvalidInput('account');
+            $password = $input->secret('password', 256);
             $limit = $this->services->rateLimiter()->check('admin-login', ClientIp::of($request), 5, self::QUARTER_HOUR, $this->services->clock->now());
-            $authenticated = $limit->allowed && $this->passwordMatches($password);
+            if ($limit->allowed) {
+                $authenticated = $this->passwordMatches($account, $password) ? $account : null;
+                $this->recordSignIn($request, $account, $authenticated === null ? AdminSignIns::FAILED : AdminSignIns::SIGNED_IN);
+            }
         } catch (InvalidInput) {
-            $authenticated = false;
+            // Même refus que pour un mauvais mot de passe.
         }
 
-        if (!$authenticated) {
+        if ($authenticated === null) {
             return Json::write($response, ['ok' => false, 'message' => self::LOGIN_FAILED], 401);
         }
 
-        return $this->services->sessions()->withAdmin($response->withStatus(204));
+        return $this->services->sessions()->withAdmin($response->withStatus(204), $authenticated);
     }
 
     /**
      * Comparaison en temps constant de deux empreintes de même longueur, comme
-     * la version Next.js. Sans mot de passe configuré, personne n'entre.
+     * la version Next.js. Sans mot de passe configuré, la personne n'entre pas.
      */
-    private function passwordMatches(string $candidate): bool
+    private function passwordMatches(AdminAccount $account, string $candidate): bool
     {
         $config = $this->services->config;
-        if (strlen($config->adminPassword) < 12 || strlen($config->adminSessionSecret) < 32) {
+        $password = $config->adminPassword($account);
+        if ($password === '' || strlen($config->adminSessionSecret) < 32) {
             return false;
         }
         $digest = static fn (string $value): string => hash_hmac('sha256', $value, $config->adminSessionSecret, true);
 
-        return hash_equals($digest($config->adminPassword), $digest($candidate));
+        return hash_equals($digest($password), $digest($candidate));
+    }
+
+    /**
+     * Ce journal est un confort : sa panne ne doit laisser personne dehors.
+     *
+     * @param AdminSignIns::SIGNED_IN|AdminSignIns::SIGNED_OUT|AdminSignIns::FAILED $outcome
+     */
+    private function recordSignIn(ServerRequestInterface $request, AdminAccount $account, string $outcome): void
+    {
+        try {
+            AdminSignIns::record($this->services->pdo(), $account, $outcome, $request->getHeaderLine('User-Agent'), $this->services->clock->now());
+        } catch (Throwable $exception) {
+            error_log('admin-sign-in.failed: ' . $exception::class);
+        }
     }
 
     public function signOut(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
+        $account = $this->services->sessions()->admin($request);
+        if ($account !== null) {
+            $this->recordSignIn($request, $account, AdminSignIns::SIGNED_OUT);
+        }
+
         return $this->services->sessions()->withoutAdmin($response->withStatus(204));
     }
 
@@ -110,6 +138,7 @@ final readonly class AdminController
 
         return Json::write($response, [
             'ok' => true,
+            'account' => $this->services->sessions()->admin($request)?->value,
             'today' => LocalTime::localDateKey($now),
             'attention' => $this->attention($this->services->pdo(), $now),
         ]);

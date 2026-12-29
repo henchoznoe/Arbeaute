@@ -105,8 +105,8 @@ Indexation demandée le 25.12.2026 pour les sept.
 Le détail de G1 à G4 est dans [ameliorations.md](ameliorations.md).
 
 - [x] Vérifier que les quatre pages « pas encore » sont indexées.
-- [ ] Une fois la PR des anciennes adresses en ligne : « Valider la correction »
-      dans le motif « Introuvable (404) ».
+- [x] Une fois la PR des anciennes adresses en ligne : « Valider la correction »
+      dans le motif « Introuvable (404) » (lancée le 27.12.2026).
 - [ ] Faire confirmer par Arzu la réponse sur l'acné (page Laser Erbium).
 - [ ] Fiche Google (G1, G4) : corriger les horaires, et mettre l'adresse
       `https://www.arbeaute-bulle.ch`. L'adresse sans `www` reçoit encore

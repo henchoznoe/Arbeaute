@@ -1,3 +1,4 @@
+import { type AdminAccount, adminAccounts } from '@/lib/admin/accounts'
 import { emailKindLabels } from '@/lib/admin/emails'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
 import {
@@ -26,13 +27,13 @@ export const activityTopics = {
   services: 'Prestations',
   settings: 'Horaires et réglages',
   exports: 'Téléchargements',
+  connections: 'Connexions',
 } as const
 export type ActivityTopic = keyof typeof activityTopics
 
-/** Un seul mot de passe : l'historique ne sait pas qui, à l'institut. */
 export const activityActors = {
   all: 'Tous',
-  institute: 'L’institut',
+  ...adminAccounts,
   site: 'Le site',
 } as const
 export type ActivityActor = keyof typeof activityActors
@@ -43,6 +44,8 @@ export interface ActivityRow {
   createdAt: string
   event: {
     actorType: string
+    /** Le prénom, ou `admin` avant les deux accès ; `null` pour le site. */
+    actorId: string | null
     entityType: string
     entityId: string
     entityLabel: string | null
@@ -60,6 +63,12 @@ export interface ActivityRow {
   appointment: { id: string; name: string; categoryName: string | null } | null
   customer: { name: string } | null
   serviceExists: boolean
+  signIn: {
+    account: AdminAccount
+    outcome: string
+    device: string | null
+    attempts: number
+  } | null
   /** Les soins d'une visite changés d'un geste, par heure ; vide pour un seul. */
   group: {
     serviceName: string
@@ -73,7 +82,8 @@ export interface ActivityItem {
   id: string
   createdAt: Date
   title: string
-  actor: 'l’institut' | 'le site'
+  /** `null` pour un essai de connexion raté : on ne sait pas qui c'était. */
+  actor: string | null
   subject: string
   details: string[]
   href: string | null
@@ -111,6 +121,7 @@ const auditActionLabels: Record<string, string> = {
   ACCEPTED: 'Demande acceptée',
   DECLINED: 'Demande refusée',
   EMAIL_RESENT: 'E-mail renvoyé',
+  MESSAGE_SENT: 'Message envoyé',
   DOWNLOADED: 'Liste téléchargée',
 }
 
@@ -279,7 +290,39 @@ const formatAuditChanges = (changes: JsonValue | null): string[] => {
     })
 }
 
+const describeActor = (event: ActivityRow['event']): string => {
+  if (!event || event.actorType === 'CUSTOMER') return 'le site'
+  return adminAccounts[event.actorId as AdminAccount] ?? 'l’institut'
+}
+
+const describeSignIn = (
+  row: ActivityRow,
+  { account, outcome, device, attempts }: NonNullable<ActivityRow['signIn']>,
+): ActivityItem => {
+  const failed = outcome === 'FAILED'
+  const name = adminAccounts[account]
+  return {
+    id: row.id,
+    createdAt: new Date(row.createdAt),
+    title: failed
+      ? attempts > 1
+        ? `${attempts} essais de connexion ratés`
+        : 'Essai de connexion raté'
+      : outcome === 'SIGNED_OUT'
+        ? 'Déconnexion'
+        : 'Connexion',
+    actor: failed ? null : name,
+    subject: [failed ? `Pour ${name}` : null, device ?? 'Appareil inconnu']
+      .filter(Boolean)
+      .join(', '),
+    details: [],
+    href: null,
+    linkLabel: '',
+  }
+}
+
 export const describeActivity = (row: ActivityRow): ActivityItem => {
+  if (row.signIn) return describeSignIn(row, row.signIn)
   const { event, activity, request, appointment, customer } = row
   const name =
     appointment?.name || request?.name || customer?.name || activity?.name || ''
@@ -364,7 +407,7 @@ export const describeActivity = (row: ActivityRow): ActivityItem => {
     id: row.id,
     createdAt: new Date(row.createdAt),
     title: title ?? 'Modification',
-    actor: event && event.actorType !== 'CUSTOMER' ? 'l’institut' : 'le site',
+    actor: describeActor(event),
     subject: [
       name,
       row.group.length

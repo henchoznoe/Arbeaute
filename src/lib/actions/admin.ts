@@ -19,8 +19,13 @@ const result = (response: Partial<ActionResult> | null): ActionResult =>
     ? { ok: response.ok === true, message: response.message ?? '' }
     : { ok: false, message: NETWORK_ERROR }
 
-export const loginAdmin = async (password: string): Promise<ActionResult> =>
-  result(await apiSend<ActionResult>('/api/admin/session', { password }))
+export const loginAdmin = async (
+  account: string,
+  password: string,
+): Promise<ActionResult> =>
+  result(
+    await apiSend<ActionResult>('/api/admin/session', { account, password }),
+  )
 
 export const logoutAdmin = async (): Promise<void> => {
   await apiSend('/api/admin/session', undefined, 'DELETE')

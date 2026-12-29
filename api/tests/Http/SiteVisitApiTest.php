@@ -46,7 +46,7 @@ final class SiteVisitApiTest extends ApiTestCase
         $this->call('POST', '/api/visits', ['booking' => true, 'arrival' => ['host' => 'www.google.ch']]);
         $this->call('POST', '/api/visits', ['booking' => true]);
 
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
         // L'institut qui regarde son site ne compte pas.
         $this->call('POST', '/api/visits', ['path' => '/']);
 

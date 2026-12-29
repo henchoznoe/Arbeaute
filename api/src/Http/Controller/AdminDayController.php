@@ -6,6 +6,7 @@ namespace Arbeaute\Http\Controller;
 
 use Arbeaute\Admin\AdminAvailability;
 use Arbeaute\Admin\AdminDay;
+use Arbeaute\Audit\Audit;
 use Arbeaute\Http\Input;
 use Arbeaute\Http\InvalidInput;
 use Arbeaute\Http\Json;
@@ -82,6 +83,10 @@ final readonly class AdminDayController
         foreach ($results as ['cancelled' => $members, 'kept' => $kept]) {
             if ($this->send($members, $kept, $cancels, $message) !== null) {
                 $sent++;
+                // Une annulation a déjà sa ligne ; un simple message n'en avait aucune.
+                if (!$cancels) {
+                    Audit::write($pdo, 'ADMIN', 'admin', 'APPOINTMENT', $members[0]->id, 'MESSAGE_SENT', $members[0]->serviceName, after: ['startsAt' => LocalTime::toIso($members[0]->startsAt)]);
+                }
             } else {
                 $toCall[] = ['name' => self::name($members[0]), 'phone' => $members[0]->customerPhone];
             }

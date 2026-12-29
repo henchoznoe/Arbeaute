@@ -13,7 +13,9 @@ final class AdminDataApiTest extends ApiTestCase
     {
         parent::setUp();
         $this->bookableInstitute();
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
+        // Les connexions ont leurs propres tests ; ici, elles fausseraient les comptes.
+        $this->pdo->exec('DELETE FROM admin_sign_in');
     }
 
     public function testAReservationShowsOnceWithItsCustomerAndTime(): void
@@ -86,13 +88,12 @@ final class AdminDataApiTest extends ApiTestCase
         $this->insert('appointment_activity', ['id' => 'seule', 'type' => 'CANCELLED', 'appointmentId' => 'ailleurs', 'customerLastNameSnapshot' => 'Favre', 'serviceNameSnapshot' => 'Soin', 'appointmentStartsAt' => '2026-08-12 06:00:00.000', 'createdAt' => '2026-07-01 10:00:00.000']);
 
         self::assertSame(['audit:APPOINTMENT_REQUEST-dem', 'activity:seule'], $this->historyIds('actor=site'));
-        self::assertCount(7, $this->historyIds('actor=institute'));
         $dupont = ['audit:CUSTOMER-cus', 'audit:APPOINTMENT_REQUEST-dem', 'audit:CUSTOMER_PACKAGE-cp', 'audit:APPOINTMENT-sans-client', 'audit:APPOINTMENT-lie'];
         self::assertSame($dupont, $this->historyIds('q=dupont'));
         self::assertSame(array_values(array_diff($dupont, ['audit:APPOINTMENT-sans-client'])), $this->historyIds('q=lea%40example.ch'));
         self::assertSame(['audit:CUSTOMER-zoe', 'audit:APPOINTMENT-ailleurs', 'activity:seule'], $this->historyIds('q=Favre'));
         self::assertSame([], $this->historyIds('q=%25'));
-        self::assertSame(['audit:CUSTOMER_PACKAGE-cp'], $this->historyIds('topic=packages&actor=institute&q=dupont'));
+        self::assertSame(['audit:CUSTOMER_PACKAGE-cp'], $this->historyIds('topic=packages&q=dupont'));
         $kept = $this->history('topic=packages&actor=inconnu&q=dupont&page=99');
         self::assertSame(['packages', 'all', 'dupont', 1, 1], [self::at($kept, 'topic'), self::at($kept, 'actor'), self::at($kept, 'q'), self::at($kept, 'page'), self::at($kept, 'totalCount')]);
     }
@@ -141,7 +142,7 @@ final class AdminDataApiTest extends ApiTestCase
             ['Clients', 'Forfaits', 'Prestations', 'Rendez-vous', 'Rendez-vous 2026', 'Séances de forfaits'],
             array_column(Sql::rows($this->pdo, "SELECT entityLabel FROM audit_event WHERE entityType = 'EXPORT' AND action = 'DOWNLOADED' ORDER BY entityLabel"), 'entityLabel'),
         );
-        $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test']);
+        $this->call('POST', '/api/admin/session', self::credentials());
         self::assertCount(6, $this->historyIds('topic=exports'));
     }
 

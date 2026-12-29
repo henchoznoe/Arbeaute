@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Arbeaute;
 
+use Arbeaute\Admin\AdminAccount;
+
 /**
  * Configuration lue une fois au démarrage. Un secret manquant ne fait pas
  * tomber l'API : il désactive ce qui en dépend (une session signée avec un
@@ -17,7 +19,8 @@ final readonly class Config
         public string $version,
         public string $adminSessionSecret = '',
         public string $customerSessionSecret = '',
-        public string $adminPassword = '',
+        public string $adminPasswordArzu = '',
+        public string $adminPasswordNoe = '',
         /** Hôte SMTP : sans lui, aucun e-mail ne part et le site le dit. */
         public string $mailHost = '',
         /** `public_html/media/uploads` ; vide : à côté du dossier de l'API. */
@@ -56,7 +59,8 @@ final readonly class Config
             version: Env::get('APP_VERSION') ?? self::publishedRelease(dirname(__DIR__, 2)),
             adminSessionSecret: Env::get('ADMIN_SESSION_SECRET') ?? '',
             customerSessionSecret: Env::get('CUSTOMER_SESSION_SECRET') ?? '',
-            adminPassword: Env::get('ADMIN_PASSWORD') ?? '',
+            adminPasswordArzu: Env::get('ADMIN_PASSWORD_ARZU') ?? '',
+            adminPasswordNoe: Env::get('ADMIN_PASSWORD_NOE') ?? '',
             mailHost: Env::get('MAIL_HOST') ?? '',
             mediaRoot: Env::get('MEDIA_ROOT') ?? '',
             githubDispatchToken: Env::get('GITHUB_DISPATCH_TOKEN') ?? '',
@@ -98,6 +102,17 @@ final readonly class Config
     public function webDirectory(): string
     {
         return $this->webRoot !== '' ? rtrim($this->webRoot, '/') : dirname(__DIR__, 2);
+    }
+
+    /** Vide si le mot de passe manque ou est trop court : cette personne n'entre pas. */
+    public function adminPassword(AdminAccount $account): string
+    {
+        $password = match ($account) {
+            AdminAccount::Arzu => $this->adminPasswordArzu,
+            AdminAccount::Noe => $this->adminPasswordNoe,
+        };
+
+        return strlen($password) < 12 ? '' : $password;
     }
 
     public function emailsEnabled(): bool

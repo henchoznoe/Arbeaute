@@ -12,23 +12,23 @@ Les étapes sont dans l'ordre. Celles marquées **Noé** demandent un accès que
 4. **Clé SSH de déploiement et empreinte du serveur** : `docs/deployment.md`, étapes 1 et 2.
 5. **`api/.env` sur le serveur** (`docs/deployment.md`, étape 3), à partir de `api/.env.example`, avec ces valeurs de recette :
 
-   | Variable                                                            | Valeur en recette                                                                                             |
-   | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-   | `APP_ENV`                                                           | `production`                                                                                                  |
-   | `SITE_ORIGIN`                                                       | `https://<x>.hostingersite.com`                                                                               |
-   | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`           | la base de l'étape 2                                                                                          |
-   | `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `CUSTOMER_SESSION_SECRET` | **valeurs propres à la recette** (`openssl rand -base64 32`) ; celles de Vercel ne servent qu'à la bascule    |
-   | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | la boîte `noreply@`                                                                                           |
-   | `MAIL_REDIRECT_TO`                                                  | **ton adresse** : la base est une copie de la production, aucun message ne doit partir chez une vraie cliente |
-   | `ADMIN_NOTIFICATION_EMAIL`                                          | ton adresse aussi (pas celle d'Arzu pendant la recette)                                                       |
-   | `GITHUB_DISPATCH_TOKEN`                                             | à l'étape D                                                                                                   |
+   | Variable                                                                                       | Valeur en recette                                                                                             |
+   | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+   | `APP_ENV`                                                                                      | `production`                                                                                                  |
+   | `SITE_ORIGIN`                                                                                  | `https://<x>.hostingersite.com`                                                                               |
+   | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`                                      | la base de l'étape 2                                                                                          |
+   | `ADMIN_PASSWORD_ARZU`, `ADMIN_PASSWORD_NOE`, `ADMIN_SESSION_SECRET`, `CUSTOMER_SESSION_SECRET` | **valeurs propres à la recette** (`openssl rand -base64 32`) ; celles de Vercel ne servent qu'à la bascule    |
+   | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`                            | la boîte `noreply@`                                                                                           |
+   | `MAIL_REDIRECT_TO`                                                                             | **ton adresse** : la base est une copie de la production, aucun message ne doit partir chez une vraie cliente |
+   | `ADMIN_NOTIFICATION_EMAIL`                                                                     | ton adresse aussi (pas celle d'Arzu pendant la recette)                                                       |
+   | `GITHUB_DISPATCH_TOKEN`                                                                        | à l'étape D                                                                                                   |
 
 6. **Environnement GitHub `production`**, secrets et variables : `docs/deployment.md`, étape 4. `HOSTINGER_DEPLOY_PATH` vaut `/home/<utilisateur>/domains/<x>.hostingersite.com/public_html`, `HOSTINGER_SITE_ORIGIN` vaut `https://<x>.hostingersite.com`, et `CATALOG_FROM_API` vaut `false` pour le premier déploiement.
 
 ## B. Premier déploiement (ensemble, sur ton accord)
 
 7. Fusion de la PR `develop` → `main`. La CI complète tourne, puis le job « Déploiement Hostinger » publie et contrôle le site (pages, 404, `/api/health`, `/api/.env` refusé). Les migrations créent les tables dans la base de recette.
-8. Contrôle : la page d'accueil s'affiche avec le catalogue de l'instantané (sans photos), `/admin/login` accepte le mot de passe de recette.
+8. Contrôle : la page d'accueil s'affiche avec le catalogue de l'instantané (sans photos), `/admin/login` accepte les deux mots de passe de recette.
 
 ## C. Données de production (Noé, puis ensemble)
 

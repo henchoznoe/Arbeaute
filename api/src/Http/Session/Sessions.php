@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Arbeaute\Http\Session;
 
+use Arbeaute\Admin\AdminAccount;
 use Arbeaute\Support\Clock;
 use Arbeaute\Reservation\LocalTime;
+use Closure;
 use DateTimeImmutable;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -25,11 +27,13 @@ final readonly class Sessions
     /** Au-delà, le lien d'un e-mail ne suffit plus : la page demande un code. */
     private const int LINK_TTL = 30 * 24 * 60 * 60;
 
+    /** @param Closure(AdminAccount): string $adminPassword vide quand l'accès est fermé */
     public function __construct(
         private string $adminSecret,
         private string $customerSecret,
         private bool $secureCookies,
         private Clock $clock,
+        private Closure $adminPassword,
     ) {
     }
 
@@ -41,9 +45,24 @@ final readonly class Sessions
         return $payload === null ? null : ['subject' => $payload['subject'], 'version' => $payload['version']];
     }
 
+    /** La personne connectée à l'administration ; un nouveau mot de passe ferme ses sessions. */
+    public function admin(ServerRequestInterface $request): ?AdminAccount
+    {
+        $payload = SessionToken::verify(self::cookie($request, self::ADMIN_COOKIE), $this->adminSecret, 'admin', $this->nowMs());
+        $account = $payload === null ? null : AdminAccount::tryFrom($payload['subject']);
+
+        return $payload !== null && $account !== null && ($this->adminPassword)($account) !== '' && $payload['version'] === $this->passwordVersion($account) ? $account : null;
+    }
+
     public function isAdmin(ServerRequestInterface $request): bool
     {
-        return SessionToken::verify(self::cookie($request, self::ADMIN_COOKIE), $this->adminSecret, 'admin', $this->nowMs()) !== null;
+        return $this->admin($request) !== null;
+    }
+
+    /** Une empreinte à clé : le jeton est lisible, il ne doit rien dire du mot de passe. */
+    private function passwordVersion(AdminAccount $account): int
+    {
+        return (int) hexdec(substr(hash_hmac('sha256', "{$account->value}:" . ($this->adminPassword)($account), $this->adminSecret), 0, 8));
     }
 
     /** Le jeton des liens envoyés par e-mail ; d'un autre genre que la session, il ne la remplace pas. */
@@ -67,9 +86,9 @@ final readonly class Sessions
         return $response->withAddedHeader('Set-Cookie', $this->cookieHeader(self::CUSTOMER_COOKIE, $token, self::CUSTOMER_TTL));
     }
 
-    public function withAdmin(ResponseInterface $response): ResponseInterface
+    public function withAdmin(ResponseInterface $response, AdminAccount $account): ResponseInterface
     {
-        $token = SessionToken::create('admin', 'admin', 1, self::ADMIN_TTL, $this->adminSecret, $this->nowMs());
+        $token = SessionToken::create('admin', $account->value, $this->passwordVersion($account), self::ADMIN_TTL, $this->adminSecret, $this->nowMs());
 
         return $response->withAddedHeader('Set-Cookie', $this->cookieHeader(self::ADMIN_COOKIE, $token, self::ADMIN_TTL));
     }

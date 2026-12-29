@@ -61,6 +61,9 @@ S4 et S9 : [PR 14](https://github.com/henchoznoe/Arbeaute/pull/14).
       documentation de Hostinger, `REMOTE_ADDR` est bien l'adresse du visiteur.
 - [x] **S9. Données de santé** : la politique de confidentialité les nomme et dit
       comment les faire effacer.
+- [x] **S10. Un accès pour Arzu, un pour Noé** (décidé le 29.12.2026, après un
+      premier refus le 24). Prénom et mot de passe à la connexion, mêmes droits ;
+      l'historique nomme la personne et note les connexions pendant 90 jours.
 
 ## Bugs
 
@@ -248,7 +251,6 @@ C2, G7, G8, G9 et G11 : [PR 15](https://github.com/henchoznoe/Arbeaute/pull/15).
 
 ## Déjà tranché, ne pas reproposer
 
-- Comptes séparés pour l'administration et journal des connexions (24.12.2026).
 - Garder le texte des e-mails envoyés (24.12.2026).
 - Prévenir Arzu des réservations, par e-mail, SMS ou notification : elle préfère
   ouvrir l'agenda (24.12.2026).

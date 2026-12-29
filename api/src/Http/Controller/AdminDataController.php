@@ -59,15 +59,21 @@ final readonly class AdminDataController
      */
     public function export(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        if (!$this->services->sessions()->isAdmin($request)) {
-            return self::redirect($response, '/admin/login');
-        }
+        $account = $this->services->sessions()->admin($request);
+
+        return $account === null
+            ? self::redirect($response, '/admin/login')
+            : Audit::actingAs($account, fn (): ResponseInterface => $this->exportFile($request, $response, $args['type'] ?? ''));
+    }
+
+    private function exportFile(ServerRequestInterface $request, ResponseInterface $response, string $type): ResponseInterface
+    {
         $pdo = $this->services->pdo();
         $query = $request->getQueryParams();
         $text = static fn (string $name): ?string => is_string($query[$name] ?? null) && $query[$name] !== '' ? $query[$name] : null;
         $today = LocalTime::localDateKey($this->services->clock->now());
 
-        switch ($args['type'] ?? '') {
+        switch ($type) {
             case 'appointments':
                 $year = $text('year');
                 if ($year !== null && (preg_match('/^\d{4}$/', $year) !== 1 || (int) $year < 1900 || $year > substr($today, 0, 4))) {

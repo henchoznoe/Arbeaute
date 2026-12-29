@@ -215,7 +215,7 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame(['visit-rescheduled:2'], $this->notifier->sent);
 
         $this->call('POST', '/api/me/appointments/' . $second . '/cancel', ['scope' => 'visit']);
-        $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test']);
+        $this->call('POST', '/api/admin/session', self::credentials());
         $history = self::arrayAt(self::json($this->call('GET', '/api/admin/activity?topic=appointments&actor=site')), 'rows');
         $lines = array_map(static fn (mixed $row): string => self::str($row, 'event.action') . ' ' . count(self::arrayAt($row, 'group')), $history);
         sort($lines);

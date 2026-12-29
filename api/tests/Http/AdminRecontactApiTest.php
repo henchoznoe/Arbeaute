@@ -15,7 +15,7 @@ final class AdminRecontactApiTest extends ApiTestCase
         $this->bookableInstitute();
         $this->customer('lea', 'lea@example.ch');
         $this->customer('zoe', 'zoe@example.ch');
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
     }
 
     private function package(string $customerId, string $validityStartsAt): void

@@ -15,7 +15,7 @@ final class AdminDayApiTest extends ApiTestCase
         $this->bookableInstitute();
         $this->customer('lea', 'lea@example.ch');
         $this->customer('zoe', 'zoe@example.ch');
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
         // Léa vient pour deux soins, Zoé n'a pas d'adresse, le troisième est la veille.
         $lea = ['customerId' => 'lea', 'customerEmail' => 'lea@example.ch', 'visitId' => 'visite'];
         $this->appointment('lea1', '2026-08-10 07:00:00', '2026-08-10 07:30:00', $lea);

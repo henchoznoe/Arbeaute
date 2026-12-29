@@ -16,9 +16,10 @@ declare(strict_types=1);
  *                                    en attente, au débit permis par Hostinger
  *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant puis la veille ; avis, le lendemain de la première visite
  *   php api/bin/cron.php weekly-digest  le dimanche soir : bilan d'Arzu
- *   php api/bin/cron.php backup      chaque nuit : copie de la base
+ *   php api/bin/cron.php backup      chaque nuit : efface les connexions de plus de 90 jours, puis copie la base
  */
 
+use Arbeaute\Admin\AdminSignIns;
 use Arbeaute\Catalog\GithubDispatcher;
 use Arbeaute\Catalog\Publication;
 use Arbeaute\Config;
@@ -66,6 +67,7 @@ try {
             echo "Bilan {$report['periodLabel']} : {$report['visitCount']} visites, " . ($report['queued'] ? 'préparé' : 'non envoyé') . ".\n", $drain(), "\n";
             break;
         case 'backup':
+            AdminSignIns::purge($pdo, $now);
             $file = (new Backup($pdo, $config->backupPath()))->run($now);
             echo "Sauvegarde : {$file}\n";
             break;

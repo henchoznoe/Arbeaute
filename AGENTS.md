@@ -104,6 +104,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
 - Every `/api` write passes `SameOrigin`; reads never need it.
 - Session tokens are byte-compatible with `lib/core/session.ts`: never change
   the payload order or encoding.
+- The admin has two accesses, Arzu and Noé (`Admin\AdminAccount`, one password
+  each in `api/.env`), with the same rights. Domain code keeps writing
+  `Audit::write($pdo, 'ADMIN', 'admin', …)`: `Audit::actingAs`, set by
+  `AdminOnly`, adds the name. A route outside that group must call it itself.
 - `https://www.arbeaute-bulle.ch` (with `www`) is the canonical origin, as it
   has always been for Google.
 - Tests under `tests/Http/` drive the full Slim app; read JSON with

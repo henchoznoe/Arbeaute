@@ -35,10 +35,12 @@ export const ActivityList = ({
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {activity.title}
-                <span className="font-normal text-muted-foreground">
-                  , {activity.actor === 'le site' ? 'depuis' : 'par'}{' '}
-                  {activity.actor}
-                </span>
+                {activity.actor ? (
+                  <span className="font-normal text-muted-foreground">
+                    , {activity.actor === 'le site' ? 'depuis' : 'par'}{' '}
+                    {activity.actor}
+                  </span>
+                ) : null}
               </p>
               <p className="wrap-anywhere">
                 {activity.href ? (

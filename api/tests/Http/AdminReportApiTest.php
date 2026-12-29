@@ -16,7 +16,7 @@ final class AdminReportApiTest extends ApiTestCase
         $this->bookableInstitute();
         $this->customer('lea', 'lea@example.ch');
         $this->customer('zoe', 'zoe@example.ch');
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
         $this->appointment('aout', '2026-08-31 07:00:00', '2026-08-31 08:00:00', ['customerId' => 'lea']);
         $this->appointment('lea', '2026-09-07 07:00:00', '2026-09-07 08:00:00', ['customerId' => 'lea', 'visitId' => 'v']);
         $this->appointment('lea-suite', '2026-09-07 08:00:00', '2026-09-07 09:00:00', ['customerId' => 'lea', 'visitId' => 'v', 'servicePriceCents' => 5000, 'serviceNameSnapshot' => 'Masque']);

@@ -17,7 +17,7 @@ final class AdminApiTest extends ApiTestCase
 
     private function signIn(): void
     {
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
     }
 
     public function testEveryAdminRouteNeedsTheSession(): void
@@ -32,7 +32,7 @@ final class AdminApiTest extends ApiTestCase
 
     public function testSignsInWithTheExactPasswordOnly(): void
     {
-        self::assertSame(401, $this->call('POST', '/api/admin/session', ['password' => ' mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(401, $this->call('POST', '/api/admin/session', ['account' => 'arzu', 'password' => ' ' . self::PASSWORDS['arzu']])->getStatusCode());
         self::assertSame(401, $this->call('POST', '/api/admin/session', [])->getStatusCode());
         self::assertArrayNotHasKey(Sessions::ADMIN_COOKIE, $this->cookies);
 
@@ -48,16 +48,16 @@ final class AdminApiTest extends ApiTestCase
     public function testLimitsPasswordAttempts(): void
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->call('POST', '/api/admin/session', ['password' => 'mauvais']);
+            $this->call('POST', '/api/admin/session', ['account' => 'arzu', 'password' => 'mauvais']);
         }
 
-        self::assertSame(401, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'], ip: '198.51.100.7')->getStatusCode());
+        self::assertSame(401, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials(), ip: '198.51.100.7')->getStatusCode());
     }
 
     public function testRefusesASignInFromAnotherSite(): void
     {
-        self::assertSame(403, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'], sameOrigin: false)->getStatusCode());
+        self::assertSame(403, $this->call('POST', '/api/admin/session', self::credentials(), sameOrigin: false)->getStatusCode());
     }
 
     public function testReturnsTheWeekAroundTheRequestedDate(): void

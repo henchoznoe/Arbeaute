@@ -10,6 +10,7 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   appointment: null,
   customer: null,
   serviceExists: false,
+  signIn: null,
   group: [],
   ...overrides,
 })
@@ -20,6 +21,7 @@ describe('describeActivity', () => {
       row({
         event: {
           actorType: 'CUSTOMER',
+          actorId: null,
           entityType: 'APPOINTMENT',
           entityId: 'rdv',
           entityLabel: 'Soin éclat',
@@ -55,6 +57,7 @@ describe('describeActivity', () => {
       row({
         event: {
           actorType: 'ADMIN',
+          actorId: 'admin',
           entityType: 'APPOINTMENT',
           entityId: 'rdv',
           entityLabel: 'Soin',
@@ -77,6 +80,7 @@ describe('describeActivity', () => {
       row({
         event: {
           actorType: 'ADMIN',
+          actorId: 'admin',
           entityType: 'APPOINTMENT',
           entityId: 'rdv',
           entityLabel: 'Soin',
@@ -142,6 +146,7 @@ describe('describeActivity', () => {
         row({
           event: {
             actorType: 'ADMIN',
+            actorId: 'admin',
             entityType: 'EXPORT',
             entityId: 'appointments',
             entityLabel: 'Rendez-vous 2026',
@@ -162,6 +167,7 @@ describe('describeActivity', () => {
       row({
         event: {
           actorType: 'ADMIN',
+          actorId: 'admin',
           entityType: 'APPOINTMENT',
           entityId: 'rdv',
           entityLabel: 'Soin',
@@ -188,6 +194,7 @@ describe('describeActivity', () => {
         row({
           event: {
             actorType: 'ADMIN',
+            actorId: 'admin',
             entityType: 'SERVICE',
             entityId: 'svc',
             entityLabel: 'Soin',
@@ -221,5 +228,61 @@ describe('describeActivity', () => {
       actor: 'le site',
       href: null,
     })
+  })
+
+  it('nomme la personne, et garde les lignes d’avant sans prénom', () => {
+    const actorOf = (actorType: string, actorId: string | null) =>
+      describeActivity(
+        row({
+          event: {
+            actorType,
+            actorId,
+            entityType: 'BOOKING_SETTINGS',
+            entityId: 'default',
+            entityLabel: null,
+            action: 'UPDATED',
+            changes: null,
+          },
+        }),
+      ).actor
+    expect(actorOf('ADMIN', 'arzu')).toBe('Arzu')
+    expect(actorOf('ADMIN', 'noe')).toBe('Noé')
+    expect(actorOf('ADMIN', 'admin')).toBe('l’institut')
+    expect(actorOf('CUSTOMER', null)).toBe('le site')
+  })
+
+  it('raconte les connexions, sans attribuer un essai raté', () => {
+    const signIn = (
+      outcome: string,
+      device: string | null = null,
+      attempts = 1,
+    ) => {
+      const { title, actor, subject, href } = describeActivity(
+        row({
+          id: 'sign-in:1',
+          signIn: { account: 'noe', outcome, device, attempts },
+        }),
+      )
+      return [title, actor, subject, href]
+    }
+    expect(signIn('SIGNED_IN', 'iPhone')).toEqual([
+      'Connexion',
+      'Noé',
+      'iPhone',
+      null,
+    ])
+    expect(signIn('SIGNED_OUT')).toEqual([
+      'Déconnexion',
+      'Noé',
+      'Appareil inconnu',
+      null,
+    ])
+    expect(signIn('FAILED', 'Windows', 4)).toEqual([
+      '4 essais de connexion ratés',
+      null,
+      'Pour Noé, Windows',
+      null,
+    ])
+    expect(signIn('FAILED', 'Mac')[0]).toBe('Essai de connexion raté')
   })
 })
