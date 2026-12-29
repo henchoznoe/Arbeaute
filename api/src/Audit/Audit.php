@@ -4,15 +4,38 @@ declare(strict_types=1);
 
 namespace Arbeaute\Audit;
 
+use Arbeaute\Admin\AdminAccount;
 use Arbeaute\Database\Sql;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Support\Id;
+use Closure;
 use DateTimeImmutable;
 use PDO;
 
 /** Port de `lib/admin/audit.ts` : l'historique, en ajout seul. */
 final class Audit
 {
+    private static ?AdminAccount $account = null;
+
+    /**
+     * Retient qui est connecté le temps d'une action de l'administration. Les
+     * écritures disent toutes `admin` : le prénom s'ajoute ici, une seule fois,
+     * pour qu'aucune ne puisse l'oublier.
+     *
+     * @template T
+     * @param Closure(): T $action
+     * @return T
+     */
+    public static function actingAs(AdminAccount $account, Closure $action): mixed
+    {
+        self::$account = $account;
+        try {
+            return $action();
+        } finally {
+            self::$account = null;
+        }
+    }
+
     /**
      * @param array<string, scalar|null>|null $before
      * @param array<string, scalar|null>|null $after
@@ -36,7 +59,7 @@ final class Audit
         Sql::run(
             $pdo,
             'INSERT INTO audit_event (id, actorType, actorId, entityType, entityId, entityLabel, action, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [$id, $actorType, $actorId, $entityType, $entityId, $entityLabel, $action, $changes],
+            [$id, $actorType, $actorType === 'ADMIN' ? self::$account->value ?? $actorId : $actorId, $entityType, $entityId, $entityLabel, $action, $changes],
         );
 
         return $id;

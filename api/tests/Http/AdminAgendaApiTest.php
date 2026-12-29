@@ -21,7 +21,7 @@ final class AdminAgendaApiTest extends ApiTestCase
     {
         parent::setUp();
         $this->bookableInstitute();
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
     }
 
     /**
@@ -187,7 +187,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         $this->cookies = [];
         $this->call('POST', '/api/late-requests', ['startsAt' => '2026-08-10T08:00:00.000Z'] + self::bookingBody());
         $this->call('POST', '/api/late-requests', ['startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody());
-        $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test']);
+        $this->call('POST', '/api/admin/session', self::credentials());
         $this->notifier->sent = [];
 
         $list = self::json($this->call('GET', '/api/admin/late-requests'));

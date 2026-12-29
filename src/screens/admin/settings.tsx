@@ -1,4 +1,5 @@
 import { ExternalLink, LogOut } from 'lucide-react'
+import { useRouteLoaderData } from 'react-router'
 import {
   AdminPage,
   AdminPageHeader,
@@ -8,6 +9,8 @@ import {
   rowListClass,
 } from '@/components/admin/admin-page'
 import { logoutAdmin } from '@/lib/actions/admin'
+import { adminAccounts } from '@/lib/admin/accounts'
+import type { AdminSession } from '@/pages/admin/layout'
 
 const groups = [
   {
@@ -77,51 +80,57 @@ const groups = [
   },
 ] as const
 
-const SettingsScreen = () => (
-  <AdminPage>
-    <AdminPageHeader title="Réglages" />
-    {groups.map((group, index) => (
-      <AdminSection
-        key={group.title}
-        title={group.title}
-        className={index ? undefined : 'mt-7'}
-      >
-        <ul className={rowListClass}>
-          {group.entries.map(entry => (
-            <li key={entry.href}>
-              <LinkRow {...entry} />
-            </li>
-          ))}
-        </ul>
-      </AdminSection>
-    ))}
-    <ul className={`mt-12 ${rowListClass}`}>
-      <li>
-        <a
-          href="/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={actionRowClass}
+const SettingsScreen = () => {
+  const session = useRouteLoaderData<AdminSession>('pages/admin/layout')
+  return (
+    <AdminPage>
+      <AdminPageHeader title="Réglages" />
+      {groups.map((group, index) => (
+        <AdminSection
+          key={group.title}
+          title={group.title}
+          className={index ? undefined : 'mt-7'}
         >
-          <ExternalLink aria-hidden="true" />
-          <span className="group-hover:underline">Voir le site</span>
-        </a>
-      </li>
-      <li>
-        <button
-          type="button"
-          onClick={async () => {
-            await logoutAdmin()
-            window.location.assign('/admin/login')
-          }}
-          className={actionRowClass}
-        >
-          <LogOut aria-hidden="true" />
-          <span className="group-hover:underline">Se déconnecter</span>
-        </button>
-      </li>
-    </ul>
-  </AdminPage>
-)
+          <ul className={rowListClass}>
+            {group.entries.map(entry => (
+              <li key={entry.href}>
+                <LinkRow {...entry} />
+              </li>
+            ))}
+          </ul>
+        </AdminSection>
+      ))}
+      <ul className={`mt-12 ${rowListClass}`}>
+        <li>
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={actionRowClass}
+          >
+            <ExternalLink aria-hidden="true" />
+            <span className="group-hover:underline">Voir le site</span>
+          </a>
+        </li>
+        <li>
+          <button
+            type="button"
+            onClick={async () => {
+              await logoutAdmin()
+              window.location.assign('/admin/login')
+            }}
+            className={actionRowClass}
+          >
+            <LogOut aria-hidden="true" />
+            <span className="group-hover:underline">
+              Se déconnecter
+              {session ? ` (${adminAccounts[session.account]})` : null}
+            </span>
+          </button>
+        </li>
+      </ul>
+    </AdminPage>
+  )
+}
 
 export default SettingsScreen

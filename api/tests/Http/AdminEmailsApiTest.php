@@ -18,7 +18,7 @@ final class AdminEmailsApiTest extends ApiTestCase
         $this->insert('email_delivery', ['id' => 'parti', 'kind' => 'BOOKING_CONFIRMATION', 'status' => 'SENT', 'recipient' => 'lea@example.ch', 'subject' => 'Rendez-vous confirmé', 'appointmentId' => 'rdv', 'sentAt' => '2026-08-09 00:00:00.000', 'createdAt' => '2026-08-08 10:00:00.000']);
         $this->insert('email_delivery', ['id' => 'echec', 'kind' => 'BOOKING_RESCHEDULED', 'status' => 'FAILED', 'recipient' => 'lea@example.ch', 'subject' => 'Rendez-vous déplacé', 'appointmentId' => 'rdv', 'error' => 'SMTP Error: Could not authenticate.', 'attempts' => 3, 'createdAt' => '2026-08-08 11:00:00.000']);
         $this->insert('email_delivery', ['id' => 'rappel', 'kind' => 'APPOINTMENT_REMINDER', 'status' => 'FAILED', 'recipient' => 'lea@example.ch', 'subject' => 'Rappel', 'appointmentId' => 'rdv', 'createdAt' => '2026-08-08 12:00:00.000']);
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
     }
 
     public function testListsDeliveriesWithTodaysUsage(): void

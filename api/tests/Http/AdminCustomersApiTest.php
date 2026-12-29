@@ -15,7 +15,7 @@ final class AdminCustomersApiTest extends ApiTestCase
         $this->bookableInstitute();
         $this->insert('customer', ['id' => 'lea', 'firstName' => 'Léa', 'lastName' => 'Müller', 'email' => 'lea@example.ch', 'emailNormalized' => 'lea@example.ch', 'phone' => '+41791234567', 'phoneNormalized' => '+41791234567', 'searchName' => 'lea muller']);
         $this->insert('customer', ['id' => 'zoe', 'lastName' => 'Zoe', 'email' => 'zoe@example.ch', 'emailNormalized' => 'zoe@example.ch', 'phone' => '+41790000000', 'phoneNormalized' => '+41790000000', 'searchName' => 'zoe']);
-        self::assertSame(204, $this->call('POST', '/api/admin/session', ['password' => 'mot-de-passe-de-test'])->getStatusCode());
+        self::assertSame(204, $this->call('POST', '/api/admin/session', self::credentials())->getStatusCode());
     }
 
     /** @param array<string, scalar|null> $overrides */

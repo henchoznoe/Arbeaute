@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Http\Middleware;
 
+use Arbeaute\Audit\Audit;
 use Arbeaute\Http\Json;
 use Arbeaute\Http\Messages;
 use Arbeaute\Http\Session\Sessions;
@@ -26,11 +27,12 @@ final readonly class AdminOnly implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if (!$this->sessions->isAdmin($request)) {
+        $account = $this->sessions->admin($request);
+        if ($account === null) {
             return Json::write($this->responses->createResponse(), ['ok' => false, 'message' => Messages::ADMIN_SESSION_EXPIRED], 401)
                 ->withHeader('Cache-Control', 'no-store');
         }
 
-        return $handler->handle($request)->withHeader('Cache-Control', 'no-store');
+        return Audit::actingAs($account, static fn (): ResponseInterface => $handler->handle($request))->withHeader('Cache-Control', 'no-store');
     }
 }

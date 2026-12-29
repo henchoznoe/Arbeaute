@@ -16,10 +16,12 @@ import { AdminSkeleton } from '@/components/admin/admin-skeleton'
 import { Button } from '@/components/ui/button'
 import { ErrorScreen } from '@/components/ui/error-screen'
 import { Link } from '@/components/ui/link'
+import type { AdminAccount } from '@/lib/admin/accounts'
 import { adminGet } from '@/lib/api/admin'
 import AdminNotFound from '@/screens/admin/not-found'
 
-interface AdminSession {
+export interface AdminSession {
+  account: AdminAccount
   today: string
   attention: { totalCount: number }
 }

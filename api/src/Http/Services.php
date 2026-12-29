@@ -47,7 +47,7 @@ final class Services
 
     public function sessions(): Sessions
     {
-        return new Sessions($this->config->adminSessionSecret, $this->config->customerSessionSecret, $this->config->isProduction(), $this->clock);
+        return new Sessions($this->config->adminSessionSecret, $this->config->customerSessionSecret, $this->config->isProduction(), $this->clock, $this->config->adminPassword(...));
     }
 
     public function media(): MediaStore

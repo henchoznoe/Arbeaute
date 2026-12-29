@@ -36,9 +36,11 @@ final class AdminActivity
         'services' => ['SERVICE', 'SERVICE_CATEGORY'],
         'settings' => ['WEEKLY_AVAILABILITY', 'AVAILABILITY_EXCEPTION', 'BOOKING_SETTINGS', 'AGENDA_SETTINGS'],
         'exports' => ['EXPORT'],
+        'connections' => ['SIGN_IN'],
     ];
 
-    public const array ACTORS = ['all' => null, 'institute' => 'ADMIN', 'site' => 'CUSTOMER'];
+    /** Les lignes d'avant les deux accès (`admin`) ne sont à personne : seul « Tous » les montre. */
+    public const array ACTORS = ['all' => null, 'arzu' => "actorType = 'ADMIN' AND actorId = 'arzu'", 'noe' => "actorType = 'ADMIN' AND actorId = 'noe'", 'site' => "actorType = 'CUSTOMER'"];
 
     private const string ISO = "CONCAT(DATE_FORMAT(%1\$s, '%%Y-%%m-%%dT%%H:%%i:%%s.'), LPAD(FLOOR(MICROSECOND(%1\$s) / 1000), 3, '0'), 'Z')";
 
@@ -76,8 +78,7 @@ final class AdminActivity
         }
         $actor = self::ACTORS[$filters['actor']] ?? null;
         if ($actor !== null) {
-            $conditions[] = 'actorType = ?';
-            $parameters[] = $actor;
+            $conditions[] = $actor;
         }
         if ($filters['from'] !== null) {
             $conditions[] = 'createdAt >= ?';
@@ -143,11 +144,15 @@ final class AdminActivity
           ), activity_rows AS (
             SELECT CONCAT('audit:', e.id) AS id, e.id AS auditId,
               (SELECT MIN(m.activityId) FROM matched m WHERE m.auditId = e.id) AS activityId, e.createdAt, CAST(e.entityType AS CHAR) AS entityType,
-              e.entityId, CAST(e.actorType AS CHAR) AS actorType
+              e.entityId, CAST(e.actorType AS CHAR) AS actorType, e.actorId
             FROM audit_event e WHERE JSON_VALUE(e.changes, '$.after.groupedWith') IS NULL
             UNION ALL
-            SELECT CONCAT('activity:', a.id), NULL, a.id, a.createdAt, 'APPOINTMENT', a.appointmentId, 'CUSTOMER'
+            SELECT CONCAT('activity:', a.id), NULL, a.id, a.createdAt, 'APPOINTMENT', a.appointmentId, 'CUSTOMER', ''
             FROM appointment_activity a WHERE NOT EXISTS (SELECT 1 FROM matched m WHERE m.activityId = a.id)
+            UNION ALL
+            -- Un essai raté n'est l'action de personne de connu.
+            SELECT CONCAT('sign-in:', s.id), NULL, NULL, s.createdAt, 'SIGN_IN', s.id, IF(s.outcome = 'FAILED', 'UNKNOWN', 'ADMIN'), s.account
+            FROM admin_sign_in s
           )";
     }
 
@@ -160,8 +165,9 @@ final class AdminActivity
         if ($rows === []) {
             return [];
         }
-        $events = self::byId(self::fetch($pdo, 'SELECT id, actorType, entityType, entityId, entityLabel, action, changes FROM audit_event', array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'auditId'), $rows))));
+        $events = self::byId(self::fetch($pdo, 'SELECT id, actorType, actorId, entityType, entityId, entityLabel, action, changes FROM audit_event', array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'auditId'), $rows))));
         $activities = self::byId(self::fetch($pdo, 'SELECT id, type, appointmentId, customerFirstNameSnapshot, customerLastNameSnapshot, serviceNameSnapshot, appointmentStartsAt, previousAppointmentStartsAt FROM appointment_activity', array_filter(array_map(static fn (array $row): ?string => Row::nullableString($row, 'activityId'), $rows))));
+        $signIns = self::byId(self::fetch($pdo, 'SELECT id, account, outcome, device, attempts FROM admin_sign_in', array_map(static fn (array $row): string => str_replace('sign-in:', '', Row::string($row, 'id')), $rows)));
         $groups = self::groups($pdo, $rows);
         $idsFor = static fn (string $entity): array => array_values(array_map(
             static fn (array $event): string => Row::string($event, 'entityId'),
@@ -180,8 +186,9 @@ final class AdminActivity
         $name = static fn (?string $first, ?string $last): string => trim(implode(' ', array_filter([$first, $last])));
         $iso = static fn (?string $value): ?string => $value === null ? null : LocalTime::toIso(LocalTime::fromDatabase($value));
 
-        return array_map(static function (array $row) use ($groups, $events, $activities, $requests, $customers, $services, $appointments, $name, $iso): array {
+        return array_map(static function (array $row) use ($groups, $signIns, $events, $activities, $requests, $customers, $services, $appointments, $name, $iso): array {
             $event = $events[Row::nullableString($row, 'auditId') ?? ''] ?? null;
+            $signIn = $signIns[str_replace('sign-in:', '', Row::string($row, 'id'))] ?? null;
             $activity = $activities[Row::nullableString($row, 'activityId') ?? ''] ?? null;
             $entityType = $event === null ? null : Row::string($event, 'entityType');
             $entityId = $event === null ? null : Row::string($event, 'entityId');
@@ -196,6 +203,7 @@ final class AdminActivity
                 'createdAt' => $iso(Row::string($row, 'createdAt')),
                 'event' => $event === null ? null : [
                     'actorType' => Row::string($event, 'actorType'),
+                    'actorId' => Row::string($event, 'actorType') === 'ADMIN' ? Row::string($event, 'actorId') : null,
                     'entityType' => $entityType,
                     'entityId' => $entityId,
                     'entityLabel' => Row::nullableString($event, 'entityLabel'),
@@ -208,6 +216,12 @@ final class AdminActivity
                     'serviceName' => Row::string($activity, 'serviceNameSnapshot'),
                     'startsAt' => $iso(Row::string($activity, 'appointmentStartsAt')),
                     'previousStartsAt' => $iso(Row::nullableString($activity, 'previousAppointmentStartsAt')),
+                ],
+                'signIn' => $signIn === null ? null : [
+                    'account' => Row::string($signIn, 'account'),
+                    'outcome' => Row::string($signIn, 'outcome'),
+                    'device' => Row::nullableString($signIn, 'device'),
+                    'attempts' => Row::int($signIn, 'attempts'),
                 ],
                 'group' => $groups[Row::nullableString($row, 'auditId') ?? ''] ?? [],
                 'request' => $request === null ? null : [

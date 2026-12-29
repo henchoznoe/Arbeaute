@@ -24,6 +24,15 @@ abstract class ApiTestCase extends DatabaseTestCase
 {
     protected const string SECRET = 'un-secret-de-test-suffisamment-long-32';
 
+    protected const array PASSWORDS = ['arzu' => 'mot-de-passe-d-arzu', 'noe' => 'mot-de-passe-de-noe'];
+
+    /**
+     * Ceux du serveur : un test les change pour éprouver les sessions ouvertes.
+     *
+     * @var array{arzu: string, noe: string}
+     */
+    protected array $passwords = self::PASSWORDS;
+
     protected FixedClock $clock;
     protected RecordingNotifier $notifier;
 
@@ -62,6 +71,15 @@ abstract class ApiTestCase extends DatabaseTestCase
         parent::tearDown();
     }
 
+    /**
+     * @param 'arzu'|'noe' $account
+     * @return array{account: string, password: string}
+     */
+    protected static function credentials(string $account = 'arzu'): array
+    {
+        return ['account' => $account, 'password' => self::PASSWORDS[$account]];
+    }
+
     /** Reçoit un code et le recopie, comme une cliente. */
     protected function signInCustomer(string $email = 'lea@example.ch'): void
     {
@@ -85,13 +103,16 @@ abstract class ApiTestCase extends DatabaseTestCase
      * @param array<string, mixed>|null $body
      * @param array<string, UploadedFile> $files
      */
-    protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5', array $files = []): ResponseInterface
+    protected function call(string $method, string $uri, ?array $body = null, bool $sameOrigin = true, string $ip = '203.0.113.5', array $files = [], string $userAgent = ''): ResponseInterface
     {
         $pdo = $this->pdo;
-        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, 'mot-de-passe-de-test', mailHost: $this->mailHost, mediaRoot: $this->mediaRoot, webRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier, $this->mailer);
+        $services = new Services(new Config('test', 'http://localhost', 'test', self::SECRET, self::SECRET, $this->passwords['arzu'], $this->passwords['noe'], mailHost: $this->mailHost, mediaRoot: $this->mediaRoot, webRoot: $this->mediaRoot), static fn () => $pdo, $this->clock, $this->notifier, $this->mailer);
         $request = (new ServerRequestFactory())->createServerRequest($method, 'http://www.arbeaute-bulle.test' . $uri, ['REMOTE_ADDR' => $ip])
             ->withHeader('Host', 'www.arbeaute-bulle.test')
             ->withCookieParams($this->cookies);
+        if ($userAgent !== '') {
+            $request = $request->withHeader('User-Agent', $userAgent);
+        }
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $request = $request->withQueryParams($query);
         if ($sameOrigin) {
