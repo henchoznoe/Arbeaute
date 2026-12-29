@@ -1,3 +1,9 @@
+# [1.16.0](https://github.com/henchoznoe/Arbeaute/compare/v1.15.0...v1.16.0) (2026-12-29)
+
+### Features
+
+* un accès à l'administration pour Arzu, un pour Noé ([b1e44fa](https://github.com/henchoznoe/Arbeaute/commit/b1e44fa80f4dae5b5974270002310222f6e0054f))
+
 # [1.15.0](https://github.com/henchoznoe/Arbeaute/compare/v1.14.1...v1.15.0) (2026-12-28)
 
 ### Features
