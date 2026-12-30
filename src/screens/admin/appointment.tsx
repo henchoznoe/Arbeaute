@@ -1,6 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import { Copy, Mail, Pencil, Tag, UserRound } from 'lucide-react'
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useLoaderData } from 'react-router'
 import {
   AdminPage,
@@ -38,6 +38,8 @@ const AppointmentScreen = () => {
     useLoaderData<AppointmentResponse>()
   const router = useRefresh()
   const [pending, startTransition] = useTransition()
+  // Lié à sa fiche : d'un soin à l'autre de la visite, l'écran reste monté.
+  const [refusal, setRefusal] = useState<{ id: string; message: string }>()
   const startsAt = new Date(appointment.startsAt)
   const date = formatInTimeZone(startsAt, RESERVATION_TIME_ZONE, 'yyyy-MM-dd')
   const time = formatInTimeZone(startsAt, RESERVATION_TIME_ZONE, 'HH:mm')
@@ -265,14 +267,25 @@ const AppointmentScreen = () => {
                 checked={appointment.hasRealdeals}
                 onChange={() =>
                   startTransition(async () => {
-                    await setAppointmentRealdeals(
+                    setRefusal(undefined)
+                    const saved = await setAppointmentRealdeals(
                       appointment.id,
                       !appointment.hasRealdeals,
                     )
-                    router.refresh()
+                    if (saved.ok) router.refresh()
+                    else
+                      setRefusal({
+                        id: appointment.id,
+                        message: saved.message,
+                      })
                   })
                 }
               />
+              {refusal?.id === appointment.id ? (
+                <Notice tone="danger" className="mb-3">
+                  {refusal.message}
+                </Notice>
+              ) : null}
             </li>
           )}
           <AppointmentStatusActions
