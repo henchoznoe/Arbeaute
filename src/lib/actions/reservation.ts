@@ -1,3 +1,5 @@
+import { track } from '@/lib/analytics'
+import { bookingOutcome } from '@/lib/analytics/booking'
 import { apiGet, apiSend, query } from '@/lib/api/client'
 import { countBooking } from '@/lib/api/visits'
 import type {
@@ -98,6 +100,7 @@ export const createPublicBooking = async (
 ): Promise<BookingResult> => {
   const result = await apiSend<BookingResult>('/api/bookings', input)
   if (result?.ok) countBooking()
+  track(...bookingOutcome('soin', result))
   return (
     result ?? {
       ...offline(
@@ -144,11 +147,13 @@ export const moveCustomerAppointment = async (
     typeof input === 'object' && input !== null && 'startsAt' in input
       ? input.startsAt
       : undefined
+  const result = await apiSend<MutationResult>(
+    `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/move`,
+    { startsAt },
+  )
+  if (result?.ok) track('rendez_vous_deplace')
   return (
-    (await apiSend<MutationResult>(
-      `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/move`,
-      { startsAt },
-    )) ??
+    result ??
     offline(
       'Le déplacement n’a pas pu être envoyé. Vérifiez votre connexion internet, puis réessayez.',
     )
@@ -163,11 +168,13 @@ export const cancelCustomerAppointment = async (
     input !== null &&
     'scope' in input &&
     input.scope === 'visit'
+  const result = await apiSend<MutationResult>(
+    `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
+    wholeVisit ? { scope: 'visit' } : undefined,
+  )
+  if (result?.ok) track('rendez_vous_annule')
   return (
-    (await apiSend<MutationResult>(
-      `/api/me/appointments/${encodeURIComponent(appointmentIdOf(input))}/cancel`,
-      wholeVisit ? { scope: 'visit' } : undefined,
-    )) ??
+    result ??
     offline(
       'L’annulation n’a pas pu être envoyée. Vérifiez votre connexion internet, puis réessayez.',
     )
@@ -190,21 +197,27 @@ const signInResult = (result: Partial<SignInResult> | null): SignInResult => ({
 export const requestSignInCode = async (
   email: string,
   website: string,
-): Promise<SignInResult> =>
-  signInResult(
+): Promise<SignInResult> => {
+  const result = signInResult(
     await apiSend<Partial<SignInResult>>('/api/session/code', {
       email,
       website,
     }),
   )
+  if (result.ok) track('connexion_code_demande')
+  return result
+}
 
 export const signInWithCode = async (
   email: string,
   code: string,
-): Promise<SignInResult> =>
-  signInResult(
+): Promise<SignInResult> => {
+  const result = signInResult(
     await apiSend<Partial<SignInResult>>('/api/session', { email, code }),
   )
+  if (result.ok) track('connexion_reussie')
+  return result
+}
 
 export const logoutCustomer = async (): Promise<void> => {
   await apiSend('/api/session', undefined, 'DELETE')

@@ -178,12 +178,16 @@ const ServiceDetails = ({
                   {service.isBookable ? (
                     <>
                       <Button asChild size="lg">
-                        <Link href={buildServiceReservationPath(service.slug)}>
+                        <Link
+                          href={buildServiceReservationPath(service.slug)}
+                          data-attr="reserver-soin"
+                        >
                           Réserver ce soin
                         </Link>
                       </Button>
                       <a
                         href={`tel:${contact.phoneRaw}`}
+                        data-attr="appeler-soin"
                         className="inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground"
                       >
                         {contact.phone}
@@ -191,7 +195,10 @@ const ServiceDetails = ({
                     </>
                   ) : (
                     <Button asChild size="lg">
-                      <a href={`tel:${contact.phoneRaw}`}>
+                      <a
+                        href={`tel:${contact.phoneRaw}`}
+                        data-attr="appeler-soin"
+                      >
                         Appeler le {contact.phone}
                       </a>
                     </Button>

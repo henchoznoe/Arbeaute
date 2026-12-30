@@ -35,7 +35,9 @@ export const PublicShell = ({
       links={[...PUBLIC_LINKS]}
       actions={
         <Button asChild className="hidden lg:inline-flex">
-          <Link href={contact.bookingUrl}>Réserver</Link>
+          <Link href={contact.bookingUrl} data-attr="reserver-entete">
+            Réserver
+          </Link>
         </Button>
       }
     />

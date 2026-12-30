@@ -22,6 +22,7 @@ import {
   ReviewFields,
 } from '@/components/reservation/customer-fields'
 import { SeveralVisitsNotice } from '@/components/reservation/several-visits-notice'
+import { useBookingStep } from '@/components/reservation/use-booking-step'
 import { useVisitCalendar } from '@/components/reservation/use-visit-calendar'
 import {
   chosenServices,
@@ -51,6 +52,7 @@ import {
   type BookingResult,
   createPublicBooking,
 } from '@/lib/actions/reservation'
+import { track } from '@/lib/analytics'
 import { filterCatalog } from '@/lib/catalog/filter'
 import { getCategoryIllustration } from '@/lib/catalog/illustration'
 import { contact } from '@/lib/constants/contact'
@@ -241,6 +243,7 @@ export const ReservationWizard = ({
       { ...visit, services: choicesOf(visit) },
       others,
     ),
+    serviceSlug: selectedService?.slug,
     active: step === STEPS.slot && chosen.length > 0 && !needsRealdeals,
     minDate,
     maxDate,
@@ -276,6 +279,22 @@ export const ReservationWizard = ({
     catalogQuery ? null : catalogCategoryId,
   )
   const choosingFamily = !catalogQuery && catalogCategoryId === null
+
+  useBookingStep(
+    'soin',
+    confirmed || requested
+      ? null
+      : step === STEPS.service
+        ? 'soin'
+        : step === STEPS.slot
+          ? 'date'
+          : step === STEPS.details
+            ? detailsStage === 'email'
+              ? 'email'
+              : 'identite'
+            : 'confirmation',
+    selectedService?.slug,
+  )
 
   /**
    * Le bouton qui vient d'être pressé devient `disabled` ou disparaît avec
@@ -458,6 +477,7 @@ export const ReservationWizard = ({
     if (submitting) return
     const error = validateCustomerField('consent', customer)
     setConsentError(error)
+    if (error) track('formulaire_erreur', { champ: 'consent' })
     if (error) return
     if (isOnRequestSlot) submitLateRequest()
     else submitBooking()
@@ -587,6 +607,7 @@ export const ReservationWizard = ({
           </Button>
           <a
             href={`tel:${contact.phoneRaw}`}
+            data-attr="appeler-reservation"
             className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
           >
             C’est urgent, appeler Arzu
@@ -741,6 +762,7 @@ export const ReservationWizard = ({
               ))
             ) : (
               <CatalogEmptyState
+                page="reservation"
                 onReset={() => {
                   setCatalogQuery('')
                   setCatalogCategoryId(null)
@@ -760,6 +782,7 @@ export const ReservationWizard = ({
               Vous hésitez ?{' '}
               <a
                 href={`tel:${contact.phoneRaw}`}
+                data-attr="appeler-reservation"
                 className="font-medium underline underline-offset-4"
               >
                 Appelez Arzu

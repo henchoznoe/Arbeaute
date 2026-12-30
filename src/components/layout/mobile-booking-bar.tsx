@@ -66,6 +66,7 @@ export const MobileBookingBar = () => {
         </Link>
         <Link
           href="/reservation"
+          data-attr="reserver-barre-mobile"
           tabIndex={hidden ? -1 : undefined}
           className={`${navigationItemBaseClass} h-12 bg-primary px-4 text-primary-foreground`}
         >

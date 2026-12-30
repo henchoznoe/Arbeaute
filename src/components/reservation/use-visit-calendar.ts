@@ -10,6 +10,7 @@ import {
   getPublicWeekAvailability,
   type VisitTimings,
 } from '@/lib/actions/reservation'
+import { track } from '@/lib/analytics'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
@@ -44,6 +45,7 @@ const emptyCache = (key: string): CalendarCache => ({
 /** Le calendrier du parcours de réservation, pour les soins d'une date. */
 export const useVisitCalendar = ({
   params,
+  serviceSlug,
   active,
   minDate,
   maxDate,
@@ -52,6 +54,8 @@ export const useVisitCalendar = ({
 }: {
   /** Voir `availabilityParams`. */
   params: Record<string, string>
+  /** Le premier soin, pour savoir lesquels manquent de place. */
+  serviceSlug?: string
   /** Rien ne se charge tant que le calendrier n'est pas à l'écran. */
   active: boolean
   minDate: string
@@ -199,6 +203,10 @@ export const useVisitCalendar = ({
     },
   )
 
+  const reportNothingFree = useEffectEvent(() =>
+    track('aucune_heure_libre', { soin: serviceSlug }),
+  )
+
   // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
   // s'affiche donc sans attendre, et une requête de rafraîchissement part en
   // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
@@ -265,6 +273,7 @@ export const useVisitCalendar = ({
       autoSearchedKeyRef.current = availabilityKey
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(requested))
+        reportNothingFree()
         return
       }
 
@@ -299,6 +308,7 @@ export const useVisitCalendar = ({
       if (cacheRef.current !== cache || gesture !== gestureRef.current) return
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(params))
+        track('aucune_heure_libre', { soin: serviceSlug })
         return
       }
 

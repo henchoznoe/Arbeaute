@@ -1,3 +1,5 @@
+import { track } from '@/lib/analytics'
+import { bookingOutcome } from '@/lib/analytics/booking'
 import { apiSend } from '@/lib/api/client'
 import { countBooking } from '@/lib/api/visits'
 
@@ -35,11 +37,17 @@ export const createPublicPackageBooking = async (
     input,
   )
   if (result?.ok) countBooking()
+  track(...bookingOutcome('forfait', result))
   return result ?? unreachable
 }
 
 export const createPublicCustomerPackageSession = async (
   input: unknown,
-): Promise<PackageBookingResult> =>
-  (await apiSend<PackageBookingResult>('/api/me/package-sessions', input)) ??
-  unreachable
+): Promise<PackageBookingResult> => {
+  const result = await apiSend<PackageBookingResult>(
+    '/api/me/package-sessions',
+    input,
+  )
+  track(...bookingOutcome('mon-forfait', result))
+  return result ?? unreachable
+}

@@ -13,13 +13,17 @@ export const RECORDING_CHOICE_EVENT = 'mesure:choix'
 
 const teamKey = 'arbeaute:equipe'
 
-export const track = <K extends keyof AnalyticsEvents>(
-  name: K,
-  ...details: AnalyticsEvents[K] extends undefined ? [] : [AnalyticsEvents[K]]
-): void => {
+/** Un événement hors de la liste, ou sans ses détails, ne compile pas. */
+type Tracked = {
+  [K in keyof AnalyticsEvents]: AnalyticsEvents[K] extends undefined
+    ? [name: K]
+    : [name: K, details: AnalyticsEvents[K]]
+}[keyof AnalyticsEvents]
+
+export const track = (...[name, details]: Tracked): void => {
   const at = new Date()
   const url = window.location.href
-  queue.push(client => client.capture(name, details[0], at, url))
+  queue.push(client => client.capture(name, details, at, url))
 }
 
 export const reportError = (error: unknown): void => {

@@ -33,6 +33,7 @@ export const GoogleReviews = () => (
       ) : null}
       <a
         href={contact.mapsUrl}
+        data-attr="avis-google"
         target="_blank"
         rel="noopener noreferrer"
         className="mt-4 inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground"

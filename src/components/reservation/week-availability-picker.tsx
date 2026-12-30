@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton, skeletonKeys } from '@/components/ui/skeleton'
+import { track } from '@/lib/analytics'
 import { contact } from '@/lib/constants/contact'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
@@ -131,7 +132,10 @@ export const WeekAvailabilityPicker = ({
           type="button"
           variant="outline"
           size="icon"
-          onClick={() => onChangeWeek(-7)}
+          onClick={() => {
+            track('calendrier_semaine', { sens: 'avant' })
+            onChangeWeek(-7)
+          }}
           disabled={busy || viewStart <= minDate}
           aria-busy={busy}
           aria-label="Semaine précédente"
@@ -145,7 +149,10 @@ export const WeekAvailabilityPicker = ({
           type="button"
           variant="outline"
           size="icon"
-          onClick={() => onChangeWeek(7)}
+          onClick={() => {
+            track('calendrier_semaine', { sens: 'apres' })
+            onChangeWeek(7)
+          }}
           disabled={busy || viewStart >= maxViewStart}
           aria-busy={busy}
           aria-label="Semaine suivante"
@@ -255,6 +262,7 @@ export const WeekAvailabilityPicker = ({
                 le{' '}
                 <a
                   href={`tel:${contact.phoneRaw}`}
+                  data-attr="appeler-reservation"
                   className="font-medium whitespace-nowrap underline underline-offset-4"
                 >
                   {contact.phone}

@@ -6,6 +6,7 @@ import {
   ReviewFields,
 } from '@/components/reservation/customer-fields'
 import { SignInForm } from '@/components/reservation/sign-in-form'
+import { useBookingStep } from '@/components/reservation/use-booking-step'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
@@ -24,6 +25,7 @@ import {
   createPublicCustomerPackageSession,
   type PackageBookingResult,
 } from '@/lib/actions/packages'
+import { track } from '@/lib/analytics'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
 import {
   emptyCustomerForm,
@@ -112,6 +114,17 @@ export const CustomerPackageReservationWizard = ({
     headingRef.current?.focus({ preventScroll: true })
   }, [focusKey])
 
+  useBookingStep(
+    'mon-forfait',
+    !authenticated || result?.appointment
+      ? null
+      : step === 1
+        ? 'soin'
+        : step === 2
+          ? 'date'
+          : 'confirmation',
+  )
+
   if (!authenticated)
     return (
       <section className="mx-auto max-w-2xl">
@@ -172,6 +185,7 @@ export const CustomerPackageReservationWizard = ({
   const submit = () => {
     const error = validateCustomerField('consent', customer)
     setConsentError(error)
+    if (error) track('formulaire_erreur', { champ: 'consent' })
     if (error || !selectedPackage) return
     setResult(null)
     startSubmitting(async () => {
