@@ -33,6 +33,12 @@ export const loader = async () => {
   }
 }
 
+/**
+ * Chaque étape est une entrée d'historique de cette même page : relire le
+ * catalogue du build à chacune ferait échouer « Continuer » sans réseau.
+ */
+export const shouldRevalidate = () => false
+
 type Catalog = Pick<
   PublicCatalog,
   'bookableServices' | 'packages' | 'booking'

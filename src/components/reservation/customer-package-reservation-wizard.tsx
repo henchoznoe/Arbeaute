@@ -8,6 +8,7 @@ import {
 import { SignInForm } from '@/components/reservation/sign-in-form'
 import { useBookingStep } from '@/components/reservation/use-booking-step'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
+import { useStepHistory } from '@/components/reservation/use-step-history'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
   BackButton,
@@ -83,6 +84,7 @@ export const CustomerPackageReservationWizard = ({
     requestedDate <= maxDate
   const [step, setStep] = useState(initialServiceId ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
+  const [address, setAddress] = useState<string | null>(null)
   const [serviceId, setServiceId] = useState(initialServiceId)
   const [customer, setCustomer] = useState(emptyCustomerForm)
   const [website, setWebsite] = useState('')
@@ -124,6 +126,39 @@ export const CustomerPackageReservationWizard = ({
           ? 'date'
           : 'confirmation',
   )
+
+  const openPackage = (item: BookableCustomerPackage | null) => {
+    setPackageId(item?.id ?? '')
+    setAddress(
+      item
+        ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
+        : '/reservation?type=mon-forfait',
+    )
+  }
+
+  useStepHistory({
+    parcours: 'mon-forfait',
+    view:
+      step === 1
+        ? ['soin', packageId].filter(Boolean).join(':')
+        : step === 2
+          ? 'date'
+          : 'confirmation',
+    path: address,
+    done: Boolean(result?.appointment),
+    canShow: next =>
+      !submitting &&
+      (next.startsWith('soin') ||
+        (selectedService !== undefined &&
+          (next === 'date' || startsAt !== ''))),
+    onShow: next => {
+      setResult(null)
+      if (next.startsWith('soin')) {
+        openPackage(packages.find(({ id }) => next === `soin:${id}`) ?? null)
+        setStep(1)
+      } else setStep(next === 'date' ? 2 : 3)
+    },
+  })
 
   if (!authenticated)
     return (
@@ -170,14 +205,7 @@ export const CustomerPackageReservationWizard = ({
   }
 
   const choosePackage = (item: BookableCustomerPackage | null) => {
-    setPackageId(item?.id ?? '')
-    window.history.replaceState(
-      window.history.state,
-      '',
-      item
-        ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
-        : '/reservation?type=mon-forfait',
-    )
+    openPackage(item)
     const single = onlyServiceId(item)
     if (single) chooseService(single)
   }
