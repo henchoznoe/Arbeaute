@@ -22,14 +22,25 @@ export const apiFetch = async (
  * Seule une panne réseau donne `null`.
  */
 export const apiGet = async <T>(path: string): Promise<T | null> => {
+  const read = await apiRead<T>(path)
+  return read.ok ? read.data : null
+}
+
+type ApiRead<T> = { ok: true; data: T } | { ok: false; status: number | null }
+
+/** Comme `apiGet`, en disant pourquoi rien n'est venu ; `null` : réseau coupé. */
+export const apiRead = async <T>(path: string): Promise<ApiRead<T>> => {
+  let status: number | null = null
   try {
     const response = await apiFetch(path, {
       headers: { Accept: 'application/json' },
     })
-    return response.ok ? ((await response.json()) as T) : null
+    status = response.status
+    if (response.ok) return { ok: true, data: (await response.json()) as T }
   } catch {
-    return null
+    // Réseau coupé, ou réponse illisible.
   }
+  return { ok: false, status }
 }
 
 export const apiSend = async <T>(

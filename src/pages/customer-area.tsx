@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   type ClientLoaderFunctionArgs,
   useLoaderData,
+  useRevalidator,
   useSearchParams,
 } from 'react-router'
 import { SiteHeader } from '@/components/layout/site-header'
@@ -18,7 +19,8 @@ import { Link } from '@/components/ui/link'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MAIN_CONTENT_ID } from '@/components/ui/skip-link'
 import { logoutCustomer } from '@/lib/actions/reservation'
-import { apiGet } from '@/lib/api/client'
+import { apiRead } from '@/lib/api/client'
+import { useRefresh } from '@/lib/api/refresh'
 import { createPageMetadata } from '@/lib/config/seo'
 import { contact } from '@/lib/constants/contact'
 import type { CustomerAppointmentState } from '@/lib/reservation/customer-appointments'
@@ -86,12 +88,12 @@ interface Dashboard {
 }
 
 /**
- * Lu dans le navigateur à chaque visite : l'écran dépend de la session. Une
- * session absente ou expirée rend `null`, et la page affiche le formulaire.
+ * Lu dans le navigateur à chaque visite : l'écran dépend de la session. Seul un
+ * 401 affiche le formulaire : une panne ne déconnecte personne.
  * Les cartes relancent ce chargement après un déplacement ou une annulation.
  */
 export const clientLoader = async (_: ClientLoaderFunctionArgs) =>
-  apiGet<Dashboard>('/api/me')
+  apiRead<Dashboard>('/api/me')
 
 const mainClass =
   'ph-no-capture min-h-screen px-5 pt-26 pb-16 sm:px-8 md:pt-36 md:pb-24'
@@ -149,8 +151,64 @@ const IdentifyForm = ({ message }: Readonly<{ message: string | null }>) => (
   </>
 )
 
+/** Panne ou réseau coupé : la session tient toujours, il suffit de relire. */
+const UnreachableNotice = ({
+  offline,
+  confirmation,
+}: Readonly<{
+  offline: boolean
+  /** Le geste d'avant a abouti ; seule la relecture a échoué. */
+  confirmation: string | null
+}>) => {
+  const { refresh } = useRefresh()
+  const retrying = useRevalidator().state === 'loading'
+  return (
+    <>
+      <SiteHeader />
+      <main id={MAIN_CONTENT_ID} className={mainClass}>
+        <section className="mx-auto max-w-md">
+          <h1 className="font-heading text-display">Mes rendez-vous</h1>
+          {confirmation ? (
+            <p
+              role="status"
+              className="mt-6 rounded-xl bg-success-soft p-4 text-lg leading-relaxed text-success-strong wrap-anywhere"
+            >
+              {confirmation}
+            </p>
+          ) : null}
+          <ErrorNote>
+            {offline
+              ? 'Pas de connexion internet. Vérifiez-la, puis réessayez.'
+              : 'Vos rendez-vous ne s’affichent pas pour le moment. Réessayez dans un instant.'}
+          </ErrorNote>
+          <Button
+            type="button"
+            size="lg"
+            aria-disabled={retrying}
+            onClick={() => {
+              if (!retrying) refresh()
+            }}
+          >
+            {retrying ? 'Un instant…' : 'Réessayer'}
+          </Button>
+          <p className="mt-8 leading-relaxed text-muted-foreground">
+            C’est urgent ? Appelez le{' '}
+            <a
+              href={`tel:${contact.phoneRaw}`}
+              className="font-medium whitespace-nowrap underline underline-offset-4"
+            >
+              {contact.phone}
+            </a>
+            .
+          </p>
+        </section>
+      </main>
+    </>
+  )
+}
+
 const CustomerAppointmentsPage = () => {
-  const dashboard = useLoaderData<typeof clientLoader>()
+  const read = useLoaderData<typeof clientLoader>()
   const error = useSearchParams()[0].get('error')
   // Un objet neuf à chaque fois : deux messages identiques de suite reprennent
   // le focus. Le refus vit ici : la carte, elle, peut repartir neuve.
@@ -180,7 +238,15 @@ const CustomerAppointmentsPage = () => {
     setFailure({ message })
   }
 
-  if (!dashboard)
+  if (!read.ok && read.status !== 401)
+    return (
+      <UnreachableNotice
+        offline={read.status === null}
+        confirmation={notice?.message ?? null}
+      />
+    )
+
+  if (!read.ok)
     return (
       <IdentifyForm
         message={
@@ -191,7 +257,7 @@ const CustomerAppointmentsPage = () => {
     )
 
   const { customer, upcoming, history, pendingRequests, packages, booking } =
-    dashboard
+    read.data
 
   return (
     <>
