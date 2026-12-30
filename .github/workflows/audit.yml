@@ -1,0 +1,35 @@
+name: Failles connues
+
+# À part de ci.yml, qui publie aussi le catalogue la nuit : un avis paru le jour
+# même ne doit retenir ni cette mise en ligne, ni une correction urgente.
+on:
+  pull_request:
+  schedule:
+    # Le lundi matin (heure UTC), hors des heures rondes, souvent retardées.
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Paquets PHP et JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Le Composer de l'image GitHub suffit : `--locked` ne lit que composer.lock,
+      # sans rien installer. Un paquet abandonné est signalé, pas refusé.
+      - name: Paquets PHP (composer audit)
+        run: composer audit --locked --abandoned=report --working-dir=api
+      # Même si le contrôle précédent échoue, pour tout voir en une fois.
+      - name: Paquets JavaScript (pnpm audit)
+        if: ${{ !cancelled() }}
+        run: pnpm audit
