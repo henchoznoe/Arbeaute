@@ -191,9 +191,11 @@ interface AvailabilityResult {
   error?: string
 }
 
+/** Une panne n'a pas de code : sans celui-ci, l'écran accuserait la saisie. */
 const availabilityResult = (
   result: AvailabilityResult | null,
-): AvailabilityResult => result ?? { ok: false, error: 'network' }
+): AvailabilityResult =>
+  result?.ok || result?.error ? result : { ok: false, error: 'network' }
 
 export const createWeeklyAvailability = async (input: {
   dayOfWeek: number

@@ -31,6 +31,8 @@ const errorMessages: Record<string, string> = {
   'already-closed': 'C’est déjà fermé à ce moment.',
   'range-too-long':
     '180 jours au maximum. Ajoutez la suite dans une deuxième période.',
+  network:
+    'Rien n’a été enregistré. Vérifiez votre connexion internet, puis réessayez.',
 }
 
 const AvailabilityScreen = () => {
