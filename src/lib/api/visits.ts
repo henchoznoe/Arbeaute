@@ -36,7 +36,7 @@ const send = (body: unknown): void => {
   }).catch(() => undefined)
 }
 
-const refusesMeasure = (): boolean =>
+export const refusesMeasure = (): boolean =>
   (navigator as Navigator & { globalPrivacyControl?: boolean })
     .globalPrivacyControl === true || navigator.doNotTrack === '1'
 

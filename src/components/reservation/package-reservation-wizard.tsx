@@ -6,6 +6,7 @@ import {
   type DetailsStage,
   ReviewFields,
 } from '@/components/reservation/customer-fields'
+import { useBookingStep } from '@/components/reservation/use-booking-step'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
@@ -23,6 +24,7 @@ import {
   createPublicPackageBooking,
   type PackageBookingResult,
 } from '@/lib/actions/packages'
+import { track } from '@/lib/analytics'
 import type { PublicPackage } from '@/lib/catalog/types'
 import { buildPackageReservationPath } from '@/lib/packages/deep-link'
 import {
@@ -88,6 +90,21 @@ export const PackageReservationWizard = ({
     headingRef.current?.focus({ preventScroll: true })
   }, [focusKey])
 
+  useBookingStep(
+    'forfait',
+    result?.appointment || packages.length === 0
+      ? null
+      : step === 1
+        ? 'soin'
+        : step === 2
+          ? 'date'
+          : step === 3
+            ? detailsStage === 'email'
+              ? 'email'
+              : 'identite'
+            : 'confirmation',
+  )
+
   const chooseService = (id: string) => {
     if (id !== serviceId) {
       setServiceId(id)
@@ -113,6 +130,7 @@ export const PackageReservationWizard = ({
   const submit = () => {
     const error = validateCustomerField('consent', customer)
     setConsentError(error)
+    if (error) track('formulaire_erreur', { champ: 'consent' })
     if (error || !selectedPackage) return
     setResult(null)
     startSubmitting(async () => {
@@ -310,6 +328,7 @@ export const PackageReservationWizard = ({
               </ReviewRow>
               <ReviewRow
                 label="Vous"
+                privateValue
                 onEdit={() => {
                   setDetailsStage('email')
                   setStep(3)

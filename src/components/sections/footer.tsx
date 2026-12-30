@@ -1,4 +1,5 @@
 import { useRouteLoaderData } from 'react-router'
+import { RecordingChoiceButton } from '@/components/analytics/recording-choice-button'
 import { InstallAppButton } from '@/components/pwa/install-app-button'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
@@ -46,15 +47,25 @@ export function Footer() {
               1630 Bulle
             </p>
             <p className="mt-4 flex flex-wrap gap-x-6">
-              <a href={`tel:${contact.phoneRaw}`} className={linkClass}>
+              <a
+                href={`tel:${contact.phoneRaw}`}
+                data-attr="appeler-pied"
+                className={linkClass}
+              >
                 {contact.phone}
               </a>
-              <a href={`mailto:${contact.email}`} className={linkClass}>
+              <a
+                href={`mailto:${contact.email}`}
+                data-attr="email-pied"
+                className={linkClass}
+              >
                 {contact.email}
               </a>
             </p>
             <Button asChild variant="inverse" size="lg" className="mt-4">
-              <Link href={contact.bookingUrl}>Prendre rendez-vous</Link>
+              <Link href={contact.bookingUrl} data-attr="reserver-pied">
+                Prendre rendez-vous
+              </Link>
             </Button>
           </div>
 
@@ -95,6 +106,7 @@ export function Footer() {
             <a
               key={social.label}
               href={social.href}
+              data-attr="reseau-social"
               target="_blank"
               rel="noopener noreferrer"
               className={`${linkClass} gap-2`}
@@ -108,6 +120,7 @@ export function Footer() {
               {page.label}
             </Link>
           ))}
+          <RecordingChoiceButton className="px-0 text-sm font-normal text-primary-foreground/85" />
           <InstallAppButton className="px-0 font-normal text-primary-foreground/85" />
         </div>
         <p className="mt-3 text-sm text-primary-foreground/70">

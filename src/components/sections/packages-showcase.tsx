@@ -18,7 +18,9 @@ export const PackagesShowcase = ({
             la réservation.
           </p>
           <Button asChild className="mt-6">
-            <Link href="/reservation">Réserver un soin</Link>
+            <Link href="/reservation" data-attr="reserver-forfait">
+              Réserver un soin
+            </Link>
           </Button>
         </div>
       </section>
@@ -75,7 +77,10 @@ export const PackagesShowcase = ({
                 Paiement sur place en 1, 2 ou 3 fois.
               </p>
               <Button asChild variant="outline" className="mt-6 self-start">
-                <Link href={buildPackageReservationPath(item.slug)}>
+                <Link
+                  href={buildPackageReservationPath(item.slug)}
+                  data-attr="reserver-forfait"
+                >
                   Réserver ce forfait
                 </Link>
               </Button>

@@ -132,9 +132,9 @@ const PrivacyPage = () => (
     <section>
       <h2>Cookies</h2>
       <p>
-        Ce site ne dépose que deux cookies, tous deux strictement nécessaires à
-        son fonctionnement. Aucun cookie publicitaire, aucun traceur tiers,
-        aucun bandeau à accepter.
+        Ce site dépose deux cookies strictement nécessaires à son
+        fonctionnement, et ceux de PostHog seulement si vous acceptez
+        l’enregistrement de votre visite. Aucun cookie publicitaire.
       </p>
       <ul>
         <li>
@@ -145,9 +145,16 @@ const PrivacyPage = () => (
           <strong>arbeaute_admin_session</strong> — réservé à {contact.owner}{' '}
           pour l’administration. Durée : <strong>30 jours</strong>.
         </li>
+        <li>
+          <strong>ph_…_posthog</strong> et <strong>ph_…_posthog_cpm</strong> —
+          relient entre elles les pages d’une visite enregistrée, et vos visites
+          suivantes. Posés <strong>seulement après votre accord</strong>, avec
+          une copie dans la mémoire du navigateur, et retirés si vous changez
+          d’avis. Durée : <strong>un an</strong> au plus.
+        </li>
       </ul>
       <p>
-        Les deux sont posés en <code>httpOnly</code> (inaccessibles au
+        Les deux premiers sont posés en <code>httpOnly</code> (inaccessibles au
         JavaScript de la page), <code>secure</code> (transmis uniquement en
         HTTPS) et <code>sameSite=lax</code>. Ils ne contiennent{' '}
         <strong>aucune coordonnée</strong> : seulement un identifiant technique
@@ -157,29 +164,55 @@ const PrivacyPage = () => (
       </p>
       <p>
         Votre navigateur peut par ailleurs mémoriser localement que vous avez
-        écarté une annonce ou la proposition d’installer le site en application.
-        Cette information ne quitte jamais votre appareil.
+        écarté une annonce ou la proposition d’installer le site en application,
+        et votre réponse sur l’enregistrement des visites. Ces informations ne
+        quittent jamais votre appareil.
       </p>
     </section>
 
     <section>
       <h2>Mesure d’audience</h2>
       <p>
-        Le site compte ses visites lui-même, <strong>sans cookie</strong> et
-        sans prestataire. Il garde des totaux par jour : combien de fois chaque
-        page a été vue, depuis quel type de site les visites arrivent (une
-        recherche Google, Instagram, un annuaire) et combien ont mené à une
-        réservation.
+        Le site compte ses visites lui-même, <strong>sans cookie</strong>. Il
+        garde des totaux par jour : combien de fois chaque page a été vue,
+        depuis quel type de site les visites arrivent (une recherche Google,
+        Instagram, un annuaire) et combien ont mené à une réservation. Il ne
+        garde <strong>ni votre adresse IP, ni votre appareil</strong>. Pour
+        éviter les abus, le nombre d’envois est plafonné par adresse IP, sous
+        forme d’empreinte effacée ensuite.
       </p>
       <p>
-        Il ne garde{' '}
-        <strong>
-          ni votre adresse IP, ni votre appareil, ni votre parcours
-        </strong>{' '}
-        : ces totaux ne permettent pas de vous reconnaître. Si votre navigateur
-        demande à ne pas être suivi, votre visite n’est pas comptée du tout.
-        Pour éviter les abus, le nombre d’envois est plafonné par adresse IP,
-        sous forme d’empreinte effacée ensuite.
+        Un prestataire, <strong>PostHog</strong>, nous aide en plus à comprendre
+        où le site est difficile à utiliser et à savoir quand il tombe en panne.
+      </p>
+      <ul>
+        <li>
+          <strong>Sans votre accord</strong>, il reçoit les pages vues, les
+          clics, les étapes atteintes dans la réservation et les erreurs
+          techniques. Rien n’est écrit sur votre appareil avant votre réponse ;
+          si vous refusez, seuls y restent ce choix et un repère effacé avec
+          l’onglet. Pour ne pas compter deux fois la même visite, PostHog
+          calcule une empreinte à partir de la date, de votre adresse IP, de
+          votre navigateur et de l’adresse du site. Elle change chaque jour, et
+          l’adresse IP n’est pas conservée.
+        </li>
+        <li>
+          <strong>Avec votre accord</strong>, votre visite est aussi enregistrée
+          : nous revoyons les pages, les clics et le défilement.{' '}
+          <strong>Ce que vous écrivez est masqué</strong>, de même que votre
+          nom, votre adresse et votre numéro quand le site les affiche. Le soin
+          et l’heure choisis restent visibles, sans nom à côté. « Mes
+          rendez-vous » et la réservation d’une séance de forfait ne sont jamais
+          enregistrés.
+        </li>
+      </ul>
+      <p>
+        Les enregistrements sont gardés <strong>un mois</strong>, le reste{' '}
+        <strong>un an</strong>. Nous ne relions jamais ces mesures à votre fiche
+        ni à vos rendez-vous. Pour changer d’avis, choisissez « Enregistrement
+        des visites » en bas de chaque page du site : un refus arrête
+        l’enregistrement aussitôt. Si votre navigateur demande à ne pas être
+        suivi, rien n’est mesuré et rien ne vous est demandé.
       </p>
     </section>
 
@@ -204,6 +237,11 @@ const PrivacyPage = () => (
           fichier d’agenda en pièce jointe.
         </li>
         <li>
+          <strong>PostHog Inc.</strong> — la mesure décrite ci-dessus, sur des
+          serveurs situés en Allemagne. Il ne reçoit ni votre nom, ni vos
+          coordonnées, ni vos commentaires.
+        </li>
+        <li>
           <strong>Google</strong> — uniquement la carte affichée sur la page de
           contact, chargée depuis Google Maps. Ce cadre est fourni par Google,
           qui peut y déposer ses propres identifiants ; il ne se charge que sur
@@ -212,7 +250,7 @@ const PrivacyPage = () => (
       </ul>
       <p>
         Ces prestataires sont établis hors de Suisse : Hostinger dans l’Union
-        européenne, MailChannels et Google aux États-Unis. Les données
+        européenne, MailChannels, PostHog et Google aux États-Unis. Les données
         transmises se limitent à ce que chacun a besoin de traiter pour le
         service qu’il rend.
       </p>
@@ -226,9 +264,11 @@ const PrivacyPage = () => (
     <section>
       <h2>Combien de temps vos données sont conservées</h2>
       <p>
-        <strong>Aucune suppression automatique n’est programmée.</strong> Les
-        rendez-vous, y compris annulés, restent dans l’historique de l’institut,
-        qui en a besoin pour son suivi et sa comptabilité.
+        <strong>
+          Vos rendez-vous et votre fiche ne s’effacent pas d’eux-mêmes.
+        </strong>{' '}
+        Les rendez-vous, y compris annulés, restent dans l’historique de
+        l’institut, qui en a besoin pour son suivi et sa comptabilité.
       </p>
       <p>
         Vous pouvez demander à tout moment l’

@@ -1,4 +1,4 @@
-import { apiSend } from '@/lib/api/client'
+import { apiFetch, apiSend } from '@/lib/api/client'
 
 /**
  * Port de `lib/actions/catalog.ts` et de la partie catalogue de
@@ -111,10 +111,9 @@ export const uploadFile = async (
   const body = new FormData()
   body.set('file', file)
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       method: 'POST',
       headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
       body,
     })
     return (await response.json()) as CatalogActionResult

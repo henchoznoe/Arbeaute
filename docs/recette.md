@@ -97,6 +97,15 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 - [ ] Déplacer : « Toute la visite » par défaut ; changer de portée efface l'heure choisie.
 - [ ] Corriger le téléphone d'un second soin qui ne commence pas au quart d'heure (14:20 par exemple) : enregistré sans refus d'heure.
 
+**Mesure du site (PostHog)**, avec une identité inventée
+
+- [ ] Sans répondre à la bannière : ni cookie ni stockage, et les événements arrivent dans PostHog.
+- [ ] Accepter, réserver jusqu'au bout avec un nom, une adresse, un numéro et un commentaire inventés : les chercher dans les événements et dans l'enregistrement. **Rien ne doit apparaître** ; sinon, retirer `POSTHOG_TOKEN` et relancer la CI.
+- [ ] En étant enregistré, ouvrir « Mes rendez-vous », puis la réservation d'une séance de forfait, puis revenir : rien de ces pages, l'enregistrement reprend.
+- [ ] « Enregistrement des visites » en bas de page, puis « Refuser » : plus d'enregistrement, les clics anonymes arrivent toujours.
+- [ ] Se connecter à l'administration, revenir sur l'accueil : seules les erreurs partent.
+- [ ] À 375 px, bannière fermée puis dépliée, étape « Date » : « Continuer » se voit et répond.
+
 **Tâches planifiées** (lancées à la main par SSH, puis vérifiées dans les journaux des crons)
 
 - [ ] `outbox`, `reminders` (rappels redirigés vers toi), `weekly-digest`, `backup` (archive dans `domains/<x>.hostingersite.com/backups`), `publish`.

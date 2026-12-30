@@ -90,7 +90,7 @@ export const ConfirmationActions = ({
   }
 
   return (
-    <div className="mt-7" data-no-print>
+    <div className="ph-no-capture mt-7" data-no-print>
       <h3 className="text-lg font-medium">Ajouter à mon agenda</h3>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         {googleCalendarUrl ? (

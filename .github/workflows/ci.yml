@@ -14,6 +14,10 @@ jobs:
     name: Lint, types, tests, build et recette HTTP
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # L'envoi des cartes de code à PostHog, sans clé enregistrée ici.
+      id-token: write
     env:
       # Sur main, le build vise la cible du déploiement : robots.txt fermé tant
       # que c'est le domaine de recette, et catalogue lu depuis l'API en ligne
@@ -21,6 +25,9 @@ jobs:
       # l'import des données). Ailleurs : instantané versionné, robots ouvert.
       SITE_ORIGIN: ${{ github.ref == 'refs/heads/main' && vars.HOSTINGER_SITE_ORIGIN || '' }}
       CATALOG_URL: ${{ github.ref == 'refs/heads/main' && vars.CATALOG_FROM_API == 'true' && format('{0}/api/public/catalog', vars.HOSTINGER_SITE_ORIGIN) || '' }}
+      # Hors de main, un faux jeton : les budgets se vérifient avec PostHog, et
+      # ce build n'est jamais publié.
+      VITE_POSTHOG_TOKEN: ${{ github.ref == 'refs/heads/main' && vars.POSTHOG_TOKEN || github.ref != 'refs/heads/main' && 'phc_ci' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +45,24 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
+      # Avant la recette et le paquet : l'envoi modifie les fichiers du build. Un
+      # échec ne retient pas la mise en ligne, les erreurs seront moins lisibles.
+      - name: Cartes de code pour PostHog
+        if: github.ref == 'refs/heads/main' && vars.POSTHOG_PROJECT_ID != ''
+        continue-on-error: true
+        uses: PostHog/upload-source-maps@742c5aad95d8e6393f7df012ff28e24b25e6a905 # v3.0.1
+        with:
+          directory: build/client
+          hog-version: 1.3.4
+          hog-sha256: 3317cd6594995044719d79beb50a6dd5fa0464a0a5f0eaf20f1ed2751240c4ca
+          project-id: ${{ vars.POSTHOG_PROJECT_ID }}
+          host: https://eu.posthog.com
+          release-name: arbeaute
+          release-version: ${{ github.sha }}
+      - name: Aucune carte de code publiée, modules intacts
+        run: |
+          find build/client -name '*.map' -delete
+          for file in build/client/assets/*.js; do node --check "$file"; done
       - name: API (lint, PHPStan, PHPUnit avec MariaDB)
         run: |
           docker compose run --build --rm api composer install --no-interaction --prefer-dist

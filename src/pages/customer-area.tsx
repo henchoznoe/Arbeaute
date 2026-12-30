@@ -93,7 +93,8 @@ interface Dashboard {
 export const clientLoader = async (_: ClientLoaderFunctionArgs) =>
   apiGet<Dashboard>('/api/me')
 
-const mainClass = 'min-h-screen px-5 pt-26 pb-16 sm:px-8 md:pt-36 md:pb-24'
+const mainClass =
+  'ph-no-capture min-h-screen px-5 pt-26 pb-16 sm:px-8 md:pt-36 md:pb-24'
 const headerLinkClass =
   'inline-flex min-h-11 items-center text-right font-medium underline-offset-4 hover:underline'
 

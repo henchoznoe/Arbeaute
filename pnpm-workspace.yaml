@@ -1,4 +1,6 @@
 allowBuilds:
+  # N'affiche qu'un appel aux dons.
+  core-js: false
   esbuild: true
 saveExact: true
 minimumReleaseAge: 1440

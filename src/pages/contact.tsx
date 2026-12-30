@@ -49,6 +49,7 @@ const ContactPage = () => {
                 <h2 className="text-muted-foreground">Téléphone</h2>
                 <a
                   href={`tel:${contact.phoneRaw}`}
+                  data-attr="appeler-contact"
                   className="mt-1 inline-flex min-h-11 items-center font-heading text-title whitespace-nowrap underline-offset-6 hover:underline"
                 >
                   {contact.phone}
@@ -59,6 +60,7 @@ const ContactPage = () => {
                 <p className="mt-1 text-xl">{contact.address}</p>
                 <a
                   href={contact.mapsDirectionsUrl}
+                  data-attr="itineraire"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-1 inline-flex min-h-11 items-center font-medium text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
@@ -89,6 +91,7 @@ const ContactPage = () => {
                 <h2 className="text-muted-foreground">E-mail</h2>
                 <a
                   href={`mailto:${contact.email}`}
+                  data-attr="email-contact"
                   className="mt-1 inline-flex min-h-11 items-center text-xl underline-offset-6 hover:underline"
                 >
                   {contact.email}
@@ -96,7 +99,9 @@ const ContactPage = () => {
               </div>
               <div data-primary-booking-cta className="py-6">
                 <Button asChild size="lg">
-                  <Link href={contact.bookingUrl}>Prendre rendez-vous</Link>
+                  <Link href={contact.bookingUrl} data-attr="reserver-contact">
+                    Prendre rendez-vous
+                  </Link>
                 </Button>
               </div>
             </div>

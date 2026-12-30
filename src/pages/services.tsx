@@ -51,7 +51,9 @@ const ServicesPage = () => {
             Appelez Arzu, elle vous dira lequel vous convient.
           </p>
           <Button asChild size="lg" className="mt-6">
-            <a href={`tel:${contact.phoneRaw}`}>{contact.phone}</a>
+            <a href={`tel:${contact.phoneRaw}`} data-attr="appeler-prestations">
+              {contact.phone}
+            </a>
           </Button>
         </div>
       </section>

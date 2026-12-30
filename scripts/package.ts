@@ -10,6 +10,14 @@ import { join, relative } from 'node:path'
  * publication, et le manifeste permet de ne retirer que nos propres fichiers.
  */
 
+const maps = (await readdir('build/client', { recursive: true })).filter(file =>
+  file.endsWith('.map'),
+)
+if (maps.length > 0)
+  throw new Error(
+    `${maps.length} cartes de code dans build/client : elles ne se publient pas.`,
+  )
+
 // Le site de production doit rester indexable, la recette jamais : le
 // robots.txt doit correspondre à l'adresse visée par ce déploiement.
 const production = process.env.SITE_ORIGIN === 'https://www.arbeaute-bulle.ch'

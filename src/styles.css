@@ -181,6 +181,11 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Le bas de page reste lisible au-dessus de la demande d'accord. */
+    padding-bottom: var(--bandeau, 0px);
+  }
+  body:has([data-install-prompt]) [data-recording-banner] {
+    display: none;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {

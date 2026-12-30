@@ -40,7 +40,9 @@ export const Hero = () => (
             className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 md:mt-9"
           >
             <Button asChild size="lg">
-              <Link href={contact.bookingUrl}>Prendre rendez-vous</Link>
+              <Link href={contact.bookingUrl} data-attr="reserver-accueil">
+                Prendre rendez-vous
+              </Link>
             </Button>
             <Link
               href="/prestations"

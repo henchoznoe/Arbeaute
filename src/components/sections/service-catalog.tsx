@@ -152,6 +152,7 @@ const CategoryChapter = ({
                   {service.isBookable ? (
                     <Link
                       href={buildServiceReservationPath(service.slug)}
+                      data-attr="reserver-liste"
                       aria-label={`Réserver ${label.name}, ${category.name}`}
                       className={`${bookingLinkClass} lg:-mt-2.5`}
                     >
@@ -160,6 +161,7 @@ const CategoryChapter = ({
                   ) : (
                     <a
                       href={`tel:${contact.phoneRaw}`}
+                      data-attr="appeler-liste"
                       className={`${bookingLinkClass} lg:-mt-2.5`}
                     >
                       Appeler
@@ -224,7 +226,7 @@ export const ServiceCatalog = ({
           />
         ))
       ) : (
-        <CatalogEmptyState onReset={() => setQuery('')} />
+        <CatalogEmptyState page="prestations" onReset={() => setQuery('')} />
       )}
     </>
   )

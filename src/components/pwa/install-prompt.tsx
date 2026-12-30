@@ -38,10 +38,11 @@ export const InstallPrompt = () => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const showLater = () => {
       clearTimeout(timer)
-      timer = setTimeout(
-        () => setMode(isIos() ? 'ios' : 'prompt'),
-        target.delayMs,
-      )
+      timer = setTimeout(() => {
+        // Une question à la fois : la demande d'accord d'abord.
+        if (document.querySelector('[data-recording-banner]')) showLater()
+        else showNow()
+      }, target.delayMs)
     }
 
     // Demande explicite depuis le bouton « Installer l'app » : on ignore

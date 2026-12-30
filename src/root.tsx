@@ -12,8 +12,9 @@ import {
   ScrollRestoration,
   useLoaderData,
   useLocation,
-  useRouteError,
 } from 'react-router'
+import { Analytics } from '@/components/analytics/analytics'
+import { useReportedRouteError } from '@/components/analytics/use-reported-route-error'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
 import { ServiceWorkerRegistration } from '@/components/pwa/service-worker-registration'
 import { JsonLd } from '@/components/seo/json-ld'
@@ -129,6 +130,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <SkipLink />
         {children}
         <InstallPrompt />
+        {/* Ici et pas dans App : l'écran d'erreur remplace App. */}
+        <Analytics />
         <ServiceWorkerRegistration />
         <ScrollRestoration />
         <Scripts />
@@ -144,7 +147,7 @@ export default function App() {
 }
 
 export function ErrorBoundary() {
-  const error = useRouteError()
+  const error = useReportedRouteError()
   if (isRouteErrorResponse(error) && error.status === 404)
     return <PublicNotFound />
   return <PublicError reset={() => window.location.reload()} />

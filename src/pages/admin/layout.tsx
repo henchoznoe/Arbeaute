@@ -1,10 +1,9 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import {
   type ClientLoaderFunctionArgs,
   isRouteErrorResponse,
   Outlet,
   useLoaderData,
-  useRouteError,
 } from 'react-router'
 import { AdminFocusRefresh } from '@/components/admin/admin-focus-refresh'
 import { AdminHead } from '@/components/admin/admin-head'
@@ -13,10 +12,12 @@ import {
   AdminNavigation,
 } from '@/components/admin/admin-navigation'
 import { AdminSkeleton } from '@/components/admin/admin-skeleton'
+import { useReportedRouteError } from '@/components/analytics/use-reported-route-error'
 import { Button } from '@/components/ui/button'
 import { ErrorScreen } from '@/components/ui/error-screen'
 import { Link } from '@/components/ui/link'
 import type { AdminAccount } from '@/lib/admin/accounts'
+import { markTeamDevice } from '@/lib/analytics'
 import { adminGet } from '@/lib/api/admin'
 import AdminNotFound from '@/screens/admin/not-found'
 
@@ -70,8 +71,13 @@ const AttentionBadge = ({ totalCount }: Readonly<{ totalCount: number }>) =>
 
 const AdminLayout = () => {
   const session = useLoaderData<typeof clientLoader>()
+  // Pas sur la page de connexion : le pied de page public y mène tout le monde.
+  const signedIn = session !== null
+  useEffect(() => {
+    if (signedIn) markTeamDevice()
+  }, [signedIn])
   return (
-    <div className="min-h-screen bg-background">
+    <div className="ph-no-capture min-h-screen bg-background">
       <AdminHead />
       {session ? (
         <>
@@ -100,7 +106,7 @@ export default AdminLayout
  * Le retour est nommé, et la consigne dit ce qui a été enregistré — rien.
  */
 export function ErrorBoundary() {
-  const error = useRouteError()
+  const error = useReportedRouteError()
   if (isRouteErrorResponse(error) && error.status === 404)
     return <AdminNotFound />
   return (

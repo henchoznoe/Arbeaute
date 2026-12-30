@@ -10,6 +10,7 @@ import { BackButton, StepHeading } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { FormField, formControlClass } from '@/components/ui/form-field'
 import { lookupCustomerByEmail } from '@/lib/actions/reservation'
+import { track } from '@/lib/analytics'
 import {
   type CustomerFormErrors,
   type CustomerFormField,
@@ -103,6 +104,7 @@ export const CustomerDetailsStep = ({
     setErrors(found)
     const first = customerFieldOrder.find(field => found[field])
     if (!first) return false
+    track('formulaire_erreur', { champ: first })
     requestAnimationFrame(() => {
       const element = formRef.current?.elements.namedItem(first)
       if (element instanceof HTMLElement) element.focus()

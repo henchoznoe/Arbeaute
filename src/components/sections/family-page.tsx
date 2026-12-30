@@ -43,10 +43,13 @@ export const FamilyPage = ({ family, content }: Readonly<FamilyPageData>) => (
                 className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2"
               >
                 <Button asChild size="lg">
-                  <Link href={contact.bookingUrl}>Réserver en ligne</Link>
+                  <Link href={contact.bookingUrl} data-attr="reserver-famille">
+                    Réserver en ligne
+                  </Link>
                 </Button>
                 <a
                   href={`tel:${contact.phoneRaw}`}
+                  data-attr="appeler-famille"
                   className="inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground"
                 >
                   {contact.phone}
