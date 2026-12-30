@@ -12,7 +12,8 @@ declare(strict_types=1);
  *                                    publication : note l'instant de lecture
  *                                    du catalogue que le site contient
  *
- *   php api/bin/cron.php outbox      toutes les 5 minutes : envoie les e-mails
+ *   php api/bin/cron.php outbox      toutes les 5 minutes : clôt les demandes
+ *                                    restées sans réponse, puis envoie les e-mails
  *                                    en attente, au débit permis par Hostinger
  *   php api/bin/cron.php reminders   chaque matin : rappels, deux jours ouvrables avant puis la veille ; avis, le lendemain de la première visite
  *   php api/bin/cron.php weekly-digest  le dimanche soir : bilan d'Arzu
@@ -29,6 +30,8 @@ use Arbeaute\Database\DatabaseConfig;
 use Arbeaute\Mail\Outbox;
 use Arbeaute\Mail\ScheduledMail;
 use Arbeaute\Mail\SmtpMailer;
+use Arbeaute\Notifications\MailNotifier;
+use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Support\SystemClock;
 use Dotenv\Dotenv;
 
@@ -55,7 +58,13 @@ try {
     };
     switch ($task) {
         case 'outbox':
-            echo $drain(), "\n";
+            // Une clôture en échec ne retient pas les autres e-mails.
+            try {
+                $notifier = new MailNotifier(static fn (): PDO => $pdo, $config, new SystemClock());
+                echo 'Demandes sans réponse : ' . (new LateRequests($pdo))->expireDue($now, $notifier) . ".\n";
+            } finally {
+                echo $drain(), "\n";
+            }
             break;
         case 'reminders':
             $report = ScheduledMail::queueReminders($pdo, $config, $now);

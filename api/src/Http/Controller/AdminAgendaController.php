@@ -19,6 +19,7 @@ use Arbeaute\Packages\PackageRules;
 use Arbeaute\Reservation\Appointment;
 use Arbeaute\Reservation\Customers;
 use Arbeaute\Reservation\Identity;
+use Arbeaute\Reservation\LateRequest;
 use Arbeaute\Reservation\LateRequestException;
 use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
@@ -398,9 +399,9 @@ final readonly class AdminAgendaController
         $now = $this->services->clock->now();
         $rows = Sql::rows(
             $this->services->pdo(),
-            "SELECT r.id, r.requestedStartsAt, r.serviceNameSnapshot, r.serviceDurationMinutes, r.servicePriceCents, r.hasRealdeals, r.comment, r.status,
+            "SELECT r.id, r.requestedStartsAt, r.serviceNameSnapshot, r.serviceDurationMinutes, r.servicePriceCents, r.hasRealdeals, r.comment, r.status, " . LateRequest::ANSWER_BY_SQL . " AS answerBy,
                     c.name AS categoryName, cu.id AS customerId, cu.firstName, cu.lastName, cu.phone,
-                    r.status = 'PENDING' AND r.requestedStartsAt > ? AS isWaiting
+                    r.status = 'PENDING' AND " . LateRequest::ANSWER_BY_SQL . " > ? AS isWaiting
                FROM appointment_request r
                JOIN service s ON s.id = r.serviceId
                LEFT JOIN service_category c ON c.id = s.categoryId
@@ -415,6 +416,7 @@ final readonly class AdminAgendaController
             'requests' => array_map(static fn (array $row): array => [
                 'id' => Row::string($row, 'id'),
                 'requestedStartsAt' => self::iso($row, 'requestedStartsAt'),
+                'answerBy' => self::iso($row, 'answerBy'),
                 'serviceNameSnapshot' => Row::string($row, 'serviceNameSnapshot'),
                 'categoryName' => Row::nullableString($row, 'categoryName'),
                 'serviceDurationMinutes' => Row::int($row, 'serviceDurationMinutes'),
@@ -446,7 +448,7 @@ final readonly class AdminAgendaController
             return Json::write($response, ['ok' => false, 'message' => match ($exception->reason) {
                 'OVERLAP' => 'Cette heure se superpose à un rendez-vous existant. Déplacez l’autre rendez-vous, ou refusez la demande.',
                 'ALREADY_DECIDED' => self::REQUEST_DECIDED,
-                'EXPIRED' => 'L’heure demandée est passée. Rechargez la page.',
+                'EXPIRED' => 'Il est trop tard pour accepter cette demande. Appelez la personne si vous pouvez encore la recevoir.',
                 default => self::REQUEST_UNKNOWN,
             }], 409);
         }

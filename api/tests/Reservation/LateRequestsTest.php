@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Reservation;
 
+use Arbeaute\Notifications\Notifier;
 use Arbeaute\Reservation\Appointments;
 use Arbeaute\Reservation\LateRequest;
 use Arbeaute\Reservation\LateRequestException;
 use Arbeaute\Reservation\LateRequests;
 use Arbeaute\Reservation\LocalTime;
 use Arbeaute\Tests\Database\DatabaseTestCase;
+use Arbeaute\Tests\Support\RecordingNotifier;
 use DateTimeImmutable;
+use RuntimeException;
 
 /** Port de `tests/reservation/late-requests.test.ts`, contre MariaDB. */
 final class LateRequestsTest extends DatabaseTestCase
@@ -154,12 +157,85 @@ final class LateRequestsTest extends DatabaseTestCase
         $request = $this->requests->create(self::input(), self::mondayMorning())['request'];
 
         self::assertFalse($request->isExpired(self::mondayMorning()));
-        self::assertTrue($request->isExpired(self::at(self::REQUESTED)));
+        self::assertFalse($request->isExpired(self::at('2026-08-10T07:29:59.000Z')));
+        self::assertTrue($request->isExpired(self::at('2026-08-10T07:30:00.000Z')));
         self::assertSame(1, $this->requests->pendingCount(self::mondayMorning()));
-        self::assertSame(0, $this->requests->pendingCount(self::at(self::REQUESTED)));
+        self::assertSame(0, $this->requests->pendingCount(self::at('2026-08-10T07:30:00.000Z')));
 
         $declined = $this->requests->decline($request->id, null, self::mondayMorning());
         self::assertFalse($declined->isExpired(self::at('2027-01-01T00:00:00Z')));
+    }
+
+    public function testClosesAnUnansweredRequestHalfAnHourBeforeAndSaysSoOnce(): void
+    {
+        $request = $this->requests->create(self::input(), self::mondayMorning())['request'];
+        $notifier = new RecordingNotifier();
+
+        self::assertSame(0, $this->requests->expireDue(self::at('2026-08-10T07:29:59.000Z'), $notifier));
+        // La limite vaut même si la tâche n'est pas encore passée.
+        $this->expectLateError('EXPIRED', fn () => $this->requests->accept($request->id, self::at('2026-08-10T07:30:00.000Z')));
+        self::assertSame(1, $this->requests->expireDue(self::at('2026-08-10T07:30:00.000Z'), $notifier));
+        self::assertSame(0, $this->requests->expireDue(self::at('2026-08-10T07:35:00.000Z'), $notifier));
+
+        self::assertSame(['late-request-expired:lea@example.ch'], $notifier->sent);
+        self::assertSame('EXPIRED', LateRequest::find($this->pdo, $request->id)?->status);
+        $this->expectLateError('ALREADY_DECIDED', fn () => $this->requests->accept($request->id, self::at('2026-08-10T07:35:00.000Z')));
+        self::assertSame(0, $this->rowCount('appointment'));
+    }
+
+    public function testARequestSentWithinTheLastHalfHourWaitsUntilItsHour(): void
+    {
+        $this->settings(['lateRequestsEnabled' => 1, 'lateRequestFloorHours' => 0]);
+        $request = $this->requests->create(self::input(), self::at('2026-08-10T07:40:00.000Z'))['request'];
+        $notifier = new RecordingNotifier();
+
+        self::assertSame(0, $this->requests->expireDue(self::at('2026-08-10T07:59:00.000Z'), $notifier));
+        self::assertSame(1, $this->requests->pendingCount(self::at('2026-08-10T07:59:00.000Z')));
+        self::assertSame(1, $this->requests->expireDue(self::at(self::REQUESTED), $notifier));
+        self::assertSame('EXPIRED', LateRequest::find($this->pdo, $request->id)?->status);
+    }
+
+    public function testAnsweredRequestsAndErasedPeopleReceiveNothing(): void
+    {
+        $answered = $this->requests->create(self::input(), self::mondayMorning())['request'];
+        $this->requests->decline($answered->id, null, self::mondayMorning());
+        $erased = $this->requests->create(self::input('2026-08-10T08:15:00.000Z'), self::mondayMorning());
+        $this->pdo->exec("UPDATE customer SET anonymizedAt = '2026-08-10 06:30:00'");
+        $notifier = new RecordingNotifier();
+
+        self::assertSame(1, $this->requests->expireDue(self::at(self::REQUESTED), $notifier));
+        self::assertSame([], $notifier->sent);
+        self::assertSame('EXPIRED', LateRequest::find($this->pdo, $erased['request']->id)?->status);
+    }
+
+    /** Le message et la clôture vont ensemble : sans l'un, l'autre se retente. */
+    public function testKeepsTheRequestOpenWhenTheMessageCannotBeQueued(): void
+    {
+        $request = $this->requests->create(self::input(), self::mondayMorning())['request'];
+        $broken = $this->createStub(Notifier::class);
+        $broken->method('lateRequestExpired')->willThrowException(new RuntimeException('file indisponible'));
+
+        try {
+            $this->requests->expireDue(self::at(self::REQUESTED), $broken);
+            self::fail('Exception attendue.');
+        } catch (RuntimeException) {
+            self::assertSame('PENDING', LateRequest::find($this->pdo, $request->id)?->status);
+        }
+    }
+
+    public function testTheMigrationClosesOldRequestsOnly(): void
+    {
+        $this->customer();
+        foreach (['ancienne' => '2020-01-01 08:00:00', 'future' => '2099-01-01 08:00:00'] as $id => $startsAt) {
+            $this->insert('appointment_request', ['id' => $id, 'serviceId' => 'svc', 'customerId' => 'cus', 'requestedStartsAt' => $startsAt, 'serviceNameSnapshot' => 'Soin', 'servicePriceCents' => 9000, 'serviceDurationMinutes' => 30]);
+        }
+        $migration = (string) file_get_contents(dirname(__DIR__, 2) . '/migrations/0013_unanswered_requests.sql');
+        self::assertSame(1, preg_match_all('/^UPDATE .*?;/ms', $migration, $updates));
+        foreach ($updates[0] as $update) {
+            $this->pdo->exec($update);
+        }
+
+        self::assertSame(['EXPIRED', 'PENDING'], [LateRequest::find($this->pdo, 'ancienne')?->status, LateRequest::find($this->pdo, 'future')?->status]);
     }
 
     public function testAnAcceptedRequestBlocksTheHourForOrdinaryBookings(): void

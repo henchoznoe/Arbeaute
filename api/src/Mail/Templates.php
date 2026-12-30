@@ -27,7 +27,7 @@ use DateTimeImmutable;
  * }
  * @phpstan-type LateRequestMail array{
  *   customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string,
- *   requestedStartsAt: DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment?: ?string, manageUrl: string
+ *   requestedStartsAt: DateTimeImmutable, answerBy: DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment?: ?string, manageUrl: string
  * }
  * @phpstan-type WeeklyDigest array{
  *   periodLabel: string, visitCount: int, workedLabel: string, revenueCents: int,
@@ -389,7 +389,7 @@ final class Templates
             "{$name} aimerait venir",
             'waiting',
             ['when' => self::moment($data['requestedStartsAt']), 'lines' => [...self::requestLines($data), $data['customerPhone']]],
-            [...($comment === '' ? [] : ["« {$comment} »"]), 'Rien n’est réservé tant que vous n’avez pas répondu.'],
+            [...($comment === '' ? [] : ["« {$comment} »"]), 'Rien n’est réservé tant que vous n’avez pas répondu.', 'Sans réponse à ' . LocalTime::formatSlotTime($data['answerBy']) . ', la demande sera close et la personne en sera prévenue.'],
             [
                 ['label' => 'Répondre à la demande', 'url' => $site . '/admin/demandes'],
                 ['label' => 'Appeler', 'url' => 'tel:' . (string) preg_replace('/[^+\d]/', '', $data['customerPhone'])],
@@ -413,7 +413,10 @@ final class Templates
             'Votre demande est bien arrivée',
             'waiting',
             ['when' => self::moment($data['requestedStartsAt']), 'lines' => self::requestLines($data)],
-            ['Ce n’est pas encore un rendez-vous. Arzu vous répond par e-mail dès que possible : attendez sa réponse avant de venir.'],
+            [
+                'Ce n’est pas encore un rendez-vous. Arzu vous répond par e-mail dès que possible : attendez sa réponse avant de venir.',
+                'Si elle n’a pas pu répondre à ' . LocalTime::formatSlotTime($data['answerBy']) . ', votre demande sera close et vous recevrez un e-mail.',
+            ],
             [['label' => 'Voir ma demande', 'url' => $data['manageUrl']], self::callAction()],
         );
     }
@@ -436,6 +439,26 @@ final class Templates
             'gone',
             ['when' => self::moment($data['requestedStartsAt']), 'lines' => [$data['serviceLabel']]],
             [...($reason === '' ? [] : ["Son message : « {$reason} »"]), 'D’autres heures sont libres en ligne.'],
+            [['label' => 'Choisir une autre heure', 'url' => $site . '/reservation'], self::callAction()],
+        );
+    }
+
+    /**
+     * Personne n'a répondu à temps : dire avant tout de ne pas se déplacer.
+     *
+     * @param LateRequestMail $data
+     * @return Mail
+     */
+    public static function lateRequestExpired(array $data, string $site): array
+    {
+        return self::compose(
+            $site,
+            'Demande sans réponse : ' . self::shortMoment($data['requestedStartsAt']),
+            self::greeting($data),
+            'Arzu n’a pas pu vous répondre à temps',
+            'gone',
+            ['when' => self::moment($data['requestedStartsAt']), 'lines' => [$data['serviceLabel']]],
+            ['Votre demande est close et vous n’avez pas de rendez-vous : merci de ne pas vous déplacer.', 'D’autres heures sont libres en ligne.'],
             [['label' => 'Choisir une autre heure', 'url' => $site . '/reservation'], self::callAction()],
         );
     }

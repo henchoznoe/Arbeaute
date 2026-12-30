@@ -22,7 +22,7 @@ const sentByTheSite = [
   'La confirmation, dès qu’un rendez-vous est pris',
   'Le changement d’heure ou l’annulation',
   'Les rappels : deux jours ouvrables avant, puis la veille',
-  'La réponse à une demande de dernière minute',
+  'La réponse à une demande de dernière minute, ou un mot si elle est restée sans réponse',
   'Pour vous : chaque demande de dernière minute, et le bilan du dimanche soir',
 ]
 

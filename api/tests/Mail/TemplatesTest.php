@@ -137,7 +137,7 @@ final class TemplatesTest extends TestCase
 
     public function testLateRequestMessagesNeverAnnounceAnAppointment(): void
     {
-        $request = ['customerFirstName' => 'Léa', 'customerLastName' => 'Müller', 'customerPhone' => '079 123 45 67', 'serviceLabel' => 'Visage — Soin éclat', 'requestedStartsAt' => new DateTimeImmutable('2026-08-17T11:30:00.000Z'), 'priceCents' => 9_000, 'hasRealdeals' => false, 'comment' => 'Si possible', 'manageUrl' => self::LINK];
+        $request = ['customerFirstName' => 'Léa', 'customerLastName' => 'Müller', 'customerPhone' => '079 123 45 67', 'serviceLabel' => 'Visage — Soin éclat', 'requestedStartsAt' => new DateTimeImmutable('2026-08-17T11:30:00.000Z'), 'answerBy' => new DateTimeImmutable('2026-08-17T11:00:00.000Z'), 'priceCents' => 9_000, 'hasRealdeals' => false, 'comment' => 'Si possible', 'manageUrl' => self::LINK];
         $toArzu = Templates::lateRequestSubmitted($request, self::SITE);
         // Le journal garde l'objet après l'effacement des coordonnées : pas de nom.
         self::assertSame('Nouvelle demande : lundi 17 août à 13:30', $toArzu['subject']);
@@ -151,6 +151,10 @@ final class TemplatesTest extends TestCase
         self::assertStringNotContainsString('confirmé', $received['text']);
         self::assertStringNotContainsString('fil-email.png', $received['html']);
         self::assertStringContainsString('Voir ma demande : ' . self::LINK, $received['text']);
+        self::assertBothSay('Si elle n’a pas pu répondre à 13:00', $received);
+        $expired = Templates::lateRequestExpired($request, self::SITE);
+        self::assertSame('Demande sans réponse : lundi 17 août à 13:30', $expired['subject']);
+        self::assertBothSay('vous n’avez pas de rendez-vous : merci de ne pas vous déplacer', $expired);
         $declined = Templates::lateRequestDeclined($request, 'Je suis en formation.', self::SITE);
         self::assertSame('Demande non acceptée : lundi 17 août à 13:30', $declined['subject']);
         self::assertBothSay('Visage — Soin éclat', $declined);

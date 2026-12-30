@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from '@/components/ui/link'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
-import { formatUpcomingMoment } from '@/lib/reservation/time'
+import { formatSlotTime, formatUpcomingMoment } from '@/lib/reservation/time'
 import { capitalizeFirst } from '@/lib/utils/format'
 import type { AgendaAttention as AgendaAttentionData } from '@/pages/admin/agenda'
 
@@ -34,13 +34,12 @@ const listItems = ({
     ...requests.requests
       .filter(
         request =>
-          request.status === 'PENDING' &&
-          new Date(request.requestedStartsAt) > now,
+          request.status === 'PENDING' && new Date(request.answerBy) > now,
       )
       .map(request => ({
         key: request.id,
         title: `${personName(request.customer)} demande un rendez-vous`,
-        detail: `${capitalizeFirst(formatUpcomingMoment(new Date(request.requestedStartsAt)))} · ${formatServiceLabel(request.serviceNameSnapshot, request.categoryName)}`,
+        detail: `${capitalizeFirst(formatUpcomingMoment(new Date(request.requestedStartsAt)))} · ${formatServiceLabel(request.serviceNameSnapshot, request.categoryName)} · à répondre avant ${formatSlotTime(new Date(request.answerBy))}`,
         action: 'Répondre',
         href: '/admin/demandes',
       })),

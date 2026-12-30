@@ -79,6 +79,7 @@ interface Dashboard {
     serviceLabel: string
     dateLabel: string
     priceLabel: string
+    answerByLabel: string
   }[]
   upcoming: AppointmentView[]
   history: AppointmentView[]
@@ -235,6 +236,7 @@ const CustomerAppointmentsPage = () => {
                     serviceLabel={request.serviceLabel}
                     dateLabel={request.dateLabel}
                     priceLabel={request.priceLabel}
+                    answerByLabel={request.answerByLabel}
                     onChanged={succeed}
                     onFailed={fail}
                   />

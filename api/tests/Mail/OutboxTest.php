@@ -188,12 +188,13 @@ final class OutboxTest extends DatabaseTestCase
         $pdo = $this->pdo;
         $notifier = new MailNotifier(static fn () => $pdo, self::config(), new FixedClock($this->now));
         [$first, $second] = array_map(fn (string $id): Appointment => Appointment::find($this->pdo, $id) ?? self::fail(), ['rdv', 'rdv2']);
-        $request = new LateRequest('dem', 'svc', 'cus', new DateTimeImmutable('2026-08-17T06:00:00.000Z'), 'Soin', 'Visage', 9_000, 30, null, false, null, 'PENDING', null, null);
+        $request = new LateRequest('dem', 'svc', 'cus', new DateTimeImmutable('2026-08-17T06:00:00.000Z'), 'Soin', 'Visage', 9_000, 30, null, false, null, 'PENDING', null, null, $this->now);
 
         $notifier->appointmentConfirmed($first);
         $notifier->appointmentSeriesConfirmed([$first, $second]);
         $notifier->lateRequestSubmitted($request, 'a@example.ch', 'Léa', 'Dupont', '079 000 00 00');
         $notifier->lateRequestDeclined($request, 'a@example.ch', 'Léa', 'Dupont', null);
+        $notifier->lateRequestExpired($request, 'a@example.ch', 'Léa', 'Dupont');
         ScheduledMail::queueReminders($this->pdo, self::config(), $this->now);
         ScheduledMail::queueWeeklyDigest($this->pdo, self::config(), $this->now);
 
@@ -202,7 +203,7 @@ final class OutboxTest extends DatabaseTestCase
             $customers[Row::string($row, 'kind')] = $row['customerId'];
         }
         ksort($customers);
-        self::assertSame(['BOOKING_CONFIRMATION' => 'cus', 'EVE_REMINDER' => 'cus', 'LATE_REQUEST_DECLINED' => 'cus', 'LATE_REQUEST_RECEIVED' => 'cus', 'LATE_REQUEST_SUBMITTED' => null, 'WEEKLY_DIGEST' => null], $customers);
+        self::assertSame(['BOOKING_CONFIRMATION' => 'cus', 'EVE_REMINDER' => 'cus', 'LATE_REQUEST_DECLINED' => 'cus', 'LATE_REQUEST_EXPIRED' => 'cus', 'LATE_REQUEST_RECEIVED' => 'cus', 'LATE_REQUEST_SUBMITTED' => null, 'WEEKLY_DIGEST' => null], $customers);
     }
 
     public function testRebuildsAReminderWhenAServiceIsReplacedBeforeSending(): void

@@ -13,6 +13,7 @@ export type EmailKind =
   | 'LATE_REQUEST_SUBMITTED'
   | 'LATE_REQUEST_RECEIVED'
   | 'LATE_REQUEST_DECLINED'
+  | 'LATE_REQUEST_EXPIRED'
   | 'LOGIN_CODE'
   | 'EVE_REMINDER'
   | 'EMAIL_CHANGED'
@@ -51,6 +52,7 @@ export const emailKindLabels: Record<EmailKind, string> = {
   LATE_REQUEST_SUBMITTED: 'Demande de dernière minute, pour vous',
   LATE_REQUEST_RECEIVED: 'Demande de dernière minute bien reçue',
   LATE_REQUEST_DECLINED: 'Demande de dernière minute refusée',
+  LATE_REQUEST_EXPIRED: 'Demande de dernière minute restée sans réponse',
   LOGIN_CODE: 'Code pour « Mes rendez-vous »',
   EVE_REMINDER: 'Rappel de la veille',
   EMAIL_CHANGED: 'Changement d’adresse e-mail',

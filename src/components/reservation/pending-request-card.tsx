@@ -11,6 +11,7 @@ interface PendingRequestCardProps {
   serviceLabel: string
   dateLabel: string
   priceLabel: string
+  answerByLabel: string
   onChanged: (message: string) => void
   onFailed: (message: string) => void
 }
@@ -24,6 +25,7 @@ export const PendingRequestCard = ({
   serviceLabel,
   dateLabel,
   priceLabel,
+  answerByLabel,
   onChanged,
   onFailed,
 }: Readonly<PendingRequestCardProps>) => {
@@ -54,6 +56,8 @@ export const PendingRequestCard = ({
       <p className="text-muted-foreground">{priceLabel}</p>
       <p className="mt-4 leading-relaxed">
         Ce n’est pas encore un rendez-vous. Vous recevrez sa réponse par e-mail.
+        Si elle n’a pas pu répondre à {answerByLabel}, votre demande sera close
+        et vous recevrez aussi un e-mail.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <ConfirmDialog

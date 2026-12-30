@@ -177,6 +177,7 @@ final readonly class CustomerController
                 'serviceLabel' => French::serviceLabel($lateRequest->serviceName, $lateRequest->categoryName),
                 'dateLabel' => French::appointmentDate($lateRequest->requestedStartsAt),
                 'requestedStartsAt' => LocalTime::toIso($lateRequest->requestedStartsAt),
+                'answerByLabel' => LocalTime::formatSlotTime($lateRequest->answerBy()),
                 'priceLabel' => $lateRequest->hasRealdeals ? Realdeals::INSTRUCTION : French::price($lateRequest->priceCents),
                 'comment' => $lateRequest->comment,
             ], (new LateRequests($pdo))->pendingForCustomer($customer->id, $now)),

@@ -12,13 +12,15 @@ export interface LateRequestsResponse {
   requests: {
     id: string
     requestedStartsAt: string
+    /** Passé cet instant, la demande se clôt d'elle-même. */
+    answerBy: string
     serviceNameSnapshot: string
     categoryName: string | null
     serviceDurationMinutes: number
     servicePriceCents: number
     hasRealdeals: boolean
     comment: string | null
-    status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN'
+    status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'WITHDRAWN' | 'EXPIRED'
     customer: {
       id: string
       firstName: string | null

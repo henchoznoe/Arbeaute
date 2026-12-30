@@ -560,7 +560,9 @@ export const ReservationWizard = ({
         </h2>
         <p className="mt-3 text-lg leading-relaxed">
           Ce n’est pas encore un rendez-vous. Arzu vous répond dès que possible,
-          attendez sa réponse avant de venir.
+          attendez sa réponse avant de venir. Si elle n’a pas pu répondre à{' '}
+          {requestResult.request.answerByLabel}, votre demande sera close et
+          vous recevrez un e-mail.
         </p>
         <div className="mt-5 rounded-xl border-2 border-dashed border-brand-line p-5 sm:p-7">
           <p className="font-heading text-2xl leading-snug text-balance">
