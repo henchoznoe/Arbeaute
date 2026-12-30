@@ -300,9 +300,10 @@ final readonly class CustomerController
     private function codeRefusal(ServerRequestInterface $request, string $customerId, DateTimeImmutable $now): ?array
     {
         $limiter = $this->services->rateLimiter();
-        if (!$limiter->check('login-code-email', $customerId, 5, self::HOUR, $now)->allowed
-            || !$limiter->check('login-code-email-day', $customerId, self::CODES_PER_PERSON, self::DAY, $now)->allowed
-            || !$limiter->check('login-code-ip-day', ClientIp::of($request), self::CODES_PER_DEVICE, self::DAY, $now)->allowed) {
+        // L'appareil en premier : une fois bloqué, il n'entame plus le compte des autres.
+        if (!$limiter->check('login-code-ip-day', ClientIp::of($request), self::CODES_PER_DEVICE, self::DAY, $now)->allowed
+            || !$limiter->check('login-code-email', $customerId, 5, self::HOUR, $now)->allowed
+            || !$limiter->check('login-code-email-day', $customerId, self::CODES_PER_PERSON, self::DAY, $now)->allowed) {
             return [['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS], 429];
         }
 
