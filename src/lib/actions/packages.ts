@@ -7,7 +7,7 @@ import { countBooking } from '@/lib/api/visits'
 export interface PackageBookingResult {
   ok: boolean
   message: string
-  reason?: 'INVALID_CUSTOMER' | 'SLOT_CONFLICT' | 'UNKNOWN'
+  reason?: 'INVALID_CUSTOMER' | 'SLOT_CONFLICT' | 'TOO_MANY' | 'UNKNOWN'
   appointment?: {
     serviceLabel: string
     packageLabel: string

@@ -20,6 +20,7 @@ export interface BookingResult {
     | 'INVALID_CUSTOMER'
     | 'SLOT_CONFLICT'
     | 'PACKAGE_AVAILABLE'
+    | 'TOO_MANY'
     | 'UNKNOWN'
   redirectPath?: string
   /** Place, dans l'envoi, de la date en cause ; absente si elle n'est pas connue. */

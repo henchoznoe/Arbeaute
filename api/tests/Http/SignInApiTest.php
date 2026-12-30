@@ -110,20 +110,49 @@ final class SignInApiTest extends ApiTestCase
         self::assertSame('', $this->notifier->loginCode);
     }
 
-    /** Personne ne doit pouvoir remplir la boîte de quelqu'un, ni épuiser les envois du jour. */
-    public function testLimitsTheCodesPerAddressAndPerDay(): void
+    /** Personne ne doit pouvoir remplir la boîte de quelqu'un. */
+    public function testLimitsTheCodesPerPerson(): void
     {
-        for ($sent = 0; $sent < 5; $sent++) {
-            self::assertSame(200, $this->ask(ip: "203.0.113.{$sent}")->getStatusCode());
+        for ($hour = 0; $hour < 2; $hour++) {
+            for ($sent = 0; $sent < 5; $sent++) {
+                self::assertSame(200, $this->ask(ip: "203.0.113.{$hour}{$sent}")->getStatusCode());
+            }
+            self::assertSame(429, $this->ask(ip: '203.0.113.99')->getStatusCode());
+            $this->clock->now = $this->clock->now->modify('+1 hour');
         }
-        self::assertSame(429, $this->ask(ip: '203.0.113.99')->getStatusCode());
+        // Dix dans la journée : l'heure suivante n'en rend pas cinq de plus.
+        self::assertSame(429, $this->ask(ip: '203.0.113.98')->getStatusCode());
+        $this->customer('autre', 'zoe@example.ch');
+        self::assertSame(200, $this->ask('zoe@example.ch')->getStatusCode());
+    }
 
-        for ($index = 0; $index < 45; $index++) {
+    /** Un seul appareil ne peut pas épuiser les envois de tout le monde. */
+    public function testLimitsTheCodesPerDevice(): void
+    {
+        $refused = 0;
+        for ($index = 0; $index < 40; $index++) {
+            $this->customer("c{$index}", "c{$index}@example.ch");
+            $refused += $this->ask("c{$index}@example.ch", '198.51.100.7')->getStatusCode() === 429 ? 1 : 0;
+            // Assez lent pour échapper à la limite du quart d'heure.
+            $this->clock->now = $this->clock->now->modify('+2 minutes');
+        }
+
+        self::assertSame(10, $refused);
+        self::assertSame(200, $this->ask()->getStatusCode());
+    }
+
+    /** Quatre cinquièmes de la limite d'envoi : le reste va aux confirmations. */
+    public function testServesMoreThanFiftyPeopleADayThenSaysNoCodeCanLeave(): void
+    {
+        for ($index = 0; $index < 80; $index++) {
             $this->customer("c{$index}", "c{$index}@example.ch");
             self::assertSame(200, $this->ask("c{$index}@example.ch", "198.51.100.{$index}")->getStatusCode());
         }
-        $this->customer('dernier', 'dernier@example.ch');
-        self::assertSame(429, $this->ask('dernier@example.ch', '192.0.2.1')->getStatusCode());
+
+        // Cette personne n'a rien fait de trop : on ne lui parle pas d'essais.
+        $response = $this->ask(ip: '192.0.2.1');
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('UNAVAILABLE', self::at(self::json($response), 'reason'));
     }
 
     private function link(string $subject = 'cus', int $version = 1, string $kind = 'customer-link', int $ttl = 3600): string

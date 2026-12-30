@@ -40,6 +40,7 @@ use Throwable;
 final readonly class BookingController
 {
     private const int HOUR = 3_600_000;
+    private const array TOO_MANY = ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS];
 
     public function __construct(private Services $services)
     {
@@ -69,8 +70,8 @@ final readonly class BookingController
 
         $now = $this->services->clock->now();
         // Une réservation entière compte pour une seule tentative.
-        if (!$this->allowed($request, 'public-booking', $details->email, 5, self::HOUR, $now)) {
-            return Json::write($response, $failure, 429);
+        if (!$this->allowed($request, 'public-booking', $details->email, 5, 20, self::HOUR, $now)) {
+            return Json::write($response, self::TOO_MANY, 429);
         }
 
         // Un soin compris dans un forfait encore actif ne se paie pas une
@@ -233,9 +234,9 @@ final readonly class BookingController
         }
 
         $now = $this->services->clock->now();
-        // Une demande coûte l'attention d'Arzu : trois par jour au plus.
-        if (!$this->allowed($request, 'late-request', $details->email, 3, 24 * self::HOUR, $now)) {
-            return Json::write($response, $failure, 429);
+        // Une demande coûte l'attention d'Arzu : trois par jour et par personne au plus.
+        if (!$this->allowed($request, 'late-request', $details->email, 3, 10, 24 * self::HOUR, $now)) {
+            return Json::write($response, self::TOO_MANY, 429);
         }
 
         try {
@@ -293,8 +294,8 @@ final readonly class BookingController
         }
 
         $now = $this->services->clock->now();
-        if (!$this->allowed($request, 'public-package', $details->email, 5, self::HOUR, $now)) {
-            return Json::write($response, $failure, 429);
+        if (!$this->allowed($request, 'public-package', $details->email, 5, 20, self::HOUR, $now)) {
+            return Json::write($response, self::TOO_MANY, 429);
         }
 
         try {
@@ -364,13 +365,16 @@ final readonly class BookingController
         ];
     }
 
-    /** Deux compteurs : par adresse IP et par adresse e-mail. */
-    private function allowed(ServerRequestInterface $request, string $action, string $email, int $limit, int $windowMs, DateTimeImmutable $now): bool
+    /**
+     * Deux compteurs : par adresse e-mail, et par connexion internet. Le second
+     * est plus large, car plusieurs personnes réservent depuis le même Wi-Fi.
+     */
+    private function allowed(ServerRequestInterface $request, string $action, string $email, int $perEmail, int $perConnection, int $windowMs, DateTimeImmutable $now): bool
     {
         $limiter = $this->services->rateLimiter();
 
-        return $limiter->check("{$action}-ip", ClientIp::of($request), $limit, $windowMs, $now)->allowed
-            && $limiter->check("{$action}-email", $email, $limit, $windowMs, $now)->allowed;
+        return $limiter->check("{$action}-ip", ClientIp::of($request), $perConnection, $windowMs, $now)->allowed
+            && $limiter->check("{$action}-email", $email, $perEmail, $windowMs, $now)->allowed;
     }
 
     /**
