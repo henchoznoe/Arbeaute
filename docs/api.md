@@ -151,7 +151,7 @@ créneaux proposés, eux, sont toujours calculés en direct.
 
 Chaque écriture de cette section se voit aussitôt sur le site, et demande de
 refaire les pages prérendues la nuit suivante (voir
-[publication automatique](migration-hostinger.md#publication-automatique)).
+[publication automatique](architecture.md#publication-automatique)).
 
 | Méthode et chemin                                                                        | Rôle                                                             |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -209,7 +209,3 @@ même encodage, même HMAC-SHA256) : avec les mêmes `ADMIN_SESSION_SECRET` et
 `CUSTOMER_SESSION_SECRET`, une session ouverte avant la bascule reste valable
 après. `tests/Http/SessionTokenTest.php` le vérifie contre un jeton émis par le
 code d'origine.
-
-## Ce qui viendra
-
-- Rien de plus côté API : la suite est la recette sur Hostinger (phase 8).

@@ -2,7 +2,7 @@
   "name": "arbeaute/api",
   "description": "API de réservation d'Arbeauté (Slim 4, MariaDB)",
   "type": "project",
-  "license": "proprietary",
+  "license": "MIT",
   "require": {
     "php": "~8.5.0",
     "ext-json": "*",

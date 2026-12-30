@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/henchoznoe/Arbeaute/security/advisories/new
+    about: Report it privately
+  - name: Contact the salon
+    url: https://www.arbeaute-bulle.ch/contact
+    about: Appointments and treatments
