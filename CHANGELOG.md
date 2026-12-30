@@ -1,3 +1,18 @@
+# [1.18.0](https://github.com/henchoznoe/Arbeaute/compare/v1.17.0...v1.18.0) (2026-12-30)
+
+### Bug Fixes
+
+* nettoyer aussi les liens des enregistrements ([1b5d9f5](https://github.com/henchoznoe/Arbeaute/commit/1b5d9f58ff6ba94579e164e86cfddfdb4f8c7d7c))
+* resserrer la demande d'accord sur téléphone ([21e897f](https://github.com/henchoznoe/Arbeaute/commit/21e897fb8519cf6c381969e5ab698b8eb849b022))
+
+### Features
+
+* charger PostHog après l'affichage de la page ([6d6d509](https://github.com/henchoznoe/Arbeaute/commit/6d6d50970186578a30e0cf1cf0b0e9dfdc249b43))
+* décider ce que la mesure peut voir ([f3600a9](https://github.com/henchoznoe/Arbeaute/commit/f3600a9f7b5c3cdfc9bf567b0cd330b4de17badc))
+* demander l'accord pour enregistrer une visite ([c6ca047](https://github.com/henchoznoe/Arbeaute/commit/c6ca047e735f6ae22807c1bcabbf323f670f59d5))
+* signaler les erreurs du site ([1d33d84](https://github.com/henchoznoe/Arbeaute/commit/1d33d84630716fd5999c053b583d47879c87b604))
+* suivre les étapes et les hésitations ([6472de9](https://github.com/henchoznoe/Arbeaute/commit/6472de9ea51226226abaf0f2e0d709546bc98243))
+
 # [1.17.0](https://github.com/henchoznoe/Arbeaute/compare/v1.16.0...v1.17.0) (2026-12-30)
 
 ### Features
