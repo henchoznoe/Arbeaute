@@ -47,6 +47,7 @@ final readonly class AdminSettingsController
             'weekly' => AdminAvailability::weekly($pdo),
             // La grille couvre six semaines au plus autour du mois.
             'exceptions' => AdminAvailability::exceptionsAround($pdo, LocalTime::addLocalDays($first, -7), LocalTime::addLocalDays($first, 42)),
+            'upcoming' => AdminAvailability::upcomingVisits($pdo, $now),
         ]);
     }
 

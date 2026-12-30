@@ -61,6 +61,11 @@ then deploys to Hostinger over SSH and runs semantic-release, so
 the GitHub release: it never pushes to `main`, which is protected. Work on a
 branch cut from `main`, merged by PR; `main` is the only long-lived branch.
 
+`.github/workflows/audit.yml` refuses packages with known vulnerabilities
+(`composer audit`, `pnpm audit`) on every PR and every Monday. It is kept out of
+`ci.yml` and is not a required check, so an advisory published today cannot hold
+back the nightly publication or an urgent fix.
+
 ### No end-to-end browser tests — do not add any
 
 Vitest and PHPUnit are the automated suites, plus the HTTP-only

@@ -173,7 +173,10 @@ final class ApplicationFactory
             })->add(new AdminOnly($app->getResponseFactory(), $services->sessions()));
         })->add(new SameOrigin($app->getResponseFactory(), self::WRONG_ORIGIN));
 
-        $app->addBodyParsingMiddleware();
+        // L'API ne reçoit jamais de XML : l'analyser n'ouvrirait que des failles
+        // (épuisement mémoire). `application/xml` couvre aussi les types en `+xml`.
+        $ignored = static fn (): null => null;
+        $app->addBodyParsingMiddleware(['application/xml' => $ignored, 'text/xml' => $ignored]);
         $app->addRoutingMiddleware();
         $app->add(new SecurityHeaders());
         $app->addErrorMiddleware(!$services->config->isProduction(), true, true)

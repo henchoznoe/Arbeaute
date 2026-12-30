@@ -14,10 +14,16 @@ import { deleteAvailabilityExceptionGroup } from '@/lib/actions/admin-agenda'
 import {
   type AvailabilityCalendarSegment,
   type AvailabilityExceptionGroup,
+  countVisitsByDay,
   describeExceptionDay,
+  hasAvailabilityExceptionOverlap,
+  type UpcomingVisit,
 } from '@/lib/admin/availability-calendar'
 import { useRefresh } from '@/lib/api/refresh'
-import { formatCalendarDayDate } from '@/lib/reservation/calendar-view'
+import {
+  formatCalendarDayDate,
+  formatCalendarDayTitle,
+} from '@/lib/reservation/calendar-view'
 import { formatLongDate } from '@/lib/reservation/time'
 import { cn } from '@/lib/utils/cn'
 import { capitalizeFirst } from '@/lib/utils/format'
@@ -59,6 +65,7 @@ export const AvailabilityExceptionCalendar = ({
   segments,
   groups,
   weekly,
+  upcoming,
 }: Readonly<{
   today: string
   monthKey: string
@@ -69,6 +76,7 @@ export const AvailabilityExceptionCalendar = ({
   segments: AvailabilityCalendarSegment[]
   groups: AvailabilityExceptionGroup[]
   weekly: WeeklyRange[]
+  upcoming: UpcomingVisit[]
 }>) => {
   const router = useRefresh()
   const [, setSearchParams] = useSearchParams()
@@ -191,6 +199,22 @@ export const AvailabilityExceptionCalendar = ({
         <ul className="mt-6 divide-y border-y">
           {groups.map(group => {
             const period = `${formatCalendarDayDate(group.from)}${group.to === group.from ? '' : ` au ${formatCalendarDayDate(group.to)}`}`
+            const own = segments.filter(
+              segment => segment.groupId === group.groupId,
+            )
+            const closes = group.type === 'UNAVAILABLE'
+            const busyDays = closes ? countVisitsByDay(own, upcoming) : []
+            // « Prévenir une journée » vise tout le monde : pour quelques heures
+            // fermées, l'agenda laisse choisir le bon rendez-vous.
+            const allDay = own.every(segment => segment.allDay)
+            const staysClosed = hasAvailabilityExceptionOverlap(
+              own,
+              segments.filter(
+                segment =>
+                  segment.type === 'UNAVAILABLE' &&
+                  segment.groupId !== group.groupId,
+              ),
+            )
             return (
               <li
                 key={group.groupId}
@@ -207,6 +231,30 @@ export const AvailabilityExceptionCalendar = ({
                     {capitalizeFirst(period)},{' '}
                     {group.timeLabels.join(' et ').toLowerCase()}
                   </p>
+                  {busyDays.length ? (
+                    <div className="mt-2">
+                      <p className="font-medium">
+                        {allDay
+                          ? 'Des rendez-vous restent prévus. Prévenir :'
+                          : 'Des rendez-vous restent prévus :'}
+                      </p>
+                      <ul>
+                        {busyDays.map(({ dateKey, count }) => (
+                          <li key={dateKey}>
+                            <Link
+                              href={`/admin${allDay ? '/journee' : ''}?date=${dateKey}`}
+                              className="inline-flex min-h-11 items-center text-primary underline decoration-primary/35 underline-offset-5 hover:decoration-primary"
+                            >
+                              {capitalizeFirst(
+                                formatCalendarDayTitle(dateKey, true),
+                              )}
+                              , {count} rendez-vous
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </div>
                 <ConfirmDialog
                   title={
@@ -214,7 +262,7 @@ export const AvailabilityExceptionCalendar = ({
                       ? 'Supprimer cette ouverture ?'
                       : 'Supprimer cette fermeture ?'
                   }
-                  description={`Vos heures habituelles reprennent${group.dayCount > 1 ? `, du ${period}` : ` le ${period}`}.`}
+                  description={`Vos heures habituelles reprennent${group.dayCount > 1 ? `, du ${period}` : ` le ${period}`}${staysClosed ? ', sauf pendant vos autres fermetures' : ''}.`}
                   confirmLabel="Oui, supprimer"
                   cancelLabel="Non, garder"
                   onConfirm={() => removeGroup(group.groupId)}
@@ -253,6 +301,7 @@ export const AvailabilityExceptionCalendar = ({
             initialIntent={panel.intent}
             segments={segments}
             weekly={weekly}
+            upcoming={upcoming}
             onSaved={onSaved}
           />
         ) : null}

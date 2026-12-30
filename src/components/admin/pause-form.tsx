@@ -9,8 +9,7 @@ import { addMinutesToTime } from '@/lib/admin/agenda-timeline'
 
 const refusals: Record<string, string> = {
   'invalid-exception': 'L’heure de fin doit venir après l’heure de début.',
-  'overlap-exception':
-    'Une pause ou une fermeture existe déjà à ce moment. Retirez-la d’abord dans « Horaires ».',
+  'already-closed': 'C’est déjà fermé à ce moment.',
 }
 
 /** Bloquer un moment depuis l'agenda : une pause, un rendez-vous privé. */

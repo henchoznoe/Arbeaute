@@ -9,9 +9,9 @@
     "ext-mbstring": "*",
     "ext-pdo": "*",
     "giggsey/libphonenumber-for-php-lite": "^9.0",
-    "phpmailer/phpmailer": "^7.0",
-    "slim/psr7": "^1.7",
-    "slim/slim": "^4.14",
+    "phpmailer/phpmailer": "^7.5.3",
+    "slim/psr7": "^1.9",
+    "slim/slim": "^4.16.3",
     "symfony/polyfill-intl-normalizer": "^1.43",
     "vlucas/phpdotenv": "^5.6"
   },

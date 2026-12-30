@@ -1,11 +1,15 @@
 import { type FormEvent, useState, useTransition } from 'react'
+import { Notice } from '@/components/admin/admin-page'
 import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { FormField, formControlClass } from '@/components/ui/form-field'
 import { createAvailabilityException } from '@/lib/actions/admin-agenda'
 import {
   type AvailabilityCalendarSegment,
+  countVisitsByDay,
   hasAvailabilityExceptionOverlap,
+  isAlreadyClosed,
+  type UpcomingVisit,
 } from '@/lib/admin/availability-calendar'
 import { addLocalDays } from '@/lib/reservation/time'
 import { cn } from '@/lib/utils/cn'
@@ -92,12 +96,14 @@ export const AvailabilityExceptionForm = ({
   initialIntent,
   segments,
   weekly,
+  upcoming,
   onSaved,
 }: Readonly<{
   initialDate: string
   initialIntent: ExceptionIntent
   segments: AvailabilityCalendarSegment[]
   weekly: WeeklyRange[]
+  upcoming: UpcomingVisit[]
   onSaved: (dateKey: string, error?: string) => void
 }>) => {
   const [pending, startTransition] = useTransition()
@@ -156,15 +162,25 @@ export const AvailabilityExceptionForm = ({
             ? 'L’heure de fin doit venir après l’heure de début'
             : !proposed.length
               ? 'Aucun jour habituel n’a d’heures à reprendre'
-              : hasAvailabilityExceptionOverlap(
-                    proposed,
-                    // Une fermeture peut couvrir une ouverture : elle l'emporte.
-                    intent === 'OPEN'
-                      ? segments
-                      : segments.filter(({ type }) => type === 'UNAVAILABLE'),
-                  )
+              : intent === 'OPEN' &&
+                  hasAvailabilityExceptionOverlap(proposed, segments)
                 ? 'Une fermeture ou une ouverture existe déjà à ce moment. Supprimez-la d’abord, ou changez les dates.'
-                : null
+                : // Une fermeture peut couvrir une ouverture ou une pause.
+                  intent !== 'OPEN' &&
+                    isAlreadyClosed(
+                      proposed,
+                      segments.filter(({ type }) => type === 'UNAVAILABLE'),
+                    )
+                  ? 'C’est déjà fermé à ce moment'
+                  : null
+
+  const visitCount =
+    problem || intent === 'OPEN'
+      ? 0
+      : countVisitsByDay(proposed, upcoming).reduce(
+          (total, { count }) => total + count,
+          0,
+        )
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -333,6 +349,13 @@ export const AvailabilityExceptionForm = ({
       </FormField>
 
       {problem ? <ErrorNote>{problem}</ErrorNote> : null}
+      {visitCount ? (
+        <Notice tone="warning">
+          {visitCount === 1
+            ? 'Un rendez-vous est déjà pris à ce moment. Il reste prévu : vous pourrez prévenir la personne depuis la liste, sous le calendrier.'
+            : `${visitCount} rendez-vous sont déjà pris à ce moment. Ils restent prévus : vous pourrez prévenir les personnes depuis la liste, sous le calendrier.`}
+        </Notice>
+      ) : null}
       <Button
         type="submit"
         size="lg"

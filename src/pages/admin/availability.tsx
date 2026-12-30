@@ -27,6 +27,8 @@ export interface AvailabilityResponse {
     endsAt: string
     label: string | null
   }[]
+  /** Les soins à venir ; ceux d'une même venue partagent `visit`. */
+  upcoming: { visit: string; startsAt: string; endsAt: string }[]
 }
 
 export const clientLoader = async ({ request }: ClientLoaderFunctionArgs) => {
