@@ -48,17 +48,17 @@ Fin de chaque tâche : `pnpm check:com` sans erreur, puis `VITE_POSTHOG_TOKEN=ph
 
 ## Fichiers
 
-| Fichier | Rôle |
-| --- | --- |
-| `src/lib/analytics/events.ts` | Types des événements, aucun code |
-| `src/lib/analytics/index.ts` | Façade : file, démarrage, `track`, `reportError`, `reportApiFailure`, `followPage` |
-| `src/lib/analytics/queue.ts` | File bornée, pure |
-| `src/lib/analytics/rules.ts` | Règles de pages, nettoyage des adresses et des événements, purs |
-| `src/lib/analytics/client.ts` | `posthog-js` : réglages, choix du visiteur |
-| `src/lib/analytics/booking.ts` | Résultat d'une réservation → événement ; étapes, purs |
-| `src/components/analytics/analytics.tsx` | Monté dans la racine : démarre, suit la page, charge la bannière |
-| `src/components/analytics/recording-banner.tsx` | La bannière |
-| `tests/analytics/*.test.ts` | Un fichier par module pur |
+| Fichier                                         | Rôle                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `src/lib/analytics/events.ts`                   | Types des événements, aucun code                                                   |
+| `src/lib/analytics/index.ts`                    | Façade : file, démarrage, `track`, `reportError`, `reportApiFailure`, `followPage` |
+| `src/lib/analytics/queue.ts`                    | File bornée, pure                                                                  |
+| `src/lib/analytics/rules.ts`                    | Règles de pages, nettoyage des adresses et des événements, purs                    |
+| `src/lib/analytics/client.ts`                   | `posthog-js` : réglages, choix du visiteur                                         |
+| `src/lib/analytics/booking.ts`                  | Résultat d'une réservation → événement ; étapes, purs                              |
+| `src/components/analytics/analytics.tsx`        | Monté dans la racine : démarre, suit la page, charge la bannière                   |
+| `src/components/analytics/recording-banner.tsx` | La bannière                                                                        |
+| `tests/analytics/*.test.ts`                     | Un fichier par module pur                                                          |
 
 ---
 
@@ -85,25 +85,35 @@ export const cleanEvent: <E extends { event: string; properties: Record<string, 
 
 `pageRule`, avec `https://www.arbeaute-bulle.ch` devant :
 
-| Adresse | `team` | Attendu |
-| --- | --- | --- |
-| `/`, `/prestations`, `/prestations/laser`, `/forfaits`, `/institut`, `/contact`, `/mentions-legales`, `/conditions-generales`, `/politique-de-confidentialite` | non | `all`, `record: true` |
-| `/reservation`, `/reservation?service=laser`, `/reservation?type=forfait`, `/reservation?forfait=x` | non | `all`, `record: true` |
-| `/reservation?type=mon-forfait`, `/reservation?utiliserForfait=abc`, `/mes-rendez-vous` | non | `named`, `record: false` |
-| `/admin`, `/admin/customers/abc` | non | `errors`, `record: false` |
-| `/adresse-inconnue`, `/prestations/a/b` | non | `named`, `record: false` |
-| `/` | oui | `errors`, `record: false` |
+| Adresse                                                                                                                                                        | `team` | Attendu                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------- |
+| `/`, `/prestations`, `/prestations/laser`, `/forfaits`, `/institut`, `/contact`, `/mentions-legales`, `/conditions-generales`, `/politique-de-confidentialite` | non    | `all`, `record: true`     |
+| `/reservation`, `/reservation?service=laser`, `/reservation?type=forfait`, `/reservation?forfait=x`                                                            | non    | `all`, `record: true`     |
+| `/reservation?type=mon-forfait`, `/reservation?utiliserForfait=abc`, `/mes-rendez-vous`                                                                        | non    | `named`, `record: false`  |
+| `/admin`, `/admin/customers/abc`                                                                                                                               | non    | `errors`, `record: false` |
+| `/adresse-inconnue`, `/prestations/a/b`                                                                                                                        | non    | `named`, `record: false`  |
+| `/`                                                                                                                                                            | oui    | `errors`, `record: false` |
 
 `cleanUrl` :
 
 ```ts
 const o = 'https://www.arbeaute-bulle.ch'
 const id = 'c0123456789abcdefghijklmn'
-expect(cleanUrl(`${o}/reservation?service=laser&token=x&utm_source=ig#a`)).toBe(`${o}/reservation?service=laser&utm_source=ig`)
-expect(cleanUrl(`${o}/reservation?type=mon-forfait&utiliserForfait=${id}`)).toBe(`${o}/reservation?type=mon-forfait`)
-expect(cleanUrl(`${o}/admin/customers/${id}?q=Marie`)).toBe(`${o}/admin/customers/:id`)
-expect(cleanUrl(`/api/me/appointments/${id}/move`)).toBe('/api/me/appointments/:id/move')
-expect(cleanUrl(`${o}/prestations/epilation-dielectrique-a-la-minute`)).toBe(`${o}/prestations/epilation-dielectrique-a-la-minute`)
+expect(cleanUrl(`${o}/reservation?service=laser&token=x&utm_source=ig#a`)).toBe(
+  `${o}/reservation?service=laser&utm_source=ig`,
+)
+expect(
+  cleanUrl(`${o}/reservation?type=mon-forfait&utiliserForfait=${id}`),
+).toBe(`${o}/reservation?type=mon-forfait`)
+expect(cleanUrl(`${o}/admin/customers/${id}?q=Marie`)).toBe(
+  `${o}/admin/customers/:id`,
+)
+expect(cleanUrl(`/api/me/appointments/${id}/move`)).toBe(
+  '/api/me/appointments/:id/move',
+)
+expect(cleanUrl(`${o}/prestations/epilation-dielectrique-a-la-minute`)).toBe(
+  `${o}/prestations/epilation-dielectrique-a-la-minute`,
+)
 ```
 
 `cleanEvent` :
@@ -188,9 +198,13 @@ posthog.init(token, {
   disable_session_recording: !recordsCurrentPage(),
   session_recording: {
     maskAllInputs: true,
-    maskCapturedNetworkRequestFn: request => ({ ...request, name: cleanUrl(request.name) }),
+    maskCapturedNetworkRequestFn: request => ({
+      ...request,
+      name: cleanUrl(request.name),
+    }),
   },
-  before_send: event => event && cleanEvent(event, window.location.href, isTeamDevice()),
+  before_send: event =>
+    event && cleanEvent(event, window.location.href, isTeamDevice()),
 })
 ```
 
@@ -240,30 +254,30 @@ export const createStepReporter: (report: (step: AnalyticsEvents['reservation_et
 - [ ] **Étape 3 : actions.** `bookingOutcome` dans `createPublicBooking` (`soin`), `createPublicPackageBooking` (`forfait`), `createPublicCustomerPackageSession` (`mon-forfait`). `createLateRequest` : `demande_envoyee`, ou `reservation_refusee`. Au succès : `requestSignInCode`, `signInWithCode`, `moveCustomerAppointment`, `cancelCustomerAppointment`.
 - [ ] **Étape 4 : étapes**, par un effet dans chaque parcours, `null` une fois terminé :
 
-| Parcours | Étapes 1 → 4 |
-| --- | --- |
-| `reservation-wizard` | `soin`, `date`, `email` ou `identite` selon `detailsStage`, `confirmation` ; `soin` = `selectedService?.slug` |
-| `package-reservation-wizard` | les mêmes, sans `soin` |
-| `customer-package-reservation-wizard` | `soin`, `date`, `confirmation` ; `null` si non connectée |
+| Parcours                              | Étapes 1 → 4                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `reservation-wizard`                  | `soin`, `date`, `email` ou `identite` selon `detailsStage`, `confirmation` ; `soin` = `selectedService?.slug` |
+| `package-reservation-wizard`          | les mêmes, sans `soin`                                                                                        |
+| `customer-package-reservation-wizard` | `soin`, `date`, `confirmation` ; `null` si non connectée                                                      |
 
 - [ ] **Étape 5 : hésitations.** `calendrier_semaine` dans les deux boutons de `week-availability-picker.tsx`. `aucune_heure_libre` aux deux endroits de `use-visit-calendar.ts` qui affichent `nothingFreeNotice` ; le hook reçoit `serviceSlug?: string`. `recherche_sans_resultat` depuis `CatalogEmptyState`, nouvelle prop `page`, après 1 s à l'écran. `formulaire_erreur` avec le premier champ en faute dans `isInvalid` de `customer-fields.tsx`, et `consent` dans les trois confirmations.
 - [ ] **Étape 6 : `data-attr`** sur le lien lui-même :
 
-| Valeur | Fichier |
-| --- | --- |
-| `reserver-entete` | `layout/public-shell.tsx` |
-| `reserver-accueil` | `sections/hero.tsx` |
-| `reserver-pied`, `appeler-pied`, `email-pied`, `reseau-social` | `sections/footer.tsx` |
-| `reserver-barre-mobile` | `layout/mobile-booking-bar.tsx` |
-| `reserver-famille`, `appeler-famille` | `sections/family-page.tsx` |
-| `reserver-liste`, `appeler-liste` | `sections/service-catalog.tsx` |
-| `reserver-forfait` | `sections/packages-showcase.tsx` (les deux liens) |
-| `avis-google` | `sections/google-reviews.tsx` |
-| `reserver-soin`, `appeler-soin` | `pages/service.tsx` |
-| `appeler-prestations` | `pages/services.tsx` |
-| `reserver-institut` | `pages/institute.tsx` |
-| `reserver-contact`, `appeler-contact`, `email-contact`, `itineraire` | `pages/contact.tsx` |
-| `appeler-reservation` | `reservation-wizard.tsx` (les deux), `week-availability-picker.tsx` |
+| Valeur                                                               | Fichier                                                             |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `reserver-entete`                                                    | `layout/public-shell.tsx`                                           |
+| `reserver-accueil`                                                   | `sections/hero.tsx`                                                 |
+| `reserver-pied`, `appeler-pied`, `email-pied`, `reseau-social`       | `sections/footer.tsx`                                               |
+| `reserver-barre-mobile`                                              | `layout/mobile-booking-bar.tsx`                                     |
+| `reserver-famille`, `appeler-famille`                                | `sections/family-page.tsx`                                          |
+| `reserver-liste`, `appeler-liste`                                    | `sections/service-catalog.tsx`                                      |
+| `reserver-forfait`                                                   | `sections/packages-showcase.tsx` (les deux liens)                   |
+| `avis-google`                                                        | `sections/google-reviews.tsx`                                       |
+| `reserver-soin`, `appeler-soin`                                      | `pages/service.tsx`                                                 |
+| `appeler-prestations`                                                | `pages/services.tsx`                                                |
+| `reserver-institut`                                                  | `pages/institute.tsx`                                               |
+| `reserver-contact`, `appeler-contact`, `email-contact`, `itineraire` | `pages/contact.tsx`                                                 |
+| `appeler-reservation`                                                | `reservation-wizard.tsx` (les deux), `week-availability-picker.tsx` |
 
 - [ ] **Étape 7 :** build avec jeton, budgets tenus. **Commit** `feat: suivre les étapes et les hésitations`.
 
@@ -289,22 +303,22 @@ export const createStepReporter: (report: (step: AnalyticsEvents['reservation_et
 - [ ] **Étape 3 :** entre « Frontend » et « API », dans cet ordre :
 
 ```yaml
-      - name: Cartes de code pour PostHog
-        if: github.ref == 'refs/heads/main' && vars.POSTHOG_PROJECT_ID != ''
-        continue-on-error: true
-        uses: PostHog/upload-source-maps@742c5aad95d8e6393f7df012ff28e24b25e6a905 # v3.0.1
-        with:
-          directory: build/client
-          hog-version: 1.3.4
-          hog-sha256: 3317cd6594995044719d79beb50a6dd5fa0464a0a5f0eaf20f1ed2751240c4ca
-          project-id: ${{ vars.POSTHOG_PROJECT_ID }}
-          host: https://eu.posthog.com
-          release-name: arbeaute
-          release-version: ${{ github.sha }}
-      - name: Aucune carte de code publiée, modules intacts
-        run: |
-          find build/client -name '*.map' -delete
-          for file in build/client/assets/*.js; do node --check "$file"; done
+- name: Cartes de code pour PostHog
+  if: github.ref == 'refs/heads/main' && vars.POSTHOG_PROJECT_ID != ''
+  continue-on-error: true
+  uses: PostHog/upload-source-maps@742c5aad95d8e6393f7df012ff28e24b25e6a905 # v3.0.1
+  with:
+    directory: build/client
+    hog-version: 1.3.4
+    hog-sha256: 3317cd6594995044719d79beb50a6dd5fa0464a0a5f0eaf20f1ed2751240c4ca
+    project-id: ${{ vars.POSTHOG_PROJECT_ID }}
+    host: https://eu.posthog.com
+    release-name: arbeaute
+    release-version: ${{ github.sha }}
+- name: Aucune carte de code publiée, modules intacts
+  run: |
+    find build/client -name '*.map' -delete
+    for file in build/client/assets/*.js; do node --check "$file"; done
 ```
 
 - [ ] **Étape 4 :** documenter `POSTHOG_TOKEN` (public) et `POSTHOG_PROJECT_ID` dans `docs/deployment.md`, avec l'approbation unique `hog ci setup --scope error_tracking:write`, à faire par Noé. Dans `AGENTS.md` : passer par `src/lib/analytics`, `ph-no-capture` sur toute donnée personnelle affichée, toute nouvelle page publique à ajouter à `pageRule`.

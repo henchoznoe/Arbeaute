@@ -80,7 +80,11 @@ describe('cleanUrl', () => {
 })
 
 describe('cleanEvent', () => {
-  const on = (path: string, event: string, properties = {}) => ({
+  const on = (
+    path: string,
+    event: string,
+    properties: Record<string, unknown> = {},
+  ): { event: string; properties: Record<string, unknown> } => ({
     event,
     properties: { $current_url: `${o}${path}`, ...properties },
   })

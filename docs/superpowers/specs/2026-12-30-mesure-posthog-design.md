@@ -37,24 +37,24 @@ Tout le reste est une proposition, à corriger en relisant.
 
 ## Approches
 
-| Approche | Pour | Contre |
-| --- | --- | --- |
+| Approche                                             | Pour                                                          | Contre                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | **A. Paquet `posthog-js`, chargé après l'affichage** | Version épinglée, typée, testable ; la page s'affiche d'abord | Environ 120 Kio compressés de plus, puis 83 Kio si la personne accepte d'être enregistrée |
-| B. Script à coller dans la page | Le plus rapide à poser | Code tiers non épinglé, plus souvent bloqué, réglages dispersés |
-| C. Comme A, en passant par notre domaine | Contourne une partie des bloqueurs | Un relais PHP à maintenir, qui charge l'hébergement partagé |
+| B. Script à coller dans la page                      | Le plus rapide à poser                                        | Code tiers non épinglé, plus souvent bloqué, réglages dispersés                           |
+| C. Comme A, en passant par notre domaine             | Contourne une partie des bloqueurs                            | Un relais PHP à maintenir, qui charge l'hébergement partagé                               |
 
 A est retenue. Conséquence : les personnes équipées d'un bloqueur ne seront pas
 mesurées. Les chiffres montrent des tendances, pas un total exact.
 
 ## Qui est mesuré, et comment
 
-| Situation | Clics, étapes, erreurs | Enregistrement | Sur l'appareil |
-| --- | --- | --- | --- |
-| Pas encore répondu | Oui, anonymes | Non | Rien |
-| Refuse | Oui, anonymes | Non | Son choix |
-| Accepte | Oui | **Oui** | Son choix, un cookie et un identifiant |
-| Navigateur qui demande à ne pas être suivi | Non | Non | Rien, et pas de demande |
-| Appareil déjà passé par l'admin | Erreurs seulement | Non | Un repère local |
+| Situation                                  | Clics, étapes, erreurs | Enregistrement | Sur l'appareil                         |
+| ------------------------------------------ | ---------------------- | -------------- | -------------------------------------- |
+| Pas encore répondu                         | Oui, anonymes          | Non            | Rien                                   |
+| Refuse                                     | Oui, anonymes          | Non            | Son choix                              |
+| Accepte                                    | Oui                    | **Oui**        | Son choix, un cookie et un identifiant |
+| Navigateur qui demande à ne pas être suivi | Non                    | Non            | Rien, et pas de demande                |
+| Appareil déjà passé par l'admin            | Erreurs seulement      | Non            | Un repère local                        |
 
 - Réglage : `cookieless_mode: 'on_reject'` avec
   `opt_out_capturing_by_default: true`. C'est ce couple qui compte les
@@ -134,29 +134,29 @@ agacement et les clics sans effet : ce sont les signes d'hésitation.
 Plusieurs boutons portent le même texte. Un attribut `data-attr` dit lequel a
 servi, sans autre code :
 
-| Où | Valeurs |
-| --- | --- |
+| Où       | Valeurs                                                                                                                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Réserver | `reserver-entete`, `reserver-accueil`, `reserver-pied`, `reserver-barre-mobile`, `reserver-famille`, `reserver-liste`, `reserver-soin`, `reserver-forfait`, `reserver-institut`, `reserver-contact` |
-| Appeler | `appeler-pied`, `appeler-famille`, `appeler-liste`, `appeler-soin`, `appeler-prestations`, `appeler-contact`, `appeler-reservation` |
-| Autres | `email-pied`, `email-contact`, `itineraire`, `avis-google`, `reseau-social` |
+| Appeler  | `appeler-pied`, `appeler-famille`, `appeler-liste`, `appeler-soin`, `appeler-prestations`, `appeler-contact`, `appeler-reservation`                                                                 |
+| Autres   | `email-pied`, `email-contact`, `itineraire`, `avis-google`, `reseau-social`                                                                                                                         |
 
 « Mes rendez-vous » est exclu de la capture automatique : seuls les événements
 ci-dessous en sortent.
 
 ### Les événements
 
-| Événement | Détails joints | Répond à |
-| --- | --- | --- |
-| `reservation_etape` | `parcours`, `etape`, `soin` | Où l'on part, où l'on revient en arrière |
-| `calendrier_semaine` | `sens` | Combien de semaines on feuillette |
-| `aucune_heure_libre` | `soin` | Quels soins manquent de place |
-| `recherche_sans_resultat` | `page` | La recherche aide-t-elle ? Le texte n'est pas envoyé |
-| `formulaire_erreur` | `champ` | Quel champ bloque |
-| `reservation_refusee` | `parcours`, `raison` | Heure prise, forfait à utiliser, panne |
-| `reservation_reussie` | `parcours`, `soins`, `dates` (nombres) | Le but atteint |
-| `demande_envoyee` | aucun | Les heures trop proches |
-| `connexion_code_demande`, `connexion_reussie` | aucun | L'accès à « Mes rendez-vous » |
-| `rendez_vous_deplace`, `rendez_vous_annule` | aucun | Leur usage |
+| Événement                                     | Détails joints                         | Répond à                                             |
+| --------------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
+| `reservation_etape`                           | `parcours`, `etape`, `soin`            | Où l'on part, où l'on revient en arrière             |
+| `calendrier_semaine`                          | `sens`                                 | Combien de semaines on feuillette                    |
+| `aucune_heure_libre`                          | `soin`                                 | Quels soins manquent de place                        |
+| `recherche_sans_resultat`                     | `page`                                 | La recherche aide-t-elle ? Le texte n'est pas envoyé |
+| `formulaire_erreur`                           | `champ`                                | Quel champ bloque                                    |
+| `reservation_refusee`                         | `parcours`, `raison`                   | Heure prise, forfait à utiliser, panne               |
+| `reservation_reussie`                         | `parcours`, `soins`, `dates` (nombres) | Le but atteint                                       |
+| `demande_envoyee`                             | aucun                                  | Les heures trop proches                              |
+| `connexion_code_demande`, `connexion_reussie` | aucun                                  | L'accès à « Mes rendez-vous »                        |
+| `rendez_vous_deplace`, `rendez_vous_annule`   | aucun                                  | Leur usage                                           |
 
 `parcours` vaut `soin`, `forfait` ou `mon-forfait`. `etape` vaut `soin`, `date`,
 `email`, `identite` ou `confirmation`. `soin` est l'identifiant public de

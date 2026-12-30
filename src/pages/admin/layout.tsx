@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import {
   type ClientLoaderFunctionArgs,
   isRouteErrorResponse,
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorScreen } from '@/components/ui/error-screen'
 import { Link } from '@/components/ui/link'
 import type { AdminAccount } from '@/lib/admin/accounts'
+import { markTeamDevice } from '@/lib/analytics'
 import { adminGet } from '@/lib/api/admin'
 import AdminNotFound from '@/screens/admin/not-found'
 
@@ -70,6 +71,11 @@ const AttentionBadge = ({ totalCount }: Readonly<{ totalCount: number }>) =>
 
 const AdminLayout = () => {
   const session = useLoaderData<typeof clientLoader>()
+  // Pas sur la page de connexion : le pied de page public y mène tout le monde.
+  const signedIn = session !== null
+  useEffect(() => {
+    if (signedIn) markTeamDevice()
+  }, [signedIn])
   return (
     <div className="min-h-screen bg-background">
       <AdminHead />

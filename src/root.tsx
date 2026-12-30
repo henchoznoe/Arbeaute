@@ -14,6 +14,7 @@ import {
   useLocation,
   useRouteError,
 } from 'react-router'
+import { Analytics } from '@/components/analytics/analytics'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
 import { ServiceWorkerRegistration } from '@/components/pwa/service-worker-registration'
 import { JsonLd } from '@/components/seo/json-ld'
@@ -129,6 +130,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <SkipLink />
         {children}
         <InstallPrompt />
+        {/* Ici et pas dans App : l'écran d'erreur remplace App. */}
+        <Analytics />
         <ServiceWorkerRegistration />
         <ScrollRestoration />
         <Scripts />
