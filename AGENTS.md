@@ -139,6 +139,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   whole route list, with every route's imports, to every public page: a route
   that imports its screen adds about 2 KiB to the home page, a thin one about
   0.5 KiB. Read `/api/admin` with `adminGet` (401 → login, 404 → not found).
+- Every screen of a booking wizard is a browser history entry, written by
+  `use-step-history.ts` from the name of the current view (rules and tests in
+  `src/lib/reservation/step-history.ts`). A new step needs a name, a `canShow`
+  condition and an `onShow` branch; never call `window.history` there.
 - E-mails go through `Notifier` (`MailNotifier` when `MAIL_HOST` is set,
   `SilentNotifier` otherwise): templates in `api/src/Mail/Templates.php` are
   pure and tested; messages are queued in `email_delivery` with their body in

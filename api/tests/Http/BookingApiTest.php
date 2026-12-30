@@ -7,6 +7,7 @@ namespace Arbeaute\Tests\Http;
 use Arbeaute\Http\Messages;
 use Arbeaute\Reservation\Realdeals;
 use DateTimeImmutable;
+use Psr\Http\Message\ResponseInterface;
 
 /** Ports des comportements de `createPublicAppointment`, `createLateRequest` et `createPublicPackageBooking`. */
 final class BookingApiTest extends ApiTestCase
@@ -65,14 +66,39 @@ final class BookingApiTest extends ApiTestCase
         self::assertSame('SLOT_CONFLICT', self::at(self::json($response), 'reason'));
     }
 
-    public function testLimitsBookingsPerAddressAndPerIp(): void
+    /** Le même Wi-Fi sert à plusieurs personnes : la limite serrée est celle de l'adresse e-mail. */
+    public function testLimitsBookingsPerAddressThenPerConnection(): void
     {
-        foreach (range(0, 4) as $index) {
-            $this->call('POST', '/api/bookings', ['email' => "lea{$index}@example.ch", 'startsAt' => sprintf('2026-08-10T%02d:00:00.000Z', 6 + $index)] + self::bookingBody());
+        $book = fn (string $email, string $ip = '203.0.113.5'): ResponseInterface => $this->call('POST', '/api/bookings', self::bookingBody(['email' => $email]), ip: $ip);
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            self::assertNotSame(429, $book('lea@example.ch')->getStatusCode());
         }
 
-        self::assertSame(429, $this->call('POST', '/api/bookings', ['email' => 'six@example.ch', 'startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody())->getStatusCode());
-        self::assertSame(201, $this->call('POST', '/api/bookings', ['email' => 'six@example.ch', 'startsAt' => '2026-08-10T12:00:00.000Z'] + self::bookingBody(), ip: '198.51.100.7')->getStatusCode());
+        $refused = $book('lea@example.ch', '198.51.100.7');
+        self::assertSame(429, $refused->getStatusCode());
+        self::assertSame('TOO_MANY', self::at(self::json($refused), 'reason'));
+        self::assertSame(Messages::TOO_MANY_ATTEMPTS, self::at(self::json($refused), 'message'));
+
+        for ($person = 0; $person < 15; $person++) {
+            self::assertNotSame(429, $book("p{$person}@example.ch")->getStatusCode());
+        }
+        self::assertSame(429, $book('derniere@example.ch')->getStatusCode());
+        self::assertNotSame(429, $book('derniere@example.ch', '198.51.100.8')->getStatusCode());
+    }
+
+    /** Une demande et un forfait refusés pour la même raison le disent aussi. */
+    public function testEveryBookingPathNamesTheLimit(): void
+    {
+        $request = self::bookingBody(['hasRealdeals' => false]);
+        $purchase = self::bookingBody(['packageId' => 'inconnu', 'installmentCount' => 1]);
+        foreach ([['/api/late-requests', $request, 3], ['/api/package-purchases', $purchase, 5]] as [$path, $body, $limit]) {
+            for ($attempt = 0; $attempt < $limit; $attempt++) {
+                self::assertNotSame(429, $this->call('POST', $path, $body)->getStatusCode());
+            }
+            $refused = $this->call('POST', $path, $body);
+            self::assertSame(429, $refused->getStatusCode(), $path);
+            self::assertSame(Messages::TOO_MANY_ATTEMPTS, self::at(self::json($refused), 'message'), $path);
+        }
     }
 
     public function testSendsACustomerWithAnActivePackageToItsSessions(): void

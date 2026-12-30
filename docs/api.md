@@ -11,11 +11,26 @@ et `reason` quand l'écran doit réagir — avec, en plus, un vrai code HTTP.
 | 403       | Écriture qui ne vient pas d'une page du site (en-tête `Origin` absent ou étranger) |
 | 409       | Refus métier : créneau pris, rendez-vous plus modifiable, forfait épuisé…          |
 | 422       | Saisie invalide ; `reason: "INVALID_CUSTOMER"` quand c'est une coordonnée          |
-| 429       | Trop de tentatives                                                                 |
+| 429       | Trop de tentatives, avec `reason: "TOO_MANY"` ; la session reste ouverte           |
+| 500       | Panne : `{ ok: false, message }`, comme tout refus                                 |
 
 Toute écriture (`POST`, `DELETE`) exige un en-tête `Origin` qui désigne l'hôte
 appelé. Le cookie de session est `HttpOnly; SameSite=Lax` (et `Secure` en
 production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
+
+### Limites
+
+| Geste                                      | Par personne             | Par connexion internet            |
+| ------------------------------------------ | ------------------------ | --------------------------------- |
+| Réserver, acheter un forfait               | 5 par heure              | 20 par heure                      |
+| Réserver une séance de son forfait         | 20 par heure             | 20 par heure                      |
+| Demande de dernière minute                 | 3 par jour               | 10 par jour                       |
+| Recevoir un code de connexion              | 5 par heure, 10 par jour | 10 par quart d'heure, 30 par jour |
+| Déplacer, annuler, changer ses coordonnées | 10 par heure             | —                                 |
+
+La limite par connexion est la plus large : plusieurs personnes partagent un
+Wi-Fi. Les codes ont aussi un plafond commun, quatre cinquièmes de
+`MAIL_DAILY_LIMIT` ; au-delà, `503` et `reason: "UNAVAILABLE"`.
 
 ## Sans session
 
@@ -33,7 +48,7 @@ production). Aucune réponse n'est mise en cache (`Cache-Control: no-store`).
 | `POST /api/bookings`                                                                           | Réserver, voir [ci-dessous](#réserver)                                                                                                                                                                                                                                              |
 | `POST /api/late-requests`                                                                      | Demande de dernière minute, mêmes champs ; `request.answerByLabel` est l'heure limite de réponse. `reason` : `INVALID_CUSTOMER`, `SLOT_TAKEN`, `TOO_MANY`                                                                                                                           |
 | `POST /api/package-purchases`                                                                  | Forfait et première séance : `packageId`, `serviceId`, `startsAt`, `installmentCount` (1, 2 ou 3) et les coordonnées                                                                                                                                                                |
-| `POST /api/session/code` `{ email, website: "" }`                                              | Envoie un code à six chiffres. `reason` : `UNKNOWN_EMAIL` (401), `TOO_MANY` (429), `UNAVAILABLE` (503, envoi désactivé)                                                                                                                                                             |
+| `POST /api/session/code` `{ email, website: "" }`                                              | Envoie un code à six chiffres. `reason` : `UNKNOWN_EMAIL` (401), `TOO_MANY` (429), `UNAVAILABLE` (503, envoi désactivé ou plafond du jour atteint)                                                                                                                                  |
 | `POST /api/session` `{ email, code }`                                                          | Ouvre « Mes rendez-vous » pour trente jours. 401 avec `reason` : `CODE_WRONG` ou `CODE_EXPIRED` (quinze minutes, cinq essais, un seul usage)                                                                                                                                        |
 | `DELETE /api/session`                                                                          | Ferme la session client                                                                                                                                                                                                                                                             |
 | `GET /mes-rendez-vous/connexion?jeton=`                                                        | Lien personnel des e-mails, signé, valable trente jours : ouvre la session puis redirige vers `/mes-rendez-vous`, ou `?error=lien` (périmé, ou ancien lien `?email=`)                                                                                                               |

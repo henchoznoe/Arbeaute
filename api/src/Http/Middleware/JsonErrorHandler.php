@@ -36,6 +36,6 @@ final readonly class JsonErrorHandler
             $message = 'Un problème technique est survenu. Merci de réessayer dans un instant.';
         }
 
-        return Json::write($this->responses->createResponse(), ['error' => $message], $status);
+        return Json::write($this->responses->createResponse(), ['ok' => false, 'message' => $message], $status);
     }
 }

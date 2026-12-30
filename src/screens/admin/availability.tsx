@@ -31,6 +31,9 @@ const errorMessages: Record<string, string> = {
   'already-closed': 'C’est déjà fermé à ce moment.',
   'range-too-long':
     '180 jours au maximum. Ajoutez la suite dans une deuxième période.',
+  network:
+    'La connexion a été interrompue. Vérifiez le réseau, puis réessayez.',
+  failed: 'L’enregistrement n’a pas abouti. Réessayez dans un instant.',
 }
 
 const AvailabilityScreen = () => {

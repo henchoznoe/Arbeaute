@@ -52,7 +52,11 @@ final readonly class CustomerController
     private const int MUTATION_LIMIT = 10;
     private const int QUARTER_HOUR = 15 * 60 * 1000;
     private const int HOUR = 3_600_000;
-    private const int CODES_PER_DAY = 50;
+    private const int DAY = 24 * self::HOUR;
+    /** Par jour. */
+    private const int CODES_PER_PERSON = 10;
+    /** Par jour ; plus large, car un Wi-Fi ou un opérateur mobile partage son adresse. */
+    private const int CODES_PER_DEVICE = 30;
 
     public function __construct(private Services $services)
     {
@@ -67,13 +71,12 @@ final readonly class CustomerController
     {
         $now = $this->services->clock->now();
         $limiter = $this->services->rateLimiter();
-        $tooMany = ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CODE_TOO_MANY];
         try {
             $input = Input::from($request);
             $input->honeypot();
             $email = $input->string('email', 254);
             if (!$limiter->check('login-code-ip', ClientIp::of($request), 10, self::QUARTER_HOUR, $now)->allowed) {
-                return Json::write($response, $tooMany, 429);
+                return Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS], 429);
             }
             $customer = $this->byEmail($email);
         } catch (InvalidInput | InvalidArgumentException) {
@@ -82,8 +85,9 @@ final readonly class CustomerController
         if ($customer === null) {
             return Json::write($response, ['ok' => false, 'reason' => 'UNKNOWN_EMAIL', 'message' => Messages::UNKNOWN_EMAIL], 401);
         }
-        if (!$this->mayReceiveCode($customer['id'], $now)) {
-            return Json::write($response, $tooMany, 429);
+        $refusal = $this->codeRefusal($request, $customer['id'], $now);
+        if ($refusal !== null) {
+            return Json::write($response, ...$refusal);
         }
 
         $code = $this->services->loginCodes()->issue($customer['id'], $now);
@@ -103,7 +107,7 @@ final readonly class CustomerController
             $input = Input::from($request);
             $code = (string) preg_replace('/\D/', '', $input->string('code', 20));
             if (!$this->services->rateLimiter()->check('customer-identification', ClientIp::of($request), 10, self::QUARTER_HOUR, $now)->allowed) {
-                return Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CODE_TOO_MANY], 429);
+                return Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS], 429);
             }
             $customer = $this->byEmail($input->string('email', 254));
             if ($customer !== null) {
@@ -195,9 +199,9 @@ final readonly class CustomerController
         } catch (InvalidInput | InvalidArgumentException) {
             return Json::write($response, ['ok' => false, 'message' => Messages::PHONE_INVALID], 422);
         }
-        $customer = $this->mutatingCustomer($request);
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        $customer = $this->mutatingCustomer($request, $response);
+        if ($customer instanceof ResponseInterface) {
+            return $customer;
         }
 
         return $this->profileSaved($response, Customers::updateOwn($this->services->pdo(), $customer, $changes, $this->services->clock->now()), 'Vos coordonnées sont enregistrées.');
@@ -211,9 +215,9 @@ final readonly class CustomerController
         } catch (InvalidInput | InvalidArgumentException) {
             return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_INVALID], 422);
         }
-        $customer = $this->mutatingCustomer($request);
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        $customer = $this->mutatingCustomer($request, $response);
+        if ($customer instanceof ResponseInterface) {
+            return $customer;
         }
         if ($email === $customer->email) {
             return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_SAME], 422);
@@ -222,8 +226,9 @@ final readonly class CustomerController
             return Json::write($response, ['ok' => false, 'message' => Messages::EMAIL_TAKEN], 409);
         }
         $now = $this->services->clock->now();
-        if (!$this->mayReceiveCode($customer->id, $now)) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CODE_TOO_MANY], 429);
+        $refusal = $this->codeRefusal($request, $customer->id, $now);
+        if ($refusal !== null) {
+            return Json::write($response, ...$refusal);
         }
         $code = $this->services->loginCodes()->issue($customer->id, $now, $email);
         $sent = $this->notifySafely(fn (): ?string => $this->services->notifier->newEmailCode($customer->id, $email, $customer->firstName ?? $customer->lastName, $code));
@@ -242,9 +247,9 @@ final readonly class CustomerController
         } catch (InvalidInput | InvalidArgumentException) {
             return Json::write($response, ['ok' => false, 'message' => Messages::CODE_WRONG], 422);
         }
-        $customer = $this->mutatingCustomer($request);
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        $customer = $this->mutatingCustomer($request, $response);
+        if ($customer instanceof ResponseInterface) {
+            return $customer;
         }
         $now = $this->services->clock->now();
         $outcome = $this->services->loginCodes()->redeem($customer->id, $code, $now, $email);
@@ -284,13 +289,27 @@ final readonly class CustomerController
             : $this->services->sessions()->withCustomer(Json::write($response, ['ok' => true, 'message' => $message]), $customer->id, $customer->identityVersion);
     }
 
-    /** Le plafond du jour garde des envois pour les confirmations et les rappels. */
-    private function mayReceiveCode(string $customerId, DateTimeImmutable $now): bool
+    /**
+     * Par personne et par appareil d'abord : une seule adresse, ou un seul
+     * appareil, ne doit pas épuiser les envois de tout le monde. Le plafond
+     * commun garde un cinquième de la limite du SMTP pour les confirmations et
+     * les rappels ; l'atteindre n'est la faute de personne, le message le dit.
+     *
+     * @return ?array{array{ok: false, reason: string, message: string}, int} le refus et son code HTTP
+     */
+    private function codeRefusal(ServerRequestInterface $request, string $customerId, DateTimeImmutable $now): ?array
     {
         $limiter = $this->services->rateLimiter();
+        // L'appareil en premier : une fois bloqué, il n'entame plus le compte des autres.
+        if (!$limiter->check('login-code-ip-day', ClientIp::of($request), self::CODES_PER_DEVICE, self::DAY, $now)->allowed
+            || !$limiter->check('login-code-email', $customerId, 5, self::HOUR, $now)->allowed
+            || !$limiter->check('login-code-email-day', $customerId, self::CODES_PER_PERSON, self::DAY, $now)->allowed) {
+            return [['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS], 429];
+        }
 
-        return $limiter->check('login-code-email', $customerId, 5, self::HOUR, $now)->allowed
-            && $limiter->check('login-code-day', 'all', self::CODES_PER_DAY, 24 * self::HOUR, $now)->allowed;
+        return $limiter->check('login-code-day', 'all', intdiv($this->services->config->mailDailyLimit * 4, 5), self::DAY, $now)->allowed
+            ? null
+            : [['ok' => false, 'reason' => 'UNAVAILABLE', 'message' => Messages::CODE_UNAVAILABLE], 503];
     }
 
     public function bookablePackages(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -348,9 +367,9 @@ final readonly class CustomerController
         } catch (InvalidInput) {
             return Json::write($response, ['ok' => false, 'message' => Messages::MOVE_INVALID], 422);
         }
-        $customer = $this->mutatingCustomer($request);
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        $customer = $this->mutatingCustomer($request, $response);
+        if ($customer instanceof ResponseInterface) {
+            return $customer;
         }
 
         $now = $this->services->clock->now();
@@ -380,9 +399,9 @@ final readonly class CustomerController
      */
     public function cancel(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $customer = $this->mutatingCustomer($request);
-        if ($customer === null) {
-            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        $customer = $this->mutatingCustomer($request, $response);
+        if ($customer instanceof ResponseInterface) {
+            return $customer;
         }
         try {
             ['cancelled' => $cancelled, 'kept' => $kept] = (new Appointments($this->services->pdo()))
@@ -438,8 +457,8 @@ final readonly class CustomerController
         $now = $this->services->clock->now();
         $limiter = $this->services->rateLimiter();
         if (!$limiter->check('customer-mutation', $customer->id, 20, self::HOUR, $now)->allowed
-            || !$limiter->check('public-package-session-ip', ClientIp::of($request), 10, self::HOUR, $now)->allowed) {
-            return Json::write($response, $failure, 429);
+            || !$limiter->check('public-package-session-ip', ClientIp::of($request), 20, self::HOUR, $now)->allowed) {
+            return Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::TOO_MANY_ATTEMPTS], 429);
         }
 
         try {
@@ -477,15 +496,17 @@ final readonly class CustomerController
         return $session === null ? null : Customers::findForSession($this->services->pdo(), $session['subject'], $session['version']);
     }
 
-    /** Une session valide, et pas plus de dix modifications par heure. */
-    private function mutatingCustomer(ServerRequestInterface $request): ?Customer
+    /** Une session valide, et pas plus de dix modifications par heure ; sinon, le refus à renvoyer. */
+    private function mutatingCustomer(ServerRequestInterface $request, ResponseInterface $response): Customer|ResponseInterface
     {
         $customer = $this->sessionCustomer($request);
         if ($customer === null) {
-            return null;
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
         }
 
-        return $this->services->rateLimiter()->check('customer-mutation', $customer->id, self::MUTATION_LIMIT, self::HOUR, $this->services->clock->now())->allowed ? $customer : null;
+        return $this->services->rateLimiter()->check('customer-mutation', $customer->id, self::MUTATION_LIMIT, self::HOUR, $this->services->clock->now())->allowed
+            ? $customer
+            : Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CHANGES_TOO_MANY], 429);
     }
 
     /** Les heures où déplacer la visite de ce rendez-vous ; `null` si elle n'est pas déplaçable. */

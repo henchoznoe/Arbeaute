@@ -6,6 +6,8 @@ namespace Arbeaute\Tests\Http;
 
 use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
+use Arbeaute\Http\Messages;
+use Psr\Http\Message\ResponseInterface;
 
 /** « Mes coordonnées » : téléphone, rappels, adresse et téléchargement. */
 final class CustomerProfileApiTest extends ApiTestCase
@@ -46,6 +48,21 @@ final class CustomerProfileApiTest extends ApiTestCase
         self::assertSame(401, $this->call('POST', '/api/me/profile', ['phone' => '079 765 43 21', 'remindersEnabled' => true])->getStatusCode());
         self::assertSame(401, $this->call('POST', '/api/me/email', ['email' => 'neuve@example.ch'])->getStatusCode());
         self::assertSame(303, $this->call('GET', '/api/me/data')->getStatusCode());
+    }
+
+    /** La session marche encore : dire qu'elle a expiré ferait redemander un code pour rien. */
+    public function testTooManyChangesDoNotPretendTheSessionExpired(): void
+    {
+        $save = fn (): ResponseInterface => $this->call('POST', '/api/me/profile', ['phone' => '079 123 45 67', 'remindersEnabled' => true]);
+        for ($change = 0; $change < 10; $change++) {
+            self::assertSame(200, $save()->getStatusCode());
+        }
+
+        $refused = $save();
+        self::assertSame(429, $refused->getStatusCode());
+        self::assertSame(Messages::CHANGES_TOO_MANY, self::at(self::json($refused), 'message'));
+        self::assertSame(429, $this->call('POST', '/api/me/appointments/inconnu/cancel')->getStatusCode());
+        self::assertSame(200, $this->call('GET', '/api/me')->getStatusCode());
     }
 
     public function testChangesTheAddressOnlyWithTheCodeSentToIt(): void

@@ -39,6 +39,28 @@ final class HealthTest extends TestCase
         self::assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
     }
 
+    /** Les écrans affichent `message` : sans lui, une panne laisse un cadre vide. */
+    public function testAnyErrorCarriesAMessageForTheScreen(): void
+    {
+        $log = ini_set('error_log', '/dev/null');
+        try {
+            // Le catalogue lit la base, qui lève ici une erreur.
+            foreach (['/api/public/catalog' => 500, '/api/inconnue' => 404] as $path => $status) {
+                $response = $this->request('GET', $path);
+                $json = json_decode((string) $response->getBody(), true);
+
+                self::assertSame($status, $response->getStatusCode());
+                self::assertIsArray($json);
+                self::assertFalse($json['ok'] ?? null);
+                self::assertIsString($json['message'] ?? null);
+                self::assertNotSame('', $json['message']);
+                self::assertStringNotContainsString('Pas de base', $json['message']);
+            }
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+    }
+
     public function testWrongMethodIsA405(): void
     {
         self::assertSame(405, $this->request('POST', '/api/health')->getStatusCode());

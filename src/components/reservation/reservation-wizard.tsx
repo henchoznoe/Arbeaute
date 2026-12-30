@@ -7,7 +7,6 @@ import {
   useState,
   useTransition,
 } from 'react'
-import { useSearchParams } from 'react-router'
 import {
   CatalogEmptyState,
   CatalogSearch,
@@ -23,6 +22,7 @@ import {
 } from '@/components/reservation/customer-fields'
 import { SeveralVisitsNotice } from '@/components/reservation/several-visits-notice'
 import { useBookingStep } from '@/components/reservation/use-booking-step'
+import { useStepHistory } from '@/components/reservation/use-step-history'
 import { useVisitCalendar } from '@/components/reservation/use-visit-calendar'
 import {
   chosenServices,
@@ -111,6 +111,8 @@ export interface ReservationService {
 }
 
 export interface ReservationWizardProps {
+  /** Le soin du lien suivi pour arriver ici. */
+  requestedSlug: string | null
   services: ReservationService[]
   minDate: string
   maxDate: string
@@ -159,17 +161,15 @@ export const ReservationWizard = ({
   categories,
   packageLinks,
   notice,
+  requestedSlug,
 }: Readonly<ReservationWizardProps>) => {
-  const searchParams = useSearchParams()[0]
-  const requestedServiceSlug = searchParams.get('service')
-  const initialServiceId = resolveInitialServiceId(
-    services,
-    requestedServiceSlug,
+  const [initialServiceId] = useState(() =>
+    resolveInitialServiceId(services, requestedSlug),
   )
-  const deepLinkSelectionKey = `${requestedServiceSlug ?? ''}:${initialServiceId ?? ''}`
   const [step, setStep] = useState<WizardStep>(
     initialServiceId ? STEPS.slot : STEPS.service,
   )
+  const [address, setAddress] = useState<string | null>(null)
   // La date au calendrier, à part de celles déjà choisies.
   const [visit, setVisit] = useState(() => visitFor(initialServiceId))
   const [others, setOthers] = useState<VisitDraft[]>([])
@@ -177,6 +177,8 @@ export const ReservationWizard = ({
   const [addingDate, setAddingDate] = useState(false)
   // La liste des soins sert aussi à en ajouter un à la date en cours.
   const [adding, setAdding] = useState(false)
+  // … ou à changer ceux d'une date, quand d'autres sont déjà choisies.
+  const [changing, setChanging] = useState(false)
   const [submitting, startSubmitTransition] = useTransition()
   const [result, setResult] = useState<BookingResult | null>(null)
   // Une demande et une réservation ne rendent pas la même chose : les garder
@@ -203,7 +205,6 @@ export const ReservationWizard = ({
   const deferredCatalogQuery = useDeferredValue(catalogQuery)
   const wizardRef = useRef<HTMLElement>(null)
   const stepHeadingRef = useRef<HTMLHeadingElement>(null)
-  const synchronizedDeepLinkRef = useRef(deepLinkSelectionKey)
   const { startsAt } = visit
   const chosen = chosenServices(visit, services, minDate)
   const several = chosen.length > 1
@@ -330,6 +331,7 @@ export const ReservationWizard = ({
     (nextStep: WizardStep) => {
       setStep(nextStep)
       setAdding(false)
+      setChanging(false)
       setCatalogQuery('')
       setCatalogCategoryId(null)
       scrollToWizardTop()
@@ -388,15 +390,9 @@ export const ReservationWizard = ({
 
   /** D'autres soins, ou un bon coché : l'heure et les refus ne valent plus. */
   const changeServices = (next: VisitDraft) => {
-    // L'adresse ne porte que le premier soin, et sans passer par le routeur :
-    // il recommencerait le parcours.
+    // L'adresse ne porte que le premier soin.
     const first = services.find(({ id }) => id === next.services[0]?.serviceId)
-    if (first)
-      window.history.replaceState(
-        window.history.state,
-        '',
-        buildServiceReservationPath(first.slug),
-      )
+    if (first) setAddress(buildServiceReservationPath(first.slug))
     setVisit(next)
     resetCalendar()
     clearRefusals()
@@ -412,6 +408,11 @@ export const ReservationWizard = ({
   const openAddService = () => {
     goToStep(STEPS.service)
     setAdding(true)
+  }
+
+  const openChangeServices = () => {
+    goToStep(STEPS.service)
+    setChanging(true)
   }
 
   const dropService = (serviceId: string) => {
@@ -430,33 +431,64 @@ export const ReservationWizard = ({
   const editServices = () =>
     goToStep(several || severalDates ? STEPS.slot : STEPS.service)
 
-  // L'état React peut survivre à une navigation vers la même route.
-  // On resynchronise donc le tunnel avec l'URL au lieu de ne lire le slug
-  // qu'une seule fois lors de l'initialisation des useState.
-  useEffect(() => {
-    // Une action serveur peut recréer le tableau `services` sans changer son
-    // contenu. Seule cette clé stable doit alors pouvoir réinitialiser l'étape.
-    if (synchronizedDeepLinkRef.current === deepLinkSelectionKey) return
-    synchronizedDeepLinkRef.current = deepLinkSelectionKey
-    setOthers([])
-    setAddingDate(false)
+  // `date+2` : une date de plus au calendrier, deux déjà choisies.
+  const view =
+    step === STEPS.service
+      ? [adding ? 'ajout' : changing ? 'autre' : 'soin', catalogCategoryId]
+          .filter(Boolean)
+          .join(':')
+      : step === STEPS.slot
+        ? newDate
+          ? `date+${others.length}`
+          : 'date'
+        : step === STEPS.details
+          ? detailsStage === 'email'
+            ? 'email'
+            : 'identite'
+          : 'confirmation'
 
-    if (requestedServiceSlug === null || initialServiceId === null) {
-      setVisit(visitFor(null))
+  const canShow = (next: string): boolean => {
+    if (next.startsWith('soin')) return true
+    if (!selectedService) return false
+    if (next.startsWith('autre')) return severalDates
+    if (next.startsWith('ajout')) return chosen.length < MAX_VISIT_SERVICES
+    if (next.startsWith('date'))
+      return others.length >= Number(next.split('+')[1] ?? 0)
+    if (!startsAt || needsRealdeals || result?.reason === 'PACKAGE_AVAILABLE')
+      return false
+    return next !== 'confirmation' || detailsDone
+  }
+
+  const showView = (next: string) => {
+    if (next.startsWith('date')) {
+      const kept = Number(next.split('+')[1] ?? 0)
+      const previous = pickVisit(others, others.length - 1)
+      // Reculer depuis une date ajoutée, c'est y renoncer.
+      if (newDate && previous && others.length > kept) openVisit(previous)
+      goToStep(STEPS.slot)
+      setAddingDate(kept > 0)
+    } else if (next === 'confirmation') goToStep(STEPS.review)
+    else if (next === 'email' || next === 'identite') {
+      setDetailsStage(next === 'email' ? 'email' : 'identity')
+      goToStep(STEPS.details)
+    } else {
+      const [list, ...category] = next.split(':')
       goToStep(STEPS.service)
-      return
+      setAdding(list === 'ajout')
+      setChanging(list === 'autre')
+      setCatalogCategoryId(category.join(':') || null)
     }
+  }
 
-    setVisit(visitFor(initialServiceId))
-    resetCalendar()
-    goToStep(STEPS.slot)
-  }, [
-    deepLinkSelectionKey,
-    goToStep,
-    initialServiceId,
-    requestedServiceSlug,
-    resetCalendar,
-  ])
+  useStepHistory({
+    parcours: 'soin',
+    view,
+    path: address,
+    locked: submitting,
+    done: confirmed || requested,
+    canShow,
+    onShow: showView,
+  })
 
   const completeDetails = () => {
     setDetailsDone(true)
@@ -865,9 +897,7 @@ export const ReservationWizard = ({
                   ? undefined
                   : openAddService
               }
-              onChange={
-                severalDates ? () => goToStep(STEPS.service) : undefined
-              }
+              onChange={severalDates ? openChangeServices : undefined}
               onRemove={dropService}
               onRealdealsChange={(serviceId, checked) =>
                 changeServices({

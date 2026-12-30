@@ -8,6 +8,7 @@ import {
 } from '@/components/reservation/customer-fields'
 import { useBookingStep } from '@/components/reservation/use-booking-step'
 import { usePackageCalendar } from '@/components/reservation/use-package-calendar'
+import { useStepHistory } from '@/components/reservation/use-step-history'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import {
   BackButton,
@@ -60,6 +61,7 @@ export const PackageReservationWizard = ({
   const initial = packages.find(item => item.slug === requestedSlug) ?? null
   const [step, setStep] = useState(onlyServiceId(initial) ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
+  const [address, setAddress] = useState<string | null>(null)
   const [serviceId, setServiceId] = useState(onlyServiceId(initial))
   const [installmentCount, setInstallmentCount] = useState(1)
   const [customer, setCustomer] = useState(emptyCustomerForm)
@@ -114,18 +116,54 @@ export const PackageReservationWizard = ({
     setStep(2)
   }
 
-  const choosePackage = (item: PublicPackage | null) => {
+  const openPackage = (item: PublicPackage | null) => {
     setPackageId(item?.id ?? '')
-    window.history.replaceState(
-      window.history.state,
-      '',
+    setAddress(
       item
         ? buildPackageReservationPath(item.slug)
         : '/reservation?type=forfait',
     )
+  }
+
+  const choosePackage = (item: PublicPackage | null) => {
+    openPackage(item)
     const single = onlyServiceId(item)
     if (single) chooseService(single)
   }
+
+  useStepHistory({
+    parcours: 'forfait',
+    view:
+      step === 1
+        ? ['soin', packageId].filter(Boolean).join(':')
+        : step === 2
+          ? 'date'
+          : step === 3
+            ? detailsStage === 'email'
+              ? 'email'
+              : 'identite'
+            : 'confirmation',
+    path: address,
+    locked: submitting,
+    done: Boolean(result?.appointment),
+    canShow: next =>
+      next.startsWith('soin') ||
+      (selectedService !== undefined &&
+        (next === 'date' ||
+          (startsAt !== '' && (next !== 'confirmation' || detailsDone)))),
+    onShow: next => {
+      setResult(null)
+      if (next.startsWith('soin')) {
+        openPackage(packages.find(({ id }) => next === `soin:${id}`) ?? null)
+        setStep(1)
+      } else if (next === 'date') setStep(2)
+      else if (next === 'confirmation') setStep(4)
+      else {
+        setDetailsStage(next === 'email' ? 'email' : 'identity')
+        setStep(3)
+      }
+    },
+  })
 
   const submit = () => {
     const error = validateCustomerField('consent', customer)

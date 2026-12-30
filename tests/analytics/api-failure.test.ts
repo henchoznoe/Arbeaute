@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reportApiFailure } from '@/lib/analytics'
-import { apiGet, apiSend } from '@/lib/api/client'
+import { apiGet, apiRead, apiSend } from '@/lib/api/client'
 
 vi.mock('@/lib/analytics', () => ({ reportApiFailure: vi.fn() }))
 
@@ -52,6 +52,17 @@ describe('les pannes de l’API', () => {
     },
   )
 
+  it.each([401, 500, 503])('dit qu’une lecture a reçu un %i', async status => {
+    respond('{}', status)
+    expect(await apiRead('/api/me')).toEqual({ ok: false, status })
+  })
+
+  // Un portail Wi-Fi ou une page d'erreur : pas une session fermée.
+  it('ne prend pas une page illisible pour une réponse', async () => {
+    respond('<html>Connectez-vous au Wi-Fi</html>', 200)
+    expect(await apiRead('/api/me')).toEqual({ ok: false, status: 200 })
+  })
+
   it('ne signale pas une panne de réseau', async () => {
     vi.stubGlobal(
       'fetch',
@@ -61,6 +72,7 @@ describe('les pannes de l’API', () => {
     )
     expect(await apiSend('/api/bookings', {})).toBeNull()
     expect(await apiGet('/api/me')).toBeNull()
+    expect(await apiRead('/api/me')).toEqual({ ok: false, status: null })
     expect(reportApiFailure).not.toHaveBeenCalled()
   })
 })

@@ -10,6 +10,7 @@ import { addMinutesToTime } from '@/lib/admin/agenda-timeline'
 const refusals: Record<string, string> = {
   'invalid-exception': 'L’heure de fin doit venir après l’heure de début.',
   'already-closed': 'C’est déjà fermé à ce moment.',
+  failed: 'L’enregistrement n’a pas abouti. Réessayez dans un instant.',
 }
 
 /** Bloquer un moment depuis l'agenda : une pause, un rendez-vous privé. */

@@ -1,8 +1,11 @@
-import { useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
+import type { BookingPath } from '@/lib/analytics/events'
 import type { PublicPackage } from '@/lib/catalog/types'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
+import { readStepEntry } from '@/lib/reservation/step-history'
 import { CustomerPackageReservationWizard } from './customer-package-reservation-wizard'
 import { PackageReservationWizard } from './package-reservation-wizard'
 import {
@@ -25,6 +28,27 @@ const ActivePackageNotice = () => (
   </div>
 )
 
+/** « Utiliser un forfait » l'emporte sur l'achat, comme à l'affichage. */
+const pathOf = (params: URLSearchParams): BookingPath =>
+  params.has('utiliserForfait') || params.get('type') === 'mon-forfait'
+    ? 'mon-forfait'
+    : params.has('forfait') || params.get('type') === 'forfait'
+      ? 'forfait'
+      : 'soin'
+
+/**
+ * L'adresse par laquelle on est arrivé. Le parcours change la sienne à mesure
+ * des choix : la relire à chaque retour en arrière le recommencerait.
+ */
+const useArrivalParams = (): URLSearchParams => {
+  const params = useSearchParams()[0]
+  const entry = readStepEntry(useLocation().state)
+  const [arrival, setArrival] = useState(params)
+  if (params === arrival || entry?.parcours === pathOf(arrival)) return arrival
+  setArrival(params)
+  return params
+}
+
 export const ReservationEntry = ({
   services,
   categories,
@@ -35,23 +59,22 @@ export const ReservationEntry = ({
   maxDate,
   customerChangeCutoffLabel,
 }: Readonly<
-  Omit<ReservationWizardProps, 'packageLinks' | 'notice'> & {
+  Omit<ReservationWizardProps, 'packageLinks' | 'notice' | 'requestedSlug'> & {
     packages: PublicPackage[]
     customerPackages: BookableCustomerPackage[]
     customerAuthenticated: boolean
   }
 >) => {
-  const params = useSearchParams()[0]
+  const params = useArrivalParams()
   const requestedPackage = params.get('forfait')
-  const purchaseMode =
-    requestedPackage !== null || params.get('type') === 'forfait'
+  const parcours = pathOf(params)
   const requestedCustomerPackage = params.get('utiliserForfait')
-  const customerPackageMode =
-    requestedCustomerPackage !== null || params.get('type') === 'mon-forfait'
 
-  if (!purchaseMode && !customerPackageMode)
+  if (parcours === 'soin')
     return (
       <ReservationWizard
+        key={params.get('service')}
+        requestedSlug={params.get('service')}
         services={services}
         categories={categories}
         minDate={minDate}
@@ -77,7 +100,7 @@ export const ReservationEntry = ({
 
   return (
     <>
-      {customerPackageMode ? (
+      {parcours === 'mon-forfait' ? (
         <div className="ph-no-capture">
           <CustomerPackageReservationWizard
             key={`${requestedCustomerPackage ?? ''}:${params.get('serviceId') ?? ''}:${params.get('startsAt') ?? ''}`}

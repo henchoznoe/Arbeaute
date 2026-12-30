@@ -38,7 +38,8 @@ final class Messages
     public const string WITHDRAW_UNAVAILABLE = 'Cette demande a déjà reçu une réponse. Rechargez la page pour la voir.';
     public const string CODE_WRONG = 'Ce code n’est pas le bon. Vérifiez-le dans l’e-mail.';
     public const string CODE_EXPIRED = 'Ce code ne fonctionne plus. Demandez-en un nouveau.';
-    public const string CODE_TOO_MANY = 'Trop d’essais en peu de temps. Réessayez plus tard, ou appelez l’institut.';
+    public const string TOO_MANY_ATTEMPTS = 'Trop d’essais en peu de temps. Réessayez plus tard, ou appelez l’institut.';
+    public const string CHANGES_TOO_MANY = 'Trop de changements en peu de temps. Réessayez dans une heure, ou appelez l’institut.';
     public const string CODE_UNAVAILABLE = 'Le code n’a pas pu être envoyé. Réessayez plus tard, ou appelez l’institut.';
     public const string PHONE_INVALID = 'Saisissez un numéro suisse ou international valide.';
     public const string EMAIL_INVALID = 'Saisissez une adresse e-mail valide.';
