@@ -93,6 +93,6 @@ final class AdminDayApiTest extends ApiTestCase
         self::assertSame(200, $this->call('POST', '/api/admin/availability-exceptions', $opening)->getStatusCode());
         $pause = ['type' => 'UNAVAILABLE', 'date' => '2026-08-15', 'startTime' => '09:00', 'endTime' => '10:00'];
         self::assertSame(200, $this->call('POST', '/api/admin/availability-exceptions', $pause)->getStatusCode());
-        self::assertSame('overlap-exception', self::at(self::json($this->call('POST', '/api/admin/availability-exceptions', $pause)), 'error'));
+        self::assertSame('already-closed', self::at(self::json($this->call('POST', '/api/admin/availability-exceptions', $pause)), 'error'));
     }
 }

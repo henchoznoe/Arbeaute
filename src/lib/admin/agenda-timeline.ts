@@ -170,6 +170,26 @@ const linkVisits = (
   return links
 }
 
+/** Une pause pendant des vacances n'apprend plus rien : seules elles se montrent. */
+const withoutCoveredClosures = (
+  exceptions: ExceptionInput[],
+): ExceptionInput[] =>
+  exceptions.filter(
+    (exception, index) =>
+      exception.type !== 'UNAVAILABLE' ||
+      !exceptions.some((other, otherIndex) => {
+        if (other.type !== 'UNAVAILABLE' || otherIndex === index) return false
+        const covers =
+          other.startsAt <= exception.startsAt &&
+          other.endsAt >= exception.endsAt
+        const same =
+          other.startsAt.getTime() === exception.startsAt.getTime() &&
+          other.endsAt.getTime() === exception.endsAt.getTime()
+        // De deux périodes identiques, la première reste.
+        return covers && (!same || otherIndex < index)
+      }),
+  )
+
 export const buildAdminTimelineDay = ({
   dateKey,
   today,
@@ -180,15 +200,17 @@ export const buildAdminTimelineDay = ({
   appointments,
 }: BuildTimelineDayOptions): AdminTimelineDay => {
   const { start, end } = getLocalDayBounds(dateKey)
-  const dailyExceptions = exceptions
-    .filter(exception => exception.startsAt < end && exception.endsAt > start)
-    .map(exception => ({
-      id: exception.id,
-      type: exception.type,
-      label: exception.label,
-      startMinute: minuteInDay(exception.startsAt, dateKey),
-      endMinute: minuteInDay(exception.endsAt, dateKey),
-    }))
+  const dailyExceptions = withoutCoveredClosures(
+    exceptions.filter(
+      exception => exception.startsAt < end && exception.endsAt > start,
+    ),
+  ).map(exception => ({
+    id: exception.id,
+    type: exception.type,
+    label: exception.label,
+    startMinute: minuteInDay(exception.startsAt, dateKey),
+    endMinute: minuteInDay(exception.endsAt, dateKey),
+  }))
   const openings = mergeMinuteIntervals([
     ...weekly
       .filter(range => range.dayOfWeek === getLocalDayOfWeek(dateKey))

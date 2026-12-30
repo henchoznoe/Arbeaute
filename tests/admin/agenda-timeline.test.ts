@@ -47,6 +47,22 @@ describe('pauses de la journée', () => {
     label: 'Pause',
   })
 
+  it('ne montre que les vacances quand elles couvrent une pause', () => {
+    const pause = closure(
+      '2026-08-10T10:00:00.000Z',
+      '2026-08-10T11:00:00.000Z',
+    )
+    const vacation = {
+      ...closure('2026-08-09T22:00:00.000Z', '2026-08-10T22:00:00.000Z'),
+      label: 'Vacances',
+    }
+    const labels = (...exceptions: (typeof pause)[]) =>
+      buildDay({ exceptions }).exceptions.map(({ label }) => label)
+
+    expect(labels(pause, vacation)).toEqual(['Vacances'])
+    expect(labels(vacation, { ...vacation, id: 'deux' })).toEqual(['Vacances'])
+  })
+
   it('montre une pause, et borne une fermeture aux heures ouvertes', () => {
     const minutes = (startsAt: string, endsAt: string) =>
       getTimelinePauses(

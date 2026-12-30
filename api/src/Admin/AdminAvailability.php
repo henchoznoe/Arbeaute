@@ -20,7 +20,7 @@ use PDO;
  * ouvertures ou fermetures exceptionnelles, saisies par périodes.
  *
  * Refuse avec un code d'erreur (`invalid-range`, `overlap-range`,
- * `invalid-exception`, `overlap-exception`, `range-too-long`) que l'écran
+ * `invalid-exception`, `overlap-exception`, `already-closed`, `range-too-long`) que l'écran
  * traduit, comme le faisait le paramètre `?error=` de la version Next.js.
  */
 final class AdminAvailability
@@ -133,16 +133,27 @@ final class AdminAvailability
         }
 
         return Transaction::run($pdo, static function (PDO $pdo) use ($rows, $label): int {
+            // Une fermeture couvre une ouverture ou une pause, en entier : boucher
+            // seulement le reste rouvrirait l'heure de la pause le jour où on la
+            // retire. Elle n'est refusée que si elle ne ferme rien de plus.
+            $adds = false;
             foreach ($rows as $row) {
-                // Une pause se pose dans une ouverture exceptionnelle : la fermeture l'emporte.
+                if ($row['type'] === 'UNAVAILABLE') {
+                    $adds = !self::isClosed($pdo, $row['startsAt'], $row['endsAt']) || $adds;
+                    continue;
+                }
+                $adds = true;
                 $overlap = Sql::int(
                     $pdo,
-                    'SELECT COUNT(*) FROM availability_exception WHERE startsAt < ? AND endsAt > ?' . ($row['type'] === 'UNAVAILABLE' ? " AND type = 'UNAVAILABLE'" : '') . ' FOR UPDATE',
+                    'SELECT COUNT(*) FROM availability_exception WHERE startsAt < ? AND endsAt > ? FOR UPDATE',
                     [LocalTime::toDatabase($row['endsAt']), LocalTime::toDatabase($row['startsAt'])],
                 );
                 if ($overlap > 0) {
                     throw new AdminException('overlap-exception');
                 }
+            }
+            if (!$adds) {
+                throw new AdminException('already-closed');
             }
             $groupId = Id::generate();
             $firstId = null;
@@ -165,6 +176,47 @@ final class AdminAvailability
 
             return count($rows);
         });
+    }
+
+    /** Les fermetures déjà posées couvrent-elles toute cette plage, à elles toutes ? */
+    private static function isClosed(PDO $pdo, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt): bool
+    {
+        $closures = Sql::rows(
+            $pdo,
+            "SELECT startsAt, endsAt FROM availability_exception WHERE type = 'UNAVAILABLE' AND startsAt < ? AND endsAt > ? ORDER BY startsAt FOR UPDATE",
+            [LocalTime::toDatabase($endsAt), LocalTime::toDatabase($startsAt)],
+        );
+        foreach ($closures as $closure) {
+            if (LocalTime::fromDatabase(Row::string($closure, 'startsAt')) > $startsAt) {
+                return false;
+            }
+            $startsAt = max($startsAt, LocalTime::fromDatabase(Row::string($closure, 'endsAt')));
+        }
+
+        return $startsAt >= $endsAt;
+    }
+
+    /**
+     * Les soins des visites qui n'ont pas commencé, sans dire de qui : l'écran
+     * des horaires compte ceux qui tombent pendant une fermeture. `visit` réunit
+     * les soins d'une même venue, comme « Prévenir une journée » (`AdminDay`).
+     *
+     * @return list<array{visit: string, startsAt: string, endsAt: string}>
+     */
+    public static function upcomingVisits(PDO $pdo, DateTimeImmutable $now): array
+    {
+        return array_map(static fn (array $row): array => [
+            'visit' => Row::string($row, 'visit'),
+            'startsAt' => LocalTime::toIso(LocalTime::fromDatabase(Row::string($row, 'startsAt'))),
+            'endsAt' => LocalTime::toIso(LocalTime::fromDatabase(Row::string($row, 'endsAt'))),
+        ], Sql::rows(
+            $pdo,
+            "SELECT CONCAT(COALESCE(a.visitId, a.id), '/', COALESCE(a.customerId, '')) AS visit, a.startsAt, a.endsAt
+               FROM appointment a WHERE a.status = 'CONFIRMED' AND a.startsAt > ?
+                AND NOT EXISTS (SELECT 1 FROM appointment s WHERE s.visitId = a.visitId AND s.customerId <=> a.customerId AND s.status = 'CONFIRMED' AND s.startsAt <= ?)
+              ORDER BY a.startsAt, a.id",
+            [LocalTime::toDatabase($now), LocalTime::toDatabase($now)],
+        ));
     }
 
     /**

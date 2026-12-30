@@ -28,6 +28,7 @@ const errorMessages: Record<string, string> = {
   'invalid-exception': 'La date ou les heures ne sont pas justes. Réessayez.',
   'overlap-exception':
     'Une fermeture ou une ouverture existe déjà à ce moment. Supprimez-la d’abord, ou changez les dates.',
+  'already-closed': 'C’est déjà fermé à ce moment.',
   'range-too-long':
     '180 jours au maximum. Ajoutez la suite dans une deuxième période.',
 }
@@ -42,6 +43,11 @@ const AvailabilityScreen = () => {
     ...exception,
     startsAt: new Date(exception.startsAt),
     endsAt: new Date(exception.endsAt),
+  }))
+  const upcoming = data.upcoming.map(visit => ({
+    ...visit,
+    startsAt: new Date(visit.startsAt),
+    endsAt: new Date(visit.endsAt),
   }))
   const calendarDateKeys = getMonthCalendarDateKeys(monthKey)
 
@@ -122,6 +128,7 @@ const AvailabilityScreen = () => {
           segments={segments}
           groups={groups}
           weekly={weekly}
+          upcoming={upcoming}
         />
       </AdminSection>
     </AdminPage>

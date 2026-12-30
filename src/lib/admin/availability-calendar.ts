@@ -68,6 +68,10 @@ const minuteInLocalDay = (date: Date): number =>
   Number(formatInTimeZone(date, RESERVATION_TIME_ZONE, 'H')) * 60 +
   Number(formatInTimeZone(date, RESERVATION_TIME_ZONE, 'm'))
 
+/** Une fin à minuit appartient encore à la journée qu'elle termine. */
+const endMinuteInLocalDay = (end: Date, dateKey: string): number =>
+  getLocalDateKey(end) === dateKey ? minuteInLocalDay(end) : 24 * 60
+
 export const toAvailabilityCalendarSegment = (
   exception: AvailabilityExceptionInput,
 ): AvailabilityCalendarSegment => {
@@ -82,7 +86,7 @@ export const toAvailabilityCalendarSegment = (
     dateKey,
     type: exception.type,
     startMinute: allDay ? 0 : minuteInLocalDay(exception.startsAt),
-    endMinute: allDay ? 24 * 60 : minuteInLocalDay(exception.endsAt),
+    endMinute: endMinuteInLocalDay(exception.endsAt, dateKey),
     label: exception.label,
     allDay,
   }
@@ -136,22 +140,66 @@ export const groupAvailabilityExceptions = (
     .sort((first, second) => first.from.localeCompare(second.from))
 }
 
+type DayRange = Pick<
+  AvailabilityCalendarSegment,
+  'dateKey' | 'startMinute' | 'endMinute'
+>
+
+const overlaps = (first: DayRange, second: DayRange): boolean =>
+  first.dateKey === second.dateKey &&
+  first.startMinute < second.endMinute &&
+  first.endMinute > second.startMinute
+
 export const hasAvailabilityExceptionOverlap = (
-  proposed: Array<
-    Pick<AvailabilityCalendarSegment, 'dateKey' | 'startMinute' | 'endMinute'>
-  >,
-  existing: Array<
-    Pick<AvailabilityCalendarSegment, 'dateKey' | 'startMinute' | 'endMinute'>
-  >,
+  proposed: DayRange[],
+  existing: DayRange[],
 ): boolean =>
   proposed.some(candidate =>
-    existing.some(
-      exception =>
-        candidate.dateKey === exception.dateKey &&
-        candidate.startMinute < exception.endMinute &&
-        candidate.endMinute > exception.startMinute,
-    ),
+    existing.some(exception => overlaps(candidate, exception)),
   )
+
+/** Ces heures sont-elles toutes fermées d'avance ? Même règle que l'API. */
+export const isAlreadyClosed = (
+  proposed: DayRange[],
+  closures: DayRange[],
+): boolean =>
+  proposed.every(range => {
+    let closedUntil = range.startMinute
+    for (const closure of closures
+      .filter(item => overlaps(range, item))
+      .sort((first, second) => first.startMinute - second.startMinute)) {
+      if (closure.startMinute > closedUntil) return false
+      closedUntil = Math.max(closedUntil, closure.endMinute)
+    }
+    return closedUntil >= range.endMinute
+  })
+
+export interface UpcomingVisit {
+  visit: string
+  startsAt: Date
+  endsAt: Date
+}
+
+/** Les rendez-vous pendant ces heures, par jour ; un jour sans n'y est pas. */
+export const countVisitsByDay = (
+  ranges: DayRange[],
+  upcoming: UpcomingVisit[],
+): { dateKey: string; count: number }[] => {
+  const byDay = new Map<string, Set<string>>()
+  for (const { visit, startsAt, endsAt } of upcoming) {
+    const dateKey = getLocalDateKey(startsAt)
+    const service = {
+      dateKey,
+      startMinute: minuteInLocalDay(startsAt),
+      endMinute: endMinuteInLocalDay(endsAt, dateKey),
+    }
+    if (!ranges.some(range => overlaps(range, service))) continue
+    byDay.set(dateKey, (byDay.get(dateKey) ?? new Set()).add(visit))
+  }
+  return [...byDay]
+    .map(([dateKey, visits]) => ({ dateKey, count: visits.size }))
+    .sort((first, second) => first.dateKey.localeCompare(second.dateKey))
+}
 
 type AvailabilityExceptionKind = AvailabilityCalendarSegment['type']
 
