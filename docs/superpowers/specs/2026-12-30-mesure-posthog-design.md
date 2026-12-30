@@ -68,24 +68,36 @@ mesurées. Les chiffres montrent des tendances, pas un total exact.
 
 ### La demande d'accord
 
+Noé la veut discrète : une petite bannière en bas de l'écran, à déplier pour en
+savoir plus.
+
 ```text
-┌──────────────────────────────────────────────┐
-│ Nous aider à améliorer le site ?             │
-│ Avec votre accord, nous enregistrons votre   │
-│ passage : pages, clics, défilement. Jamais   │
-│ ce que vous écrivez.  En savoir plus         │
-│                                              │
-│ [   Refuser   ]            [   Accepter   ]  │
-└──────────────────────────────────────────────┘
+Fermée, sur ordinateur (une ligne) :
+ Peut-on enregistrer votre visite pour améliorer le site ?  Détails ⌄   Refuser  Accepter
+
+Fermée, sur téléphone (deux lignes) :
+ Peut-on enregistrer votre visite
+ pour améliorer le site ?
+ Détails ⌄          Refuser  Accepter
+
+Dépliée, le texte s'ajoute au-dessus des boutons :
+ Nous voyons les pages, les clics et le défilement, jamais ce que
+ vous écrivez. Gardé un mois. Politique de confidentialité
 ```
 
-- Une carte en bas de l'écran, sans bloquer la page. Les deux boutons ont la
-  même taille et le même style. Rien n'est coché d'avance.
-- Elle ne recouvre jamais un bouton de réservation : la barre « Continuer » se
-  place au-dessus, et la barre mobile s'efface comme pour l'installation.
+- Fine, petit texte, couleurs du site, sans ombre marquée, sans fond assombri ni
+  animation voyante. Elle ne prend pas le focus et ne bloque rien.
+- « Détails » est un `<details>` natif, fermé au départ : clavier et lecteur
+  d'écran compris.
+- « Refuser » et « Accepter » ont le même style et la même taille, avec une zone
+  de toucher de 44 px. Rien n'est coché d'avance.
+- Elle apparaît une fois la page affichée, sans la décaler. Sans réponse, elle
+  reste en place ; une réponse la fait disparaître pour de bon.
+- Elle ne recouvre jamais un bouton de réservation : la barre « Continuer » et la
+  barre mobile « Réserver » se placent juste au-dessus.
 - La proposition d'installer l'application attend la réponse.
 - Absente de l'admin et de « Mes rendez-vous ».
-- Un lien « Enregistrement des visites » dans le pied de page rouvre la carte.
+- Un lien « Enregistrement des visites » dans le pied de page rouvre la bannière.
   Refuser après avoir accepté arrête l'enregistrement aussitôt.
 
 ## Ce qui est enregistré en vidéo
@@ -218,7 +230,7 @@ Ce document n'est pas un avis juridique.
   identité, puis chercher ce nom, cette adresse et ce numéro dans
   l'enregistrement et les événements. **Rien ne doit apparaître.** Refaire en
   refusant, puis depuis « Mes rendez-vous » et l'admin.
-- Sur téléphone : la carte ne cache ni « Continuer » ni « Réserver ».
+- Sur téléphone : la bannière, fermée ou dépliée, ne cache ni « Continuer » ni « Réserver ».
 
 ## Ce que Noé doit faire
 
@@ -234,7 +246,7 @@ Ce document n'est pas un avis juridique.
 
 ## Laissé à la réalisation
 
-Noms de fichiers, style exact de la carte dans le système visuel, version
+Noms de fichiers, style exact de la bannière dans le système visuel, version
 épinglée du paquet, et outil d'envoi des cartes de code.
 
 Trois points sont à prouver tôt, car la documentation seule ne suffit pas :
