@@ -62,26 +62,39 @@ export const followView = (
 /** Ce qu'il faut faire quand le navigateur se pose sur une entrée. */
 type Arrival =
   | { type: 'stay' }
-  | { type: 'show'; view: string }
-  /** Cet écran n'est plus possible : revenir à celui qui est affiché. */
+  /** `delta` : ce qu'il reste à reculer pour être sur l'entrée de cet écran. */
+  | { type: 'show'; view: string; rank: number; delta: number }
+  /** Rien à montrer là : revenir à l'écran affiché. */
   | { type: 'return'; delta: number }
-  /** Des écrans perdus avec l'ancien fil : les passer d'un coup. */
+  /** Plus rien à montrer derrière : quitter la page d'un coup. */
   | { type: 'leave'; delta: number }
 
+/**
+ * Vers l'avant, un écran devenu impossible ramène où l'on était. Vers
+ * l'arrière, il se passe : y rester bloquerait le bouton « retour ».
+ */
 export const arriveAt = (
   trail: StepTrail,
   entry: StepEntry,
   canShow: (view: string) => boolean,
+  /** Un envoi est en route, ou tout est réservé : aucune étape ne s'ouvre. */
+  locked = false,
 ): Arrival => {
-  if (entry.trail === trail.id) {
-    if (entry.rank === trail.position) return { type: 'stay' }
-    const view = trail.views[entry.rank]
-    return view !== undefined && canShow(view)
-      ? { type: 'show', view }
-      : { type: 'return', delta: trail.position - entry.rank }
+  const { id, over, position, views } = trail
+  if (entry.trail !== id)
+    return over?.trail === entry.trail && entry.rank > over.rank
+      ? { type: 'return', delta: over.rank - entry.rank }
+      : { type: 'leave', delta: -(entry.rank + 1) }
+
+  if (entry.rank === position) return { type: 'stay' }
+  const back = { type: 'return', delta: position - entry.rank } as const
+  if (locked) return back
+  const backwards = entry.rank < position
+  for (let rank = entry.rank; rank >= 0; rank--) {
+    const view = views[rank]
+    if (view !== undefined && view !== views[position] && canShow(view))
+      return { type: 'show', view, rank, delta: rank - entry.rank }
+    if (!backwards) return back
   }
-  const { over } = trail
-  return over?.trail === entry.trail && entry.rank > over.rank
-    ? { type: 'return', delta: over.rank - entry.rank }
-    : { type: 'leave', delta: -(entry.rank + 1) }
+  return { type: 'leave', delta: -(entry.rank + 1) }
 }

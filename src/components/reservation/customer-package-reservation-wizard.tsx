@@ -145,12 +145,11 @@ export const CustomerPackageReservationWizard = ({
           ? 'date'
           : 'confirmation',
     path: address,
+    locked: submitting,
     done: Boolean(result?.appointment),
     canShow: next =>
-      !submitting &&
-      (next.startsWith('soin') ||
-        (selectedService !== undefined &&
-          (next === 'date' || startsAt !== ''))),
+      next.startsWith('soin') ||
+      (selectedService !== undefined && (next === 'date' || startsAt !== '')),
     onShow: next => {
       setResult(null)
       if (next.startsWith('soin')) {

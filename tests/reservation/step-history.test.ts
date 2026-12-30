@@ -51,6 +51,8 @@ describe('les étapes dans l’historique', () => {
     expect(arriveAt(trail, entry(1), always)).toEqual({
       type: 'show',
       view: 'date',
+      rank: 1,
+      delta: 0,
     })
     expect(arriveAt(trail, entry(2), always)).toEqual({ type: 'stay' })
   })
@@ -65,6 +67,30 @@ describe('les étapes dans l’historique', () => {
     expect(arriveAt(trail, entry(9), always)).toEqual({
       type: 'return',
       delta: -9,
+    })
+  })
+
+  it('saute en arrière un écran devenu impossible', () => {
+    // La date ajoutée a été retirée à la relecture.
+    const trail = walk('soin', 'date', 'date+1', 'confirmation')
+    const possible = (view: string) => view !== 'date+1'
+    expect(arriveAt(trail, entry(2), possible)).toEqual({
+      type: 'show',
+      view: 'date',
+      rank: 1,
+      delta: -1,
+    })
+    expect(arriveAt(trail, entry(2), () => false)).toEqual({
+      type: 'leave',
+      delta: -3,
+    })
+  })
+
+  it('n’ouvre aucune étape pendant un envoi', () => {
+    const trail = walk('soin', 'date', 'confirmation')
+    expect(arriveAt(trail, entry(1), always, true)).toEqual({
+      type: 'return',
+      delta: 1,
     })
   })
 

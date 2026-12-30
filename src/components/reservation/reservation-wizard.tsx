@@ -177,6 +177,8 @@ export const ReservationWizard = ({
   const [addingDate, setAddingDate] = useState(false)
   // La liste des soins sert aussi à en ajouter un à la date en cours.
   const [adding, setAdding] = useState(false)
+  // … ou à changer ceux d'une date, quand d'autres sont déjà choisies.
+  const [changing, setChanging] = useState(false)
   const [submitting, startSubmitTransition] = useTransition()
   const [result, setResult] = useState<BookingResult | null>(null)
   // Une demande et une réservation ne rendent pas la même chose : les garder
@@ -329,6 +331,7 @@ export const ReservationWizard = ({
     (nextStep: WizardStep) => {
       setStep(nextStep)
       setAdding(false)
+      setChanging(false)
       setCatalogQuery('')
       setCatalogCategoryId(null)
       scrollToWizardTop()
@@ -407,6 +410,11 @@ export const ReservationWizard = ({
     setAdding(true)
   }
 
+  const openChangeServices = () => {
+    goToStep(STEPS.service)
+    setChanging(true)
+  }
+
   const dropService = (serviceId: string) => {
     // Sans soin, la date n'a plus lieu d'être.
     if (!several) {
@@ -426,7 +434,9 @@ export const ReservationWizard = ({
   // `date+2` : une date de plus au calendrier, deux déjà choisies.
   const view =
     step === STEPS.service
-      ? [adding ? 'ajout' : 'soin', catalogCategoryId].filter(Boolean).join(':')
+      ? [adding ? 'ajout' : changing ? 'autre' : 'soin', catalogCategoryId]
+          .filter(Boolean)
+          .join(':')
       : step === STEPS.slot
         ? newDate
           ? `date+${others.length}`
@@ -438,10 +448,9 @@ export const ReservationWizard = ({
           : 'confirmation'
 
   const canShow = (next: string): boolean => {
-    // Ce qui est parti est ce qui sera réservé.
-    if (submitting) return false
     if (next.startsWith('soin')) return true
     if (!selectedService) return false
+    if (next.startsWith('autre')) return severalDates
     if (next.startsWith('ajout')) return chosen.length < MAX_VISIT_SERVICES
     if (next.startsWith('date'))
       return others.length >= Number(next.split('+')[1] ?? 0)
@@ -466,6 +475,7 @@ export const ReservationWizard = ({
       const [list, ...category] = next.split(':')
       goToStep(STEPS.service)
       setAdding(list === 'ajout')
+      setChanging(list === 'autre')
       setCatalogCategoryId(category.join(':') || null)
     }
   }
@@ -474,6 +484,7 @@ export const ReservationWizard = ({
     parcours: 'soin',
     view,
     path: address,
+    locked: submitting,
     done: confirmed || requested,
     canShow,
     onShow: showView,
@@ -886,9 +897,7 @@ export const ReservationWizard = ({
                   ? undefined
                   : openAddService
               }
-              onChange={
-                severalDates ? () => goToStep(STEPS.service) : undefined
-              }
+              onChange={severalDates ? openChangeServices : undefined}
               onRemove={dropService}
               onRealdealsChange={(serviceId, checked) =>
                 changeServices({

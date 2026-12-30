@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import type { BookingPath } from '@/lib/analytics/events'
 import {
   arriveAt,
@@ -21,6 +21,7 @@ export const useStepHistory = ({
   parcours,
   view,
   path,
+  locked,
   done,
   canShow,
   onShow,
@@ -30,6 +31,8 @@ export const useStepHistory = ({
   view: string
   /** L'adresse à montrer ; `null` : celle d'arrivée. */
   path: string | null
+  /** Un envoi est en route : on ne quitte pas l'écran. */
+  locked: boolean
   /** Réservé : les étapes n'existent plus, « retour » quitte la page. */
   done: boolean
   canShow: (view: string) => boolean
@@ -37,6 +40,7 @@ export const useStepHistory = ({
 }): void => {
   const location = useLocation()
   const navigate = useNavigate()
+  const cameBack = useNavigationType() === 'POP'
   const trailRef = useRef<StepTrail | null>(null)
 
   /** Pose le fil sur l'entrée en cours, ou sur une nouvelle. */
@@ -56,6 +60,9 @@ export const useStepHistory = ({
   const enter = useEffectEvent(() => {
     const entry = readStepEntry(location.state)
     if (!trailRef.current || !entry) start(entry)
+    // Le routeur rend à l'étape son ancien défilement : un refus affiché en haut
+    // du calendrier resterait hors de l'écran.
+    else if (cameBack) window.scrollTo({ top: 0, behavior: 'instant' })
   })
 
   const pop = useEffectEvent((state: unknown) => {
@@ -63,7 +70,7 @@ export const useStepHistory = ({
     const trail = trailRef.current
     // Une autre page, ou un autre parcours : le routeur s'en charge.
     if (!trail || entry?.parcours !== parcours) return
-    const arrival = arriveAt(trail, entry, next => !done && canShow(next))
+    const arrival = arriveAt(trail, entry, canShow, locked || done)
     if (arrival.type === 'return') void navigate(arrival.delta)
     else if (arrival.type === 'leave') {
       // Sans page avant celle-ci, le navigateur ne bouge pas : le fil doit
@@ -71,7 +78,8 @@ export const useStepHistory = ({
       start(entry)
       void navigate(arrival.delta)
     } else if (arrival.type === 'show') {
-      trailRef.current = { ...trail, position: entry.rank }
+      trailRef.current = { ...trail, position: arrival.rank }
+      if (arrival.delta) void navigate(arrival.delta)
       onShow(arrival.view)
       // L'entrée d'une étape passée garde l'adresse d'un choix d'avant.
     } else if (path && path !== currentAddress()) write(trail, true)
