@@ -26,15 +26,14 @@ const prerendered = [
 
 /**
  * Octets non compressés, **moteur React et routeur compris** — environ
- * 390 Kio à eux seuls. Les budgets de la version Next.js ne comptaient que les
- * modules propres à la page ; mesuré comme ici, son accueil en chargeait
- * 652 Kio en décembre 2026, contre 460 Kio pour celui-ci. Un ajout notable
- * doit faire échouer le build.
+ * 390 Kio à eux seuls. L'hébergement ne limite plus le trafic : ces plafonds
+ * larges n'attrapent que l'accident, une bibliothèque entière embarquée par
+ * erreur, que les téléphones paieraient en attente.
  */
 const javascriptBudgets: Record<string, number> = {
-  '/': 500 * 1024,
-  '/prestations': 500 * 1024,
-  '/reservation': 720 * 1024,
+  '/': 1000 * 1024,
+  '/prestations': 1000 * 1024,
+  '/reservation': 1400 * 1024,
 }
 
 const imageExtensions = new Set([
@@ -45,8 +44,8 @@ const imageExtensions = new Set([
   '.png',
   '.webp',
 ])
-const maximumImageBytes = 256 * 1024
-const maximumPublicImagesBytes = 450 * 1024
+const maximumImageBytes = 512 * 1024
+const maximumPublicImagesBytes = 3 * 1024 * 1024
 /**
  * L'image de partage n'est jamais chargée par une page : seuls les réseaux
  * sociaux la lisent. La version Next.js la générait hors de `public/`.
