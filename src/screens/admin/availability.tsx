@@ -32,7 +32,8 @@ const errorMessages: Record<string, string> = {
   'range-too-long':
     '180 jours au maximum. Ajoutez la suite dans une deuxième période.',
   network:
-    'Rien n’a été enregistré. Vérifiez votre connexion internet, puis réessayez.',
+    'La connexion a été interrompue. Vérifiez le réseau, puis réessayez.',
+  failed: 'L’enregistrement n’a pas abouti. Réessayez dans un instant.',
 }
 
 const AvailabilityScreen = () => {

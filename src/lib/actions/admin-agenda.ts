@@ -195,7 +195,11 @@ interface AvailabilityResult {
 const availabilityResult = (
   result: AvailabilityResult | null,
 ): AvailabilityResult =>
-  result?.ok || result?.error ? result : { ok: false, error: 'network' }
+  !result
+    ? { ok: false, error: 'network' }
+    : result.ok || result.error
+      ? result
+      : { ok: false, error: 'failed' }
 
 export const createWeeklyAvailability = async (input: {
   dayOfWeek: number
