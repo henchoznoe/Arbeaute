@@ -138,6 +138,11 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   `payload`, sent by `Mail\Outbox::drain` after the response and by
   `cron.php outbox`, and the body is cleared once sent or abandoned. Never
   call the SMTP inside a booking transaction.
+- Measuring goes through `src/lib/analytics` only (`track`, `reportError`): it
+  queues until PostHog loads after the page, and `client.ts` alone imports
+  `posthog-js`. Any element that shows personal data on a public page carries
+  `ph-no-capture`; a new public page is measured in full only once added to
+  `pageRule` (`src/lib/analytics/rules.ts`). Never call `identify()`.
 - Anything that changes a prerendered public page must call
   `Catalog\Publication::request()` inside its transaction: that is what
   rebuilds the prerendered HTML the following night (see `docs/migration-hostinger.md`, « Publication

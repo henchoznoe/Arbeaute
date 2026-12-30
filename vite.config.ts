@@ -5,6 +5,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [tailwindcss(), reactRouter()],
+  // Pour que PostHog montre la vraie ligne d'une erreur. La CI les lui envoie
+  // puis les supprime : `scripts/package.ts` refuse d'en publier une.
+  build: { sourcemap: Boolean(process.env.VITE_POSTHOG_TOKEN) },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

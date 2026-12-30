@@ -62,6 +62,25 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
 
 Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de la bascule, `HOSTINGER_DEPLOY_PATH` devient le `public_html` de `arbeaute-bulle.ch` et `HOSTINGER_SITE_ORIGIN` devient `https://www.arbeaute-bulle.ch`, l'adresse canonique. Les scripts n'acceptent que ces deux formes de domaine.
 
+## Mesure du site (PostHog)
+
+Deux variables GitHub du dépôt, sans secret :
+
+| Nom                  | Valeur                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `POSTHOG_TOKEN`      | le jeton public du projet Arbeauté (`phc_…`), visible dans le site par nature           |
+| `POSTHOG_PROJECT_ID` | `426339` ; sans elle, les cartes de code ne partent pas et les erreurs sont peu lisibles |
+
+Sans `POSTHOG_TOKEN`, le site publié ne mesure rien et ne demande rien. Le retirer puis relancer la CI sur `main` arrête donc la mesure.
+
+L'envoi des cartes de code passe par l'identité de GitHub Actions, sans clé enregistrée. PostHog doit l'approuver une fois, depuis le dépôt :
+
+```bash
+hog ci setup --scope error_tracking:write
+```
+
+Tant que ce n'est pas fait, l'étape échoue sans retenir la mise en ligne. Les cartes sont supprimées dans tous les cas : `pnpm package` refuse d'en publier une.
+
 ## Migrations de base
 
 Après les contrôles et la sauvegarde des fichiers, `remote-release.sh` lance `php api/bin/migrate.php <public_html>/api` avec le `.env` du serveur, **avant** de publier le nouveau code. Une migration en échec arrête le déploiement et rien n'est publié. Un retour arrière ne relance pas les migrations et ne les annule pas.
