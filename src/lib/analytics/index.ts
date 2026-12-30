@@ -7,6 +7,10 @@ import { createQueue } from './queue'
  * quand le navigateur est au repos ; ce qui se passe avant attend ici.
  */
 const queue = createQueue<typeof import('./client')>(50)
+
+/** Émis par le pied de page pour rouvrir la demande d'accord. */
+export const RECORDING_CHOICE_EVENT = 'mesure:choix'
+
 const teamKey = 'arbeaute:equipe'
 
 export const track = <K extends keyof AnalyticsEvents>(

@@ -310,6 +310,7 @@ export const PackageReservationWizard = ({
               </ReviewRow>
               <ReviewRow
                 label="Vous"
+                privateValue
                 onEdit={() => {
                   setDetailsStage('email')
                   setStep(3)

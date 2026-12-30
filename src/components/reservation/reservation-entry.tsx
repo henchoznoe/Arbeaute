@@ -15,7 +15,7 @@ const linkClass =
 
 /** Sans ce rappel, on paierait le soin au lieu d'utiliser une séance. */
 const ActivePackageNotice = () => (
-  <div className="mb-8 rounded-xl bg-brand-soft p-5 sm:flex sm:items-center sm:justify-between sm:gap-8">
+  <div className="ph-no-capture mb-8 rounded-xl bg-brand-soft p-5 sm:flex sm:items-center sm:justify-between sm:gap-8">
     <p className="text-lg leading-snug">
       Il vous reste des séances de forfait à utiliser
     </p>
@@ -78,17 +78,19 @@ export const ReservationEntry = ({
   return (
     <>
       {customerPackageMode ? (
-        <CustomerPackageReservationWizard
-          key={`${requestedCustomerPackage ?? ''}:${params.get('serviceId') ?? ''}:${params.get('startsAt') ?? ''}`}
-          packages={customerPackages}
-          requestedId={requestedCustomerPackage}
-          requestedServiceId={params.get('serviceId')}
-          requestedStartsAt={params.get('startsAt')}
-          authenticated={customerAuthenticated}
-          minDate={minDate}
-          maxDate={maxDate}
-          customerChangeCutoffLabel={customerChangeCutoffLabel}
-        />
+        <div className="ph-no-capture">
+          <CustomerPackageReservationWizard
+            key={`${requestedCustomerPackage ?? ''}:${params.get('serviceId') ?? ''}:${params.get('startsAt') ?? ''}`}
+            packages={customerPackages}
+            requestedId={requestedCustomerPackage}
+            requestedServiceId={params.get('serviceId')}
+            requestedStartsAt={params.get('startsAt')}
+            authenticated={customerAuthenticated}
+            minDate={minDate}
+            maxDate={maxDate}
+            customerChangeCutoffLabel={customerChangeCutoffLabel}
+          />
+        </div>
       ) : (
         <PackageReservationWizard
           packages={packages}

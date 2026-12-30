@@ -572,7 +572,7 @@ export const ReservationWizard = ({
           <p>{requestResult.request.priceLabel}</p>
         </div>
         {delivery ? (
-          <div className="mt-6 leading-relaxed">
+          <div className="ph-no-capture mt-6 leading-relaxed">
             <p className="font-medium wrap-anywhere">{delivery.title}</p>
             {/* `delivery.detail` parle d'un rendez-vous enregistré. */}
             <p className="text-muted-foreground">
@@ -999,6 +999,7 @@ export const ReservationWizard = ({
                 )}
                 <ReviewRow
                   label="Vous"
+                  privateValue
                   onEdit={() => {
                     setDetailsStage('email')
                     goToStep(STEPS.details)

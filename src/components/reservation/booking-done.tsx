@@ -125,7 +125,7 @@ export const BookingDone = ({
       </div>
       {children}
       {delivery ? (
-        <div className="mt-6 leading-relaxed">
+        <div className="ph-no-capture mt-6 leading-relaxed">
           <p className="font-medium wrap-anywhere">{delivery.title}</p>
           <p className="text-muted-foreground">{delivery.detail}</p>
         </div>

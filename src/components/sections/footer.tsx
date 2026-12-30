@@ -1,4 +1,5 @@
 import { useRouteLoaderData } from 'react-router'
+import { RecordingChoiceButton } from '@/components/analytics/recording-choice-button'
 import { InstallAppButton } from '@/components/pwa/install-app-button'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
@@ -108,6 +109,7 @@ export function Footer() {
               {page.label}
             </Link>
           ))}
+          <RecordingChoiceButton className="px-0 text-sm font-normal text-primary-foreground/85" />
           <InstallAppButton className="px-0 font-normal text-primary-foreground/85" />
         </div>
         <p className="mt-3 text-sm text-primary-foreground/70">

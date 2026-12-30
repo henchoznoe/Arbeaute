@@ -77,7 +77,7 @@ const AdminLayout = () => {
     if (signedIn) markTeamDevice()
   }, [signedIn])
   return (
-    <div className="min-h-screen bg-background">
+    <div className="ph-no-capture min-h-screen bg-background">
       <AdminHead />
       {session ? (
         <>

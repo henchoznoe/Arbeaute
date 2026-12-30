@@ -251,7 +251,10 @@ export const PackageServiceNote = ({
   redirectPath: string
   onRemove: () => void
 }>) => (
-  <div role="alert" className="my-5 rounded-lg bg-brand-subtle p-4">
+  <div
+    role="alert"
+    className="ph-no-capture my-5 rounded-lg bg-brand-subtle p-4"
+  >
     <p>{children}</p>
     <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
       <Button type="button" variant="outline" onClick={onRemove}>

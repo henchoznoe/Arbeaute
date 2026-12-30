@@ -16,7 +16,7 @@ export const ErrorScreen = ({
 }>) => (
   <main
     id={MAIN_CONTENT_ID}
-    className="mx-auto flex min-h-[80vh] max-w-xl flex-col justify-center px-5 py-16"
+    className="ph-no-capture mx-auto flex min-h-[80vh] max-w-xl flex-col justify-center px-5 py-16"
   >
     <h1 className="font-heading text-title text-balance">{title}</h1>
     <p className="mt-3 text-lg leading-relaxed text-muted-foreground">
