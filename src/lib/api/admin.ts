@@ -1,4 +1,5 @@
 import { data, redirect } from 'react-router'
+import { apiFetch } from '@/lib/api/client'
 
 /**
  * Lecture d'une route `/api/admin` depuis un `clientLoader`. Une session
@@ -6,12 +7,14 @@ import { data, redirect } from 'react-router'
  * un identifiant inconnu donne l'écran « introuvable » de l'administration.
  */
 export const adminGet = async <T>(path: string): Promise<T> => {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     headers: { Accept: 'application/json' },
-    credentials: 'same-origin',
+  }).catch(() => {
+    // Réseau coupé : l'écran d'erreur s'affiche, sans compter une panne du site.
+    throw data(null, { status: 503 })
   })
   if (response.status === 401) throw redirect('/admin/login')
   if (response.status === 404) throw data(null, { status: 404 })
-  if (!response.ok) throw new Error(`L’API a répondu ${response.status}.`)
+  if (!response.ok) throw data(null, { status: response.status })
   return (await response.json()) as T
 }

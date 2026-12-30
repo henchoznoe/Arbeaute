@@ -1,3 +1,17 @@
+import { reportApiFailure } from '@/lib/analytics'
+
+/** `fetch` vers l'API, qui signale les pannes à la mesure du site. */
+export const apiFetch = async (
+  path: string,
+  init?: RequestInit,
+): Promise<Response> => {
+  const response = await fetch(path, { credentials: 'same-origin', ...init })
+  // 503 : la maintenance d'une mise en ligne, pas une panne.
+  if (response.status >= 500 && response.status !== 503)
+    reportApiFailure(init?.method ?? 'GET', path, response.status)
+  return response
+}
+
 /**
  * Appels à l'API PHP (`/api`, même origine). Les écritures envoient du JSON :
  * le navigateur y joint l'en-tête `Origin` que l'API exige, et le cookie de
@@ -9,9 +23,8 @@
  */
 export const apiGet = async <T>(path: string): Promise<T | null> => {
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
     })
     return response.ok ? ((await response.json()) as T) : null
   } catch {
@@ -25,13 +38,12 @@ export const apiSend = async <T>(
   method: 'POST' | 'DELETE' = 'POST',
 ): Promise<T | null> => {
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       method,
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (response.status === 204) return { ok: true } as T

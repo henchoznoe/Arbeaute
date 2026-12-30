@@ -4,7 +4,6 @@ import {
   isRouteErrorResponse,
   Outlet,
   useLoaderData,
-  useRouteError,
 } from 'react-router'
 import { AdminFocusRefresh } from '@/components/admin/admin-focus-refresh'
 import { AdminHead } from '@/components/admin/admin-head'
@@ -13,6 +12,7 @@ import {
   AdminNavigation,
 } from '@/components/admin/admin-navigation'
 import { AdminSkeleton } from '@/components/admin/admin-skeleton'
+import { useReportedRouteError } from '@/components/analytics/use-reported-route-error'
 import { Button } from '@/components/ui/button'
 import { ErrorScreen } from '@/components/ui/error-screen'
 import { Link } from '@/components/ui/link'
@@ -106,7 +106,7 @@ export default AdminLayout
  * Le retour est nommé, et la consigne dit ce qui a été enregistré — rien.
  */
 export function ErrorBoundary() {
-  const error = useRouteError()
+  const error = useReportedRouteError()
   if (isRouteErrorResponse(error) && error.status === 404)
     return <AdminNotFound />
   return (

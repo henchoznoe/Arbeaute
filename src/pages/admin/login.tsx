@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { redirect } from 'react-router'
 import { adminMeta } from '@/lib/admin/meta'
+import { apiFetch } from '@/lib/api/client'
 
 const screen = () => import('@/screens/admin/login')
 
@@ -9,9 +10,8 @@ export const meta = () => adminMeta('Connexion')
 /** Déjà connectée, Arzu va directement à l'agenda. */
 export const clientLoader = async () => {
   const [response] = await Promise.all([
-    fetch('/api/admin/session', {
+    apiFetch('/api/admin/session', {
       headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
     }).catch(() => null),
     screen(),
   ])

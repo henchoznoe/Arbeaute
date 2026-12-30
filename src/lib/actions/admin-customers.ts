@@ -1,5 +1,5 @@
 import type { AdminCustomerSearchPage } from '@/lib/admin/search'
-import { apiSend, query } from '@/lib/api/client'
+import { apiFetch, apiSend, query } from '@/lib/api/client'
 
 /**
  * Port de `lib/actions/admin-search.ts`, `admin-customers.ts` et des actions
@@ -19,9 +19,8 @@ interface AdminCustomerSearchActionResult extends ActionResult {
 
 const read = async <T extends ActionResult>(path: string): Promise<T> => {
   try {
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
     })
     return (await response.json()) as T
   } catch {
