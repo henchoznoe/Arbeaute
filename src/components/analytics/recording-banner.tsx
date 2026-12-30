@@ -38,8 +38,11 @@ export const RecordingBanner = () => {
     const banner = bannerRef.current
     if (!visible || !banner) return
     const root = document.documentElement
+    // À l'image suivante : changer la page pendant la mesure la ferait boucler.
     const observer = new ResizeObserver(() =>
-      root.style.setProperty('--bandeau', `${banner.offsetHeight}px`),
+      requestAnimationFrame(() =>
+        root.style.setProperty('--bandeau', `${banner.offsetHeight}px`),
+      ),
     )
     observer.observe(banner)
     return () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cleanEvent, cleanUrl, pageRule } from '@/lib/analytics/rules'
+import {
+  cleanEvent,
+  cleanOwnUrl,
+  cleanUrl,
+  pageRule,
+} from '@/lib/analytics/rules'
 
 const o = 'https://www.arbeaute-bulle.ch'
 const id = 'c0123456789abcdefghijklmn'
@@ -77,6 +82,21 @@ describe('cleanUrl', () => {
   ])('nettoie %s', (value, expected) => {
     expect(cleanUrl(value)).toBe(expected)
   })
+})
+
+describe('cleanOwnUrl', () => {
+  it('nettoie l’adresse complète que l’enregistreur donne à un lien #', () => {
+    expect(
+      cleanOwnUrl(`${o}/reservation?service=laser&token=x#contenu`, o),
+    ).toBe(`${o}/reservation?service=laser`)
+  })
+
+  it.each(['https://www.google.com/?q=laser', 'M2 46H88', '/ min', ''])(
+    'laisse « %s »',
+    value => {
+      expect(cleanOwnUrl(value, o)).toBe(value)
+    },
+  )
 })
 
 describe('cleanEvent', () => {

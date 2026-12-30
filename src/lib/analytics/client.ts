@@ -1,6 +1,6 @@
 import posthog from 'posthog-js'
 import { isTeamDevice } from '.'
-import { cleanEvent, cleanUrl, pageRule } from './rules'
+import { cleanEvent, cleanOwnUrl, cleanUrl, pageRule } from './rules'
 
 type RecordingChoice = 'pending' | 'granted' | 'denied'
 
@@ -27,6 +27,9 @@ export const start = (token: string): void => {
     disable_session_recording: !recordsCurrentPage(),
     session_recording: {
       maskAllInputs: true,
+      // Un lien « #… » y est noté avec l'adresse complète de la page.
+      maskAttributeFn: (_name, value) =>
+        cleanOwnUrl(value, window.location.origin),
       maskCapturedNetworkRequestFn: request => ({
         ...request,
         name: request.name && cleanUrl(request.name),

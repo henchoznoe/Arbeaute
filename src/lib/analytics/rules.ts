@@ -54,15 +54,17 @@ export const cleanUrl = (value: string): string => {
   return relative ? url.pathname + url.search : url.href
 }
 
+/** Ne touche qu'aux adresses de ce site : un texte ou un autre site reste tel quel. */
+export const cleanOwnUrl = (value: string, origin: string): string =>
+  /^\/(?!\/)\S*$/.test(value) ||
+  value === origin ||
+  value.startsWith(`${origin}/`) ||
+  value.startsWith(`${origin}?`)
+    ? cleanUrl(value)
+    : value
+
 const cleanDeep = (value: unknown, origin: string): unknown => {
-  if (typeof value === 'string') {
-    const ours =
-      /^\/(?!\/)\S*$/.test(value) ||
-      value === origin ||
-      value.startsWith(`${origin}/`) ||
-      value.startsWith(`${origin}?`)
-    return ours ? cleanUrl(value) : value
-  }
+  if (typeof value === 'string') return cleanOwnUrl(value, origin)
   if (Array.isArray(value)) return value.map(item => cleanDeep(item, origin))
   if (value && Object.getPrototypeOf(value) === Object.prototype)
     return Object.fromEntries(
