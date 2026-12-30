@@ -133,7 +133,7 @@ const PrivacyPage = () => (
       <h2>Cookies</h2>
       <p>
         Ce site dépose deux cookies strictement nécessaires à son
-        fonctionnement, et un troisième seulement si vous acceptez
+        fonctionnement, et ceux de PostHog seulement si vous acceptez
         l’enregistrement de votre visite. Aucun cookie publicitaire.
       </p>
       <ul>
@@ -146,10 +146,11 @@ const PrivacyPage = () => (
           pour l’administration. Durée : <strong>30 jours</strong>.
         </li>
         <li>
-          <strong>ph_…_posthog</strong> — relie entre elles les pages d’une
-          visite enregistrée, et vos visites suivantes. Posé{' '}
-          <strong>seulement après votre accord</strong>, retiré si vous changez
-          d’avis. Durée : <strong>un an</strong>.
+          <strong>ph_…_posthog</strong> et <strong>ph_…_posthog_cpm</strong> —
+          relient entre elles les pages d’une visite enregistrée, et vos visites
+          suivantes. Posés <strong>seulement après votre accord</strong>, avec
+          une copie dans la mémoire du navigateur, et retirés si vous changez
+          d’avis. Durée : <strong>un an</strong> au plus.
         </li>
       </ul>
       <p>

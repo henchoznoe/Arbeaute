@@ -116,7 +116,7 @@ export const CustomerPackageReservationWizard = ({
 
   useBookingStep(
     'mon-forfait',
-    !authenticated || result?.appointment
+    !authenticated || result?.appointment || packages.length === 0
       ? null
       : step === 1
         ? 'soin'

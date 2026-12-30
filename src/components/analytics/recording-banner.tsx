@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -64,27 +65,32 @@ export const RecordingBanner = () => {
       aria-label="Enregistrement de votre visite"
       className="fixed inset-x-0 bottom-0 z-30 border-t bg-card px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-sm focus:outline-none sm:px-8"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6">
-        <div className="min-w-0 sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
-          <p>Peut-on enregistrer votre visite pour améliorer le site ?</p>
-          <details className="max-w-xl open:basis-full open:pb-2">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4">
-              Détails
-            </summary>
-            <p className="leading-relaxed text-muted-foreground">
-              Nous voyons les pages, les clics et le défilement, jamais ce que
-              vous écrivez. Gardé un mois.{' '}
-              <Link
-                href="/politique-de-confidentialite"
-                // Une réservation en cours ne doit pas être perdue.
-                target="_blank"
-                className="underline underline-offset-4"
-              >
-                Politique de confidentialité
-              </Link>
-            </p>
-          </details>
-        </div>
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4">
+        <p className="basis-full pt-1 text-balance sm:basis-auto sm:pt-0">
+          Peut-on enregistrer votre visite pour améliorer le site{'\u00a0'}?
+        </p>
+        {/* Ouvert, il prend sa propre ligne, au-dessus des deux réponses. */}
+        <details className="group open:basis-full open:pb-2">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 underline underline-offset-4 [&::-webkit-details-marker]:hidden">
+            Détails
+            <ChevronDown
+              className="size-4 group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <p className="max-w-xl leading-relaxed text-muted-foreground">
+            Nous voyons les pages, les clics et le défilement, jamais ce que
+            vous écrivez. Gardé un mois.{' '}
+            <Link
+              href="/politique-de-confidentialite"
+              // Une réservation en cours ne doit pas être perdue.
+              target="_blank"
+              className="underline underline-offset-4"
+            >
+              Politique de confidentialité
+            </Link>
+          </p>
+        </details>
         <div className="ml-auto flex gap-2">
           <Button
             type="button"

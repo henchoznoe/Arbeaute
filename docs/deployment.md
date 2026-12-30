@@ -66,9 +66,9 @@ Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de 
 
 Deux variables GitHub du dépôt, sans secret :
 
-| Nom                  | Valeur                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `POSTHOG_TOKEN`      | le jeton public du projet Arbeauté (`phc_…`), visible dans le site par nature           |
+| Nom                  | Valeur                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `POSTHOG_TOKEN`      | le jeton public du projet Arbeauté (`phc_…`), visible dans le site par nature            |
 | `POSTHOG_PROJECT_ID` | `426339` ; sans elle, les cartes de code ne partent pas et les erreurs sont peu lisibles |
 
 Sans `POSTHOG_TOKEN`, le site publié ne mesure rien et ne demande rien. Le retirer puis relancer la CI sur `main` arrête donc la mesure.
