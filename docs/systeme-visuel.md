@@ -197,10 +197,9 @@ accessible avant l’action destructive. Une confirmation intégrée sous forme 
 deux petits boutons ne doit plus être créée localement : l’annulation d’un
 rendez-vous depuis le site passe elle aussi par `ConfirmDialog`.
 
-## État de la migration
+## À respecter partout
 
-Les points 1 à 7, 10 et 13 de [ROADMAP-V2.md](../ROADMAP-V2.md) ont aligné
-l’ensemble des écrans sur ce document :
+Tous les écrans suivent ce document :
 
 - typographie unifiée, avec une échelle fluide ;
 - toutes les actions passent par `Button`, `SubmitButton` ou `ConfirmDialog` ;

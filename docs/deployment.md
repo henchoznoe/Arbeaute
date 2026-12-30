@@ -1,22 +1,22 @@
 # Déploiement sur Hostinger
 
-Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lance la CI complète, construit le paquet `dist/hostinger`, l'envoie par SSH dans un dossier privé à côté de `public_html`, vérifie les sommes SHA-256 et PHP 8.5, sauvegarde l'état actuel, publie, contrôle le site public, puis lance semantic-release.
+Une fusion dans `main` lance la CI complète, construit le paquet `dist/hostinger`, l'envoie par SSH dans un dossier privé à côté de `public_html`, vérifie les sommes SHA-256 et PHP 8.5, sauvegarde l'état actuel, publie, contrôle le site public, puis lance semantic-release.
 
 ## Mise en place (une seule fois)
 
-1. **Clé de déploiement dédiée**, distincte de ta clé personnelle :
+1. **Clé de déploiement dédiée**, distincte de la clé personnelle :
 
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/arbeaute_deploy -C "arbeaute-deploy" -N ""
    ```
 
-   Ajoute `~/.ssh/arbeaute_deploy.pub` dans hPanel → SSH, puis vérifie qu'elle fonctionne :
+   Ajouter `~/.ssh/arbeaute_deploy.pub` dans hPanel → SSH, puis vérifier qu'elle fonctionne :
 
    ```bash
-   ssh -i ~/.ssh/arbeaute_deploy -p 65002 u934965734@<hôte> 'echo ok'
+   ssh -i ~/.ssh/arbeaute_deploy -p 65002 <utilisateur>@<hôte> 'echo ok'
    ```
 
-2. **Empreinte du serveur.** La CI ne fait jamais confiance à un `ssh-keyscan` fait à la volée. On reprend l'entrée de `known_hosts` créée lors de ta première connexion, que tu as vérifiée :
+2. **Empreinte du serveur.** La CI ne fait jamais confiance à un `ssh-keyscan` fait à la volée. On reprend l'entrée de `known_hosts` créée lors de la première connexion, vérifiée à la main :
 
    ```bash
    ssh-keygen -F '[<hôte>]:65002' | grep -v '^#'
@@ -30,7 +30,7 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
    nano ~/domains/<domaine>/public_html/api/.env
    ```
 
-   Contenu : voir `api/.env.example`. La base de données et le SMTP s'y ajouteront aux phases 2 et 6.
+   Contenu : voir `api/.env.example`.
 
 4. **Environnement GitHub `production`**, limité à `main`, avec ses secrets et ses variables :
 
@@ -60,16 +60,16 @@ Le déploiement reprend celui de Lecaramelartisanal. Une fusion dans `main` lanc
 
    `gh secret set` sans `--body` demande la valeur au clavier : elle n'apparaît ni dans l'historique du shell ni dans le dépôt.
 
-Pendant la recette, `<domaine>` est le domaine temporaire Hostinger. Le jour de la bascule, `HOSTINGER_DEPLOY_PATH` devient le `public_html` de `arbeaute-bulle.ch` et `HOSTINGER_SITE_ORIGIN` devient `https://www.arbeaute-bulle.ch`, l'adresse canonique. Les scripts n'acceptent que ces deux formes de domaine.
+En production, `HOSTINGER_SITE_ORIGIN` vaut `https://www.arbeaute-bulle.ch`, l'adresse canonique, et `CATALOG_FROM_API` vaut `true` une fois le premier déploiement fait. Les scripts n'acceptent que `arbeaute-bulle.ch` et un domaine temporaire Hostinger (`*.hostingersite.com`), pour ne jamais écraser un autre site.
 
 ## Mesure du site (PostHog)
 
 Deux variables GitHub du dépôt, sans secret :
 
-| Nom                  | Valeur                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `POSTHOG_TOKEN`      | le jeton public du projet Arbeauté (`phc_…`), visible dans le site par nature            |
-| `POSTHOG_PROJECT_ID` | `426339` ; sans elle, les cartes de code ne partent pas et les erreurs sont peu lisibles |
+| Nom                  | Valeur                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POSTHOG_TOKEN`      | le jeton public du projet Arbeauté (`phc_…`), visible dans le site par nature                           |
+| `POSTHOG_PROJECT_ID` | l'identifiant du projet ; sans elle, les cartes de code ne partent pas et les erreurs sont peu lisibles |
 
 Sans `POSTHOG_TOKEN`, le site publié ne mesure rien et ne demande rien. Le retirer puis relancer la CI sur `main` arrête donc la mesure.
 
@@ -81,11 +81,42 @@ hog ci setup --scope error_tracking:write
 
 Tant que ce n'est pas fait, l'étape échoue sans retenir la mise en ligne. Les cartes sont supprimées dans tous les cas : `pnpm package` refuse d'en publier une.
 
+## Versions
+
+semantic-release crée l'étiquette `vX.Y.Z` et la [release GitHub](https://github.com/henchoznoe/Arbeaute/releases), qui tient lieu de journal des versions. Il n'écrit rien dans `main`, qui n'accepte que des PR. La version de `package.json` ne change donc pas.
+
 ## Migrations de base
 
 Après les contrôles et la sauvegarde des fichiers, `remote-release.sh` lance `php api/bin/migrate.php <public_html>/api` avec le `.env` du serveur, **avant** de publier le nouveau code. Une migration en échec arrête le déploiement et rien n'est publié. Un retour arrière ne relance pas les migrations et ne les annule pas.
 
-La base n'est **pas** sauvegardée par le déploiement : la sauvegarde nocturne (`cron.php backup`, phase 6) et la sauvegarde hebdomadaire de Hostinger s'en chargent.
+La base n'est **pas** sauvegardée par le déploiement : la sauvegarde nocturne (`cron.php backup`) et la sauvegarde hebdomadaire de Hostinger s'en chargent.
+
+## Tâches planifiées
+
+À créer dans hPanel, avec la commande
+`/usr/bin/php <public_html>/api/bin/cron.php <tâche>`. Les horaires sont en UTC.
+
+| Fréquence     | Tâche           | Rôle                                                                 |
+| ------------- | --------------- | -------------------------------------------------------------------- |
+| `*/5 * * * *` | `outbox`        | Clôt les demandes sans réponse, envoie les e-mails en attente        |
+| `0 2 * * *`   | `publish`       | Refait les pages prérendues si le catalogue a changé                 |
+| `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant puis la veille ; demandes d'avis |
+| `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine                                                  |
+| `30 1 * * *`  | `backup`        | Copie de la base hors du web, gardée 14 jours                        |
+
+`publish` n'agit qu'entre 2 h et 6 h, heure suisse : garder l'horaire dans cette
+plage. Il lui faut `GITHUB_DISPATCH_TOKEN` dans `api/.env`, un jeton
+« fine-grained » limité à ce dépôt et à « Actions: write ».
+
+Une sauvegarde se restaure toujours dans une base à part :
+
+```bash
+gunzip -c <archive>.sql.gz | mariadb -u <utilisateur> -p <base>
+```
+
+## Maintenance
+
+Créer le fichier `maintenance.enable` dans `public_html` ferme le site (réponse 503) ; le supprimer le rouvre. `/?apercu=1` permet de le parcourir pendant ce temps.
 
 ## Ce que le déploiement préserve
 
@@ -93,7 +124,7 @@ La base n'est **pas** sauvegardée par le déploiement : la sauvegarde nocturne 
 - les anciennes ressources `assets/`, pour les onglets déjà ouverts ;
 - tout fichier qui n'a pas été publié par un déploiement précédent.
 
-Les sauvegardes de chaque release vont dans `~/domains/<domaine>/.arbeaute-releases/`, sans identifiants ni photos envoyées. Le disque n'est pas nettoyé automatiquement : surveille l'espace dans hPanel.
+Les sauvegardes de chaque release vont dans `~/domains/<domaine>/.arbeaute-releases/`, sans identifiants ni photos envoyées. Le disque n'est pas nettoyé automatiquement : surveiller l'espace dans hPanel.
 
 ## Retour arrière
 

@@ -1,6 +1,5 @@
--- Catalogue de développement, généré depuis prisma/catalog.ts de la version
--- Next.js. Réservé à la base locale et à la recette : la production reçoit
--- ses vraies données par l'import depuis Neon (phase 7).
+-- Catalogue de développement, réservé à la base locale et à la recette : en
+-- production, il se modifie dans l'administration.
 SET FOREIGN_KEY_CHECKS = 0;
 DELETE FROM package_service;
 DELETE FROM package;

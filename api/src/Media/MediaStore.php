@@ -7,7 +7,7 @@ namespace Arbeaute\Media;
 use GdImage;
 
 /**
- * Les fichiers envoyés depuis l'administration, à la place de Vercel Blob :
+ * Les fichiers envoyés depuis l'administration :
  * `public_html/media/uploads`, que le déploiement ne touche jamais.
  *
  * Hostinger sert les fichiers tels quels, sans transformation à la volée :

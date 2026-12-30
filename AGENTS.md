@@ -6,10 +6,11 @@ this repository. `CLAUDE.md` is a symlink to this file.
 ## Fast start
 
 - Website and booking system for **Arbeauté**, a beauty salon in Bulle
-  (Switzerland). In production since 22.12.2026. It replaced the
-  Next.js version, archived in `henchoznoe/Arbeaute-legacy`; the decisions
-  behind the move are in
-  [docs/migration-hostinger.md](docs/migration-hostinger.md).
+  (Switzerland). In production since 22.12.2026. It replaced a Next.js
+  version, now in a private archive; how the parts fit together is in
+  [docs/architecture.md](docs/architecture.md).
+- **This repository is public.** Never write client data, hosting identifiers,
+  salon figures or internal notes in code, docs, commits, PRs or CI logs.
 - Production is **Hostinger Premium shared hosting** owned by the salon:
   Apache + PHP 8.5 + MariaDB, **no Node.js at runtime**, deployed over SSH.
 - All user-facing copy is in **French (fr-CH)**, and so are code comments.
@@ -56,7 +57,8 @@ CI (`.github/workflows/ci.yml`) runs the frontend gate, the API gate and the
 smoke checks and the deployment fixture on every PR and push. On `main` it
 then deploys to Hostinger over SSH and runs semantic-release, so
 **PR titles must follow Conventional Commits** (`feat`, `fix`, `chore`, `ci`,
-`docs`, `refactor`, `test`, `perf`). Work on a
+`docs`, `refactor`, `test`, `perf`). semantic-release only creates the tag and
+the GitHub release: it never pushes to `main`, which is protected. Work on a
 branch cut from `main`, merged by PR; `main` is the only long-lived branch.
 
 ### No end-to-end browser tests — do not add any
@@ -145,8 +147,8 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   `pageRule` (`src/lib/analytics/rules.ts`). Never call `identify()`.
 - Anything that changes a prerendered public page must call
   `Catalog\Publication::request()` inside its transaction: that is what
-  rebuilds the prerendered HTML the following night (see `docs/migration-hostinger.md`, « Publication
-  automatique »). Uploaded files go through `Media\MediaStore` only.
+  rebuilds the prerendered HTML the following night (see
+  `docs/architecture.md`, « Publication automatique »). Uploaded files go through `Media\MediaStore` only.
 - `scripts/verify-build.ts` fails the build when a public page stops being
   prerendered or exceeds its JavaScript or image budget (full download,
   React runtime included).
@@ -162,8 +164,6 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   before the new code is published, so dropping a column the live code still
   uses breaks bookings during the deployment.
 - Mutations re-check the session **and** the request origin (CSRF defence).
-- The TypeScript domain logic and its Vitest tests in `henchoznoe/Arbeaute` are
-  the **specification** for the PHP port: port the test cases with the code.
 
 ## Conventions
 

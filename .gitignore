@@ -15,3 +15,5 @@ reports/
 .DS_Store
 .idea/
 src/content/catalog.json
+# Notes de travail de l'institut, jamais publiées.
+docs/prive/
