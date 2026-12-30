@@ -11,6 +11,11 @@ use PDO;
 
 final readonly class LateRequest
 {
+    private const int ANSWER_LEAD_MINUTES = 30;
+
+    /** `answerBy` en SQL, pour une demande `r`. */
+    public const string ANSWER_BY_SQL = 'IF(r.createdAt < r.requestedStartsAt - INTERVAL ' . self::ANSWER_LEAD_MINUTES . ' MINUTE, r.requestedStartsAt - INTERVAL ' . self::ANSWER_LEAD_MINUTES . ' MINUTE, r.requestedStartsAt)';
+
     public function __construct(
         public string $id,
         public string $serviceId,
@@ -26,6 +31,7 @@ final readonly class LateRequest
         public string $status,
         public ?string $declineReason,
         public ?string $appointmentId,
+        public DateTimeImmutable $createdAt,
     ) {
     }
 
@@ -61,15 +67,25 @@ final readonly class LateRequest
             Row::string($row, 'status'),
             Row::nullableString($row, 'declineReason'),
             Row::nullableString($row, 'appointmentId'),
+            LocalTime::fromDatabase(Row::string($row, 'createdAt')),
         );
     }
 
     /**
-     * Une demande dont l'heure est passée sans réponse est périmée d'elle-même.
-     * Rien ne la balaie : l'état se déduit à la lecture.
+     * Jusqu'à quand Arzu peut répondre : 30 minutes avant l'heure demandée, pour
+     * que la personne le sache avant de partir. Une demande envoyée plus tard
+     * encore attend jusqu'à l'heure elle-même.
      */
+    public function answerBy(): DateTimeImmutable
+    {
+        $limit = $this->requestedStartsAt->modify('-' . self::ANSWER_LEAD_MINUTES . ' minutes');
+
+        return $this->createdAt < $limit ? $limit : $this->requestedStartsAt;
+    }
+
+    /** Vrai dès la limite passée, sans attendre que `LateRequests::expireDue` la close. */
     public function isExpired(DateTimeImmutable $now): bool
     {
-        return $this->status === 'PENDING' && $this->requestedStartsAt <= $now;
+        return $this->status === 'PENDING' && $this->answerBy() <= $now;
     }
 }

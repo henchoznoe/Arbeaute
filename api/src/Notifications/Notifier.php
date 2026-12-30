@@ -61,4 +61,7 @@ interface Notifier
     public function appointmentSeriesConfirmed(array $appointments): ?string;
 
     public function lateRequestDeclined(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName, ?string $declineReason): ?string;
+
+    /** Personne n'a répondu à temps : la demande est close, il n'y a pas de rendez-vous. */
+    public function lateRequestExpired(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName): ?string;
 }

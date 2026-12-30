@@ -77,4 +77,9 @@ final class SilentNotifier implements Notifier
     {
         return null;
     }
+
+    public function lateRequestExpired(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName): ?string
+    {
+        return null;
+    }
 }

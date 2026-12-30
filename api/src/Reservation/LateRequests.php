@@ -7,8 +7,10 @@ namespace Arbeaute\Reservation;
 use Arbeaute\Audit\Audit;
 use Arbeaute\Database\BookingLock;
 use Arbeaute\Database\DatabaseSignal;
+use Arbeaute\Database\Row;
 use Arbeaute\Database\Sql;
 use Arbeaute\Database\Transaction;
+use Arbeaute\Notifications\Notifier;
 use Arbeaute\Reservation\Availability\Availability;
 use Arbeaute\Reservation\Availability\PdoWindowLoader;
 use Arbeaute\Reservation\Availability\WindowRequest;
@@ -65,7 +67,7 @@ final readonly class LateRequests
             }
 
             $customer = Customers::upsert($pdo, $input['firstName'], $input['lastName'], $input['email'], $input['phone']);
-            $pending = Sql::int($pdo, "SELECT COUNT(*) FROM appointment_request WHERE customerId = ? AND status = 'PENDING' AND requestedStartsAt > ? FOR UPDATE", [$customer->id, LocalTime::toDatabase($now)]);
+            $pending = Sql::int($pdo, "SELECT COUNT(*) FROM appointment_request r WHERE r.customerId = ? AND r.status = 'PENDING' AND " . LateRequest::ANSWER_BY_SQL . ' > ? FOR UPDATE', [$customer->id, LocalTime::toDatabase($now)]);
             if ($pending >= self::MAX_PENDING_PER_CUSTOMER) {
                 throw new LateRequestException('TOO_MANY_PENDING');
             }
@@ -74,12 +76,12 @@ final readonly class LateRequests
             Sql::run(
                 $pdo,
                 'INSERT INTO appointment_request (id, serviceId, customerId, requestedStartsAt, serviceNameSnapshot, servicePriceCents, hasRealdeals, realdealsValidUntil,
-                    serviceDurationMinutes, comment)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    serviceDurationMinutes, comment, createdAt)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $id, $service->id, $customer->id, LocalTime::toDatabase($input['requestedStartsAt']), $service->name, $service->priceCents,
                     $withRealdeals ? 1 : 0, $withRealdeals ? $service->realdealsValidUntil : null,
-                    $service->durationMinutes, $input['comment'],
+                    $service->durationMinutes, $input['comment'], LocalTime::toDatabase($now),
                 ],
             );
             $request = LateRequest::find($pdo, $id) ?? throw new LogicException('Demande introuvable après écriture.');
@@ -170,13 +172,13 @@ final readonly class LateRequests
         return $this->close($requestId, 'WITHDRAWN', $now, customerId: $customerId);
     }
 
-    /** Les demandes encore à venir, pour le compteur de l'administration. */
+    /** Les demandes qui attendent une réponse, pour le compteur de l'administration. */
     public function pendingCount(DateTimeImmutable $now): int
     {
-        return Sql::int($this->pdo, "SELECT COUNT(*) FROM appointment_request WHERE status = 'PENDING' AND requestedStartsAt > ?", [LocalTime::toDatabase($now)]);
+        return Sql::int($this->pdo, "SELECT COUNT(*) FROM appointment_request r WHERE r.status = 'PENDING' AND " . LateRequest::ANSWER_BY_SQL . ' > ?', [LocalTime::toDatabase($now)]);
     }
 
-    /** @return list<LateRequest> celles dont l'heure est encore à venir */
+    /** @return list<LateRequest> celles qui attendent encore une réponse */
     public function pendingForCustomer(string $customerId, DateTimeImmutable $now): array
     {
         return array_map(
@@ -185,10 +187,41 @@ final readonly class LateRequests
                 $this->pdo,
                 "SELECT r.*, c.name AS categoryName FROM appointment_request r
                    JOIN service s ON s.id = r.serviceId LEFT JOIN service_category c ON c.id = s.categoryId
-                  WHERE r.customerId = ? AND r.status = 'PENDING' AND r.requestedStartsAt > ? ORDER BY r.requestedStartsAt",
+                  WHERE r.customerId = ? AND r.status = 'PENDING' AND " . LateRequest::ANSWER_BY_SQL . ' > ? ORDER BY r.requestedStartsAt',
                 [$customerId, LocalTime::toDatabase($now)],
             ),
         );
+    }
+
+    /**
+     * Clôt les demandes restées sans réponse et prévient chaque personne. Le
+     * message entre dans la file avec la clôture : ni l'un sans l'autre, ni
+     * deux fois.
+     */
+    public function expireDue(DateTimeImmutable $now, Notifier $notifier): int
+    {
+        $due = Sql::rows($this->pdo, "SELECT r.id FROM appointment_request r WHERE r.status = 'PENDING' AND " . LateRequest::ANSWER_BY_SQL . ' <= ?', [LocalTime::toDatabase($now)]);
+        $closed = 0;
+        foreach ($due as $row) {
+            $closed += Transaction::run($this->pdo, function (PDO $pdo) use ($row, $now, $notifier): int {
+                // Arzu a pu répondre depuis la lecture.
+                $request = LateRequest::find($pdo, Row::string($row, 'id'), forUpdate: true);
+                if ($request === null || !$request->isExpired($now)) {
+                    return 0;
+                }
+                Sql::run($pdo, "UPDATE appointment_request SET status = 'EXPIRED' WHERE id = ?", [$request->id]);
+                $customer = Customers::find($pdo, $request->customerId);
+                // Coordonnées effacées : l'adresse enregistrée est factice.
+                $reachable = Sql::int($pdo, 'SELECT COUNT(*) FROM customer WHERE id = ? AND anonymizedAt IS NULL', [$request->customerId]) === 1;
+                if ($customer !== null && $reachable) {
+                    $notifier->lateRequestExpired($request, $customer->email, $customer->firstName, $customer->lastName);
+                }
+
+                return 1;
+            });
+        }
+
+        return $closed;
     }
 
     /** Refus ou retrait : une seule écriture, pas de rendez-vous, pas de créneau. */

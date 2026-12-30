@@ -10,7 +10,7 @@ import { LateRequestActions } from '@/components/admin/late-request-actions'
 import { EmptyState } from '@/components/ui/empty-state'
 import { formatAppointmentPrice } from '@/lib/reservation/realdeals'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
-import { formatUpcomingMoment } from '@/lib/reservation/time'
+import { formatSlotTime, formatUpcomingMoment } from '@/lib/reservation/time'
 import { capitalizeFirst, formatDuration } from '@/lib/utils/format'
 import type { LateRequestsResponse } from '@/pages/admin/late-requests'
 
@@ -21,20 +21,20 @@ const customerLabel = (request: AdminLateRequest): string =>
     .filter(Boolean)
     .join(' ') || 'Sans nom'
 
-/** `PENDING` ici : l'heure est passée sans réponse, il n'y a plus rien à décider. */
+/** `PENDING` ici : la limite vient de passer, la clôture suit dans les minutes. */
 const outcomes: Record<AdminLateRequest['status'], string> = {
   ACCEPTED: 'Acceptée',
   DECLINED: 'Refusée',
   WITHDRAWN: 'Retirée par la personne',
   PENDING: 'Restée sans réponse',
+  EXPIRED: 'Restée sans réponse',
 }
 
 const LateRequestsScreen = () => {
   const { requests, now: serverNow } = useLoaderData<LateRequestsResponse>()
   const now = new Date(serverNow)
   const waiting = requests.filter(
-    request =>
-      request.status === 'PENDING' && new Date(request.requestedStartsAt) > now,
+    request => request.status === 'PENDING' && new Date(request.answerBy) > now,
   )
   const settled = requests.filter(request => !waiting.includes(request))
 
@@ -72,6 +72,10 @@ const LateRequestsScreen = () => {
                   )}
                   , {formatDuration(request.serviceDurationMinutes)},{' '}
                   {formatAppointmentPrice(request)}
+                </p>
+                <p className="mt-2 leading-relaxed">
+                  Répondez avant {formatSlotTime(new Date(request.answerBy))}.
+                  Ensuite, la demande est close et la personne reçoit un e-mail.
                 </p>
                 {request.comment?.trim() ? (
                   <p className="mt-4 rounded-lg bg-background px-4 py-3 leading-relaxed">

@@ -116,6 +116,7 @@ final class BookingApiTest extends ApiTestCase
 
         self::assertSame(201, $response->getStatusCode());
         self::assertSame('lundi 10 août 2026 à 10:00', self::at($body, 'request.dateLabel'));
+        self::assertSame('09:30', self::at($body, 'request.answerByLabel'));
         self::assertSame('lea@example.ch', self::at($body, 'request.acknowledgementEmailTo'));
         self::assertSame(0, $this->rowCount('appointment'));
 

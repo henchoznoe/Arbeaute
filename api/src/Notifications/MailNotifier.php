@@ -156,6 +156,15 @@ final class MailNotifier implements Notifier
         return $this->queue('LATE_REQUEST_DECLINED', $customerEmail, Templates::lateRequestDeclined($this->requestData($request, $customerEmail, $firstName, $lastName, ''), $declineReason, $this->config->siteOrigin), customerId: $request->customerId);
     }
 
+    public function lateRequestExpired(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName): ?string
+    {
+        if (!$this->config->emailsEnabled()) {
+            return null;
+        }
+
+        return $this->queue('LATE_REQUEST_EXPIRED', $customerEmail, Templates::lateRequestExpired($this->requestData($request, $customerEmail, $firstName, $lastName, ''), $this->config->siteOrigin), customerId: $request->customerId);
+    }
+
     /**
      * Le message d'un rendez-vous, reconstruit depuis la base : sert aussi au
      * renvoi depuis « E-mails envoyés ».
@@ -392,7 +401,7 @@ final class MailNotifier implements Notifier
         return $to;
     }
 
-    /** @return array{customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string, requestedStartsAt: \DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment: ?string, manageUrl: string} */
+    /** @return array{customerFirstName: ?string, customerLastName: string, customerPhone: string, serviceLabel: string, requestedStartsAt: \DateTimeImmutable, answerBy: \DateTimeImmutable, priceCents: int, hasRealdeals: bool, comment: ?string, manageUrl: string} */
     private function requestData(LateRequest $request, string $email, ?string $firstName, string $lastName, string $phone): array
     {
         return [
@@ -401,6 +410,7 @@ final class MailNotifier implements Notifier
             'customerPhone' => $phone,
             'serviceLabel' => French::serviceLabel($request->serviceName, $request->categoryName),
             'requestedStartsAt' => $request->requestedStartsAt,
+            'answerBy' => $request->answerBy(),
             'priceCents' => $request->priceCents,
             'hasRealdeals' => $request->hasRealdeals,
             'comment' => $request->comment,

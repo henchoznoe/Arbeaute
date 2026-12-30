@@ -107,4 +107,11 @@ final class RecordingNotifier implements Notifier
 
         return $customerEmail;
     }
+
+    public function lateRequestExpired(LateRequest $request, string $customerEmail, ?string $firstName, string $lastName): string
+    {
+        $this->sent[] = "late-request-expired:{$customerEmail}";
+
+        return $customerEmail;
+    }
 }

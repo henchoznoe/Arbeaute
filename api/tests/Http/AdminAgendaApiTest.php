@@ -508,7 +508,7 @@ final class AdminAgendaApiTest extends ApiTestCase
         $response = $this->call('POST', '/api/admin/late-requests/passee/accept');
 
         self::assertSame(409, $response->getStatusCode());
-        self::assertStringContainsString('est passée', self::str(self::json($response), 'message'));
+        self::assertStringContainsString('trop tard', self::str(self::json($response), 'message'));
         self::assertSame(0, $this->rowCount('appointment'));
     }
 

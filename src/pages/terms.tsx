@@ -98,9 +98,12 @@ const TermsPage = () => {
           n’est réservé.
         </p>
         <p>
-          Vous êtes prévenu par e-mail dans les deux cas. Une demande peut être
-          retirée à tout moment depuis l’espace « Mes rendez-vous », et le
-          nombre de demandes simultanées est limité.
+          Vous êtes prévenu par e-mail dans les deux cas. Une demande restée
+          sans réponse est close 30 minutes avant l’heure demandée, ou à cette
+          heure si elle a été envoyée plus tard, et un e-mail vous le signale :
+          vous n’avez alors pas de rendez-vous. Une demande peut être retirée à
+          tout moment depuis l’espace « Mes rendez-vous », et le nombre de
+          demandes simultanées est limité.
         </p>
       </section>
 

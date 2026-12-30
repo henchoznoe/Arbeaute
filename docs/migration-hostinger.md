@@ -182,7 +182,7 @@ Commande de base : `/usr/bin/php /home/<utilisateur>/domains/arbeaute-bulle.ch/p
 
 | Fréquence     | Tâche           | Rôle                                                                        |
 | ------------- | --------------- | --------------------------------------------------------------------------- |
-| `*/5 * * * *` | `outbox`        | Envoie ce qui attend (débit, reprise après échec)                           |
+| `*/5 * * * *` | `outbox`        | Clôt les demandes sans réponse, envoie ce qui attend (débit, reprise)       |
 | `0 2 * * *`   | `publish`       | La nuit, refait les pages prérendues si le catalogue a changé               |
 | `0 7 * * *`   | `reminders`     | Rappels, deux jours ouvrables avant puis la veille (heure UTC : 8 h ou 9 h) |
 | `0 18 * * 0`  | `weekly-digest` | Bilan de la semaine pour Arzu                                               |

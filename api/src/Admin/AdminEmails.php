@@ -50,7 +50,7 @@ final class AdminEmails
         'confirmations' => "d.kind = 'BOOKING_CONFIRMATION'",
         'changes' => "d.kind IN ('BOOKING_RESCHEDULED', 'BOOKING_CANCELLED', 'DAY_MESSAGE')",
         'reminders' => "d.kind IN ('APPOINTMENT_REMINDER', 'EVE_REMINDER', 'REVIEW_REQUEST')",
-        'requests' => "d.kind IN ('LATE_REQUEST_RECEIVED', 'LATE_REQUEST_DECLINED')",
+        'requests' => "d.kind IN ('LATE_REQUEST_RECEIVED', 'LATE_REQUEST_DECLINED', 'LATE_REQUEST_EXPIRED')",
         'institute' => 'd.kind IN (' . self::INSTITUTE_KINDS . ')',
     ];
 

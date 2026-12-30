@@ -57,6 +57,7 @@ Chaque ligne se coche dans cette PR ou dans un fil dédié.
 - [ ] Réserver un soin : confirmation à l'écran, e-mail reçu (objet, `.ics`, lien « Déplacer ou annuler »).
 - [ ] Le lien de l'e-mail ouvre « Mes rendez-vous » ; déplacer, puis annuler : deux e-mails.
 - [ ] Demande de dernière minute (règle activée le temps du test) : accusé reçu, alerte reçue ; refus depuis l'administration : e-mail reçu.
+- [ ] Demande laissée sans réponse : e-mail « Demande sans réponse » 30 minutes avant l'heure demandée, au passage suivant de `outbox` ; elle n'est plus acceptable.
 - [ ] Achat d'un forfait avec son premier rendez-vous, puis une séance depuis « Utiliser mon forfait ».
 - [ ] Un bon Realdeals sur un soin qui l'accepte.
 

@@ -19,7 +19,7 @@ use PDO;
 final class CustomerData
 {
     private const array APPOINTMENT_STATES = ['CONFIRMED' => 'Confirmé', 'CANCELLED' => 'Annulé', 'COMPLETED' => 'Terminé', 'NO_SHOW' => 'Absence'];
-    private const array REQUEST_STATES = ['PENDING' => 'En attente', 'ACCEPTED' => 'Acceptée', 'DECLINED' => 'Refusée', 'WITHDRAWN' => 'Retirée'];
+    private const array REQUEST_STATES = ['PENDING' => 'En attente', 'ACCEPTED' => 'Acceptée', 'DECLINED' => 'Refusée', 'WITHDRAWN' => 'Retirée', 'EXPIRED' => 'Restée sans réponse'];
 
     public static function text(PDO $pdo, Customer $customer, DateTimeImmutable $now): string
     {

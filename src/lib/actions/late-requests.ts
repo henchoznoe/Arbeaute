@@ -8,6 +8,7 @@ export interface LateRequestResult {
   request?: {
     serviceLabel: string
     dateLabel: string
+    answerByLabel: string
     priceLabel: string
     acknowledgementEmailTo: string | null
   }
