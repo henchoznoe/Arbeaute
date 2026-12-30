@@ -1,3 +1,9 @@
+# [1.17.0](https://github.com/henchoznoe/Arbeaute/compare/v1.16.0...v1.17.0) (2026-12-30)
+
+### Features
+
+* prévenir la personne dont la demande reste sans réponse ([3aa16b6](https://github.com/henchoznoe/Arbeaute/commit/3aa16b6cbcf49332db627dcad38fe540c84ad503))
+
 # [1.16.0](https://github.com/henchoznoe/Arbeaute/compare/v1.15.0...v1.16.0) (2026-12-29)
 
 ### Features
