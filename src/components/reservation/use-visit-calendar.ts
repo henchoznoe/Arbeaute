@@ -31,6 +31,9 @@ const nothingFreeNotice = ({ services }: Record<string, string>): string =>
     ? 'Rien d’assez long pour ces soins à la suite. Retirez un soin et prenez-le à une autre date, ou appelez Arzu.'
     : 'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.'
 
+const SLOT_GONE =
+  'L’heure que vous aviez choisie n’est plus libre. Choisissez-en une autre.'
+
 interface CalendarCache {
   key: string
   days: Record<string, DayAvailability>
@@ -51,6 +54,7 @@ export const useVisitCalendar = ({
   minDate,
   maxDate,
   startsAt,
+  initialStartsAt = '',
   onStartsAtChange,
 }: {
   /** Voir `availabilityParams`. */
@@ -62,12 +66,17 @@ export const useVisitCalendar = ({
   minDate: string
   maxDate: string
   startsAt: string
+  /** Une réservation reprise : le calendrier s'ouvre sur ce jour. */
+  initialStartsAt?: string
   /** `offsets` vient de la réponse qui a donné ou confirmé cette heure. */
   onStartsAtChange: (startsAt: string, offsets: number[]) => void
 }) => {
   // `params` change d'identité à chaque rendu ; son texte, non.
   const availabilityKey = JSON.stringify(params)
-  const [date, setDate] = useState(minDate)
+  const [initialDate] = useState(() =>
+    initialStartsAt ? getLocalDateKey(new Date(initialStartsAt)) : minDate,
+  )
+  const [date, setDate] = useState(initialDate)
   const [weekAvailability, setWeekAvailability] = useState<
     Record<string, DayAvailability>
   >({})
@@ -101,7 +110,7 @@ export const useVisitCalendar = ({
   const maxViewStart =
     lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
   // Bornée à la lecture : d'une date à l'autre, un bon change la dernière semaine.
-  const [wantedViewStart, setViewStart] = useState(minDate)
+  const [wantedViewStart, setViewStart] = useState(initialDate)
   const viewStart = clampDateKey(wantedViewStart, minDate, maxViewStart)
   // L'heure choisie décide de tout l'écran de vérification : réserver, ou
   // demander. Elle se relit dans la semaine chargée, jamais dans un état à part
@@ -190,7 +199,10 @@ export const useVisitCalendar = ({
         day.slots.some(slot => slot.startsAt === candidate),
       )
       if (stillAvailable) onStartsAtChange(candidate, visit?.offsets ?? [])
-      else onStartsAtChange('', [])
+      else {
+        onStartsAtChange('', [])
+        if (candidate) setNextSlotNotice(SLOT_GONE)
+      }
     },
   )
 
@@ -310,6 +322,7 @@ export const useVisitCalendar = ({
 
   const selectSlot = (slot: string) => {
     startGesture()
+    setNextSlotNotice(current => (current === SLOT_GONE ? null : current))
     onStartsAtChange(slot, cacheRef.current.visit?.offsets ?? [])
   }
 

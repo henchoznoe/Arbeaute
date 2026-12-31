@@ -6,6 +6,7 @@ import type { BookingPath } from '@/lib/analytics/events'
 import type { PublicPackage } from '@/lib/catalog/types'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
 import { readStepEntry } from '@/lib/reservation/step-history'
+import type { CustomerAccount } from './customer-fields'
 import { CustomerPackageReservationWizard } from './customer-package-reservation-wizard'
 import { PackageReservationWizard } from './package-reservation-wizard'
 import {
@@ -85,6 +86,7 @@ export const ReservationEntry = ({
   categories,
   packages,
   customerPackages,
+  account,
   customerAccess,
   onRetryPackages,
   minDate,
@@ -94,6 +96,7 @@ export const ReservationEntry = ({
   Omit<ReservationWizardProps, 'packageLinks' | 'notice' | 'requestedSlug'> & {
     packages: PublicPackage[]
     customerPackages: BookableCustomerPackage[]
+    account: CustomerAccount | null
     customerAccess: CustomerAccess
     onRetryPackages: () => Promise<void>
   }
@@ -108,6 +111,7 @@ export const ReservationEntry = ({
       <ReservationWizard
         key={params.get('service')}
         requestedSlug={params.get('service')}
+        account={account}
         services={services}
         categories={categories}
         minDate={minDate}
@@ -157,6 +161,7 @@ export const ReservationEntry = ({
         <PackageReservationWizard
           packages={packages}
           requestedSlug={requestedPackage}
+          account={account}
           minDate={minDate}
           maxDate={maxDate}
           customerChangeCutoffLabel={customerChangeCutoffLabel}

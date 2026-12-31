@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLoaderData } from 'react-router'
 import { SiteHeader } from '@/components/layout/site-header'
+import type { CustomerAccount } from '@/components/reservation/customer-fields'
 import {
   type CustomerAccess,
   ReservationEntry,
@@ -84,13 +85,17 @@ const ReservationPage = () => {
   >([])
   const [customerAccess, setCustomerAccess] =
     useState<CustomerAccess>('signed-out')
+  const [account, setAccount] = useState<CustomerAccount | null>(null)
 
   const loadPackages = useCallback(async () => {
-    const mine = await apiRead<{ packages: BookableCustomerPackage[] }>(
-      '/api/me/packages',
-    )
+    const mine = await apiRead<{
+      packages: BookableCustomerPackage[]
+      /** Absent d'une API pas encore à jour, pendant le déploiement. */
+      customer?: CustomerAccount
+    }>('/api/me/packages')
     return () => {
       setCustomerPackages(mine.ok ? mine.data.packages : [])
+      setAccount((mine.ok && mine.data.customer) || null)
       // Seul un 401 ferme la session : une panne ne redemande pas de code.
       setCustomerAccess(
         mine.ok
@@ -148,6 +153,7 @@ const ReservationPage = () => {
             categories={categories}
             packages={packages}
             customerPackages={customerPackages}
+            account={account}
             customerAccess={customerAccess}
             onRetryPackages={async () => (await loadPackages())()}
             minDate={booking.min}

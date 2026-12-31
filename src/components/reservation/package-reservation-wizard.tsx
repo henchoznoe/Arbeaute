@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { BookingDone } from '@/components/reservation/booking-done'
 import { CancellationPolicy } from '@/components/reservation/cancellation-policy'
 import {
+  type CustomerAccount,
   CustomerDetailsStep,
   type DetailsStage,
   ReviewFields,
@@ -32,7 +33,12 @@ import {
   emptyCustomerForm,
   validateCustomerField,
 } from '@/lib/reservation/customer-form'
-import { formatAppointmentDate } from '@/lib/reservation/time'
+import {
+  readSavedBooking,
+  restorePackageBooking,
+  saveBooking,
+} from '@/lib/reservation/saved-booking'
+import { formatAppointmentDate, getLocalDateKey } from '@/lib/reservation/time'
 import {
   capitalizeFirst,
   formatDuration,
@@ -51,18 +57,31 @@ export const PackageReservationWizard = ({
   minDate,
   maxDate,
   customerChangeCutoffLabel,
+  account,
 }: Readonly<{
   packages: PublicPackage[]
   requestedSlug: string | null
   minDate: string
   maxDate: string
   customerChangeCutoffLabel: string
+  account: CustomerAccount | null
 }>) => {
-  const initial = packages.find(item => item.slug === requestedSlug) ?? null
-  const [step, setStep] = useState(onlyServiceId(initial) ? 2 : 1)
+  const requested = packages.find(item => item.slug === requestedSlug) ?? null
+  const [restored] = useState(() =>
+    restorePackageBooking(
+      readSavedBooking('forfait'),
+      packages,
+      requested?.id ?? null,
+      Date.now(),
+    ),
+  )
+  const initial =
+    packages.find(item => item.id === restored?.packageId) ?? requested
+  const initialServiceId = restored?.serviceId ?? onlyServiceId(initial)
+  const [step, setStep] = useState(initialServiceId ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
   const [address, setAddress] = useState<string | null>(null)
-  const [serviceId, setServiceId] = useState(onlyServiceId(initial))
+  const [serviceId, setServiceId] = useState(initialServiceId)
   const [installmentCount, setInstallmentCount] = useState(1)
   const [customer, setCustomer] = useState(emptyCustomerForm)
   const [detailsStage, setDetailsStage] = useState<DetailsStage>('email')
@@ -75,7 +94,20 @@ export const PackageReservationWizard = ({
     serviceId,
     minDate,
     maxDate,
+    initialDate: restored
+      ? getLocalDateKey(new Date(restored.startsAt))
+      : minDate,
+    initialStartsAt: restored?.startsAt,
   })
+  const finished = Boolean(result?.appointment)
+  useEffect(
+    () =>
+      saveBooking(
+        'forfait',
+        finished ? null : { packageId, serviceId, startsAt },
+      ),
+    [finished, packageId, serviceId, startsAt],
+  )
   const headingRef = useRef<HTMLHeadingElement>(null)
   const selectedPackage = packages.find(item => item.id === packageId)
   const selectedService = selectedPackage?.services.find(
@@ -145,7 +177,7 @@ export const PackageReservationWizard = ({
             : 'confirmation',
     path: address,
     locked: submitting,
-    done: Boolean(result?.appointment),
+    done: finished,
     canShow: next =>
       next.startsWith('soin') ||
       (selectedService !== undefined &&
@@ -332,6 +364,7 @@ export const PackageReservationWizard = ({
             website={website}
             onWebsiteChange={setWebsite}
             onBack={() => setStep(2)}
+            account={account}
             onDone={() => {
               setDetailsDone(true)
               setResult(null)
