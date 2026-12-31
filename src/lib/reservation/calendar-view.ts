@@ -148,7 +148,5 @@ export const formatCalendarPeriod = (
 }
 
 /** Sans réponse, on ne sait pas s'il reste de la place : ne jamais dire « rien de libre ». */
-export const CALENDAR_UNREACHABLE =
-  'Les heures libres ne se chargent pas. Vérifiez votre connexion internet, puis rechargez la page.'
 export const SEARCH_UNREACHABLE =
   'La recherche n’a pas abouti. Vérifiez votre connexion internet, puis réessayez.'

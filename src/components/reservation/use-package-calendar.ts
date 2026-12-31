@@ -62,7 +62,8 @@ export const usePackageCalendar = ({
     Record<string, DayAvailability>
   >({})
   const [loading, startLoading] = useTransition()
-  // Avance quand une heure vient d'être prise : la semaine est relue.
+  const [failed, setFailed] = useState(false)
+  // Avance quand une heure vient d'être prise, ou sur demande : la semaine est relue.
   const [revision, setRevision] = useState(0)
   const requestRef = useRef(0)
   const lastWeekStart = addLocalDays(maxDate, -6)
@@ -78,8 +79,10 @@ export const usePackageCalendar = ({
         { services: serviceId },
         viewStart,
       )
+      if (requestRef.current !== request) return
+      setFailed(!answer)
       // Sans réponse, l'heure choisie reste : la réservation la revérifie.
-      if (requestRef.current !== request || !answer) return
+      if (!answer) return
       const loaded = keepOpenSlots(answer.days, maxDate)
       setAvailability(current => mergeAvailability(current, loaded))
       setStartsAt(current =>
@@ -101,6 +104,7 @@ export const usePackageCalendar = ({
   /** Un autre soin a d'autres durées, donc d'autres heures. */
   const reset = () => {
     setAvailability({})
+    setFailed(false)
     setStartsAt('')
     setRevision(current => current + 1)
   }
@@ -130,6 +134,7 @@ export const usePackageCalendar = ({
         setStartsAt('')
       },
       onSelectSlot: setStartsAt,
+      onRetry: failed ? () => setRevision(current => current + 1) : undefined,
       ready: hasCompleteWeek(availability, viewStart),
       startsAt,
       viewStart,

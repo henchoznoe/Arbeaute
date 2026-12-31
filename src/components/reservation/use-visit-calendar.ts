@@ -14,7 +14,6 @@ import { track } from '@/lib/analytics'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
-  CALENDAR_UNREACHABLE,
   clampDateKey,
   formatCalendarDate,
   formatCalendarPeriod,
@@ -83,6 +82,9 @@ export const useVisitCalendar = ({
   const cacheKey = `${resetCount}:${availabilityKey}`
   const [loadingSlots, startSlotsTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
+  // La dernière lecture est restée sans réponse ; `retries` la relance.
+  const [failed, setFailed] = useState(false)
+  const [retries, setRetries] = useState(0)
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const pendingSlotRef = useRef<{ dateKey: string; startsAt: string } | null>(
@@ -213,6 +215,7 @@ export const useVisitCalendar = ({
   // s'affiche donc sans attendre, et une requête de rafraîchissement part en
   // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
   // lorsque la semaine demandée est réellement inconnue.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retries` force la relecture.
   useEffect(() => {
     if (!active) {
       // Avancer dans le parcours est aussi un choix.
@@ -225,6 +228,7 @@ export const useVisitCalendar = ({
       cacheRef.current = emptyCache(cacheKey)
       setWeekAvailability({})
       setVisitTimings(null)
+      setFailed(false)
     }
     const cache = cacheRef.current
     const requested: Record<string, string> = JSON.parse(availabilityKey)
@@ -240,13 +244,11 @@ export const useVisitCalendar = ({
       if (cacheRef.current !== cache) return
       if (!answer) {
         // L'heure choisie reste : la réservation la revérifie de toute façon.
-        if (!known && !left) setNextSlotNotice(CALENDAR_UNREACHABLE)
+        setFailed(true)
         return
       }
       const { days: loaded, visit } = answer
-      setNextSlotNotice(current =>
-        current === CALENDAR_UNREACHABLE ? null : current,
-      )
+      setFailed(false)
       cache.days = mergeAvailability(cache.days, loaded)
       setWeekAvailability(cache.days)
       // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
@@ -304,7 +306,7 @@ export const useVisitCalendar = ({
     return () => {
       left = true
     }
-  }, [active, availabilityKey, cacheKey, viewStart])
+  }, [active, availabilityKey, cacheKey, viewStart, retries])
 
   const selectSlot = (slot: string) => {
     startGesture()
@@ -369,6 +371,7 @@ export const useVisitCalendar = ({
       onFindNext: findNextSlot,
       onSelectDate: selectDate,
       onSelectSlot: selectSlot,
+      onRetry: failed ? () => setRetries(count => count + 1) : undefined,
       ready: hasCompleteWeek(weekAvailability, viewStart),
       startsAt,
       viewStart,

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ErrorNote } from '@/components/reservation/wizard-parts'
 import { Button } from '@/components/ui/button'
 import { Skeleton, skeletonKeys } from '@/components/ui/skeleton'
 import { track } from '@/lib/analytics'
@@ -33,6 +34,8 @@ interface WeekAvailabilityPickerProps {
   suggestedTitle?: string
   onSelectDate: (dateKey: string) => void
   onSelectSlot: (startsAt: string) => void
+  /** Donné quand la semaine n'a pas pu être lue. */
+  onRetry?: () => void
   ready: boolean
   startsAt: string
   viewStart: string
@@ -98,6 +101,7 @@ export const WeekAvailabilityPicker = ({
   suggestedTitle = 'Heures conseillées',
   onSelectDate,
   onSelectSlot,
+  onRetry,
   ready,
   startsAt,
   viewStart,
@@ -127,6 +131,24 @@ export const WeekAvailabilityPicker = ({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      {onRetry && !ready ? (
+        <div className="mb-6">
+          <ErrorNote>
+            Les heures libres ne se chargent pas. Vérifiez votre connexion
+            internet, puis réessayez.
+          </ErrorNote>
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) onRetry()
+            }}
+          >
+            {loading ? 'Un instant…' : 'Réessayer'}
+          </Button>
+        </div>
+      ) : null}
       <div className="flex items-center justify-between gap-2">
         <Button
           type="button"

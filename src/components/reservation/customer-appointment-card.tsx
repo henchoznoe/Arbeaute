@@ -14,7 +14,6 @@ import { contact } from '@/lib/constants/contact'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
-  CALENDAR_UNREACHABLE,
   clampDateKey,
   formatCalendarDate,
   formatCalendarPeriod,
@@ -122,6 +121,9 @@ export const CustomerAppointmentCard = ({
   const [startsAt, setStartsAt] = useState('')
   const [calendarAnnouncement, setCalendarAnnouncement] = useState('')
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
+  // La semaine n'a pas pu être lue ; `retries` relance la lecture.
+  const [failed, setFailed] = useState(false)
+  const [retries, setRetries] = useState(0)
   const [calendarNotice, setCalendarNotice] = useState<string | null>(null)
   // Referme le dialogue après un refus : le message est en haut de page.
   const [refusals, setRefusals] = useState(0)
@@ -139,27 +141,30 @@ export const CustomerAppointmentCard = ({
   // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
   // est déjà là quand on y arrive, et la requête qui part alors ne fait que la
   // rafraîchir. Voir `lib/reservation/week-cache.ts`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retries` force la relecture.
   useEffect(() => {
     if (!moving) return
+    let left = false
+    setFailed(false)
 
     const known = hasCompleteWeek(availabilityRef.current, viewStart)
     const run = async () => {
       const loaded = await getCustomerMoveWeekAvailability(id, viewStart)
-      const pending = pendingSlotRef.current
-      pendingSlotRef.current = null
       if (!loaded) {
         // L'heure choisie reste : le déplacement la revérifie de toute façon.
-        if (!known) setNextSlotNotice(CALENDAR_UNREACHABLE)
+        if (!left) setFailed(true)
         return
       }
-      setNextSlotNotice(current =>
-        current === CALENDAR_UNREACHABLE ? null : current,
-      )
       availabilityRef.current = mergeAvailability(
         availabilityRef.current,
         loaded,
       )
       setAvailability(availabilityRef.current)
+      // Une autre semaine est à l'écran : cette réponse ne décide plus de rien.
+      if (left) return
+      setFailed(false)
+      const pending = pendingSlotRef.current
+      pendingSlotRef.current = null
       // Un jour sans heure ne sert à rien : on ouvre sur le premier qui en a.
       setDate(current =>
         (loaded[current]?.slots.length ?? 0) > 0
@@ -179,7 +184,10 @@ export const CustomerAppointmentCard = ({
 
     if (known) void run()
     else startWeekTransition(run)
-  }, [id, moving, viewStart])
+    return () => {
+      left = true
+    }
+  }, [id, moving, viewStart, retries])
 
   useEffect(() => {
     if (moving) moveHeadingRef.current?.focus()
@@ -211,6 +219,7 @@ export const CustomerAppointmentCard = ({
     setViewStart(anchor)
     setStartsAt('')
     setNextSlotNotice(null)
+    pendingSlotRef.current = null
     setMoving(true)
   }
 
@@ -268,6 +277,8 @@ export const CustomerAppointmentCard = ({
         setStartsAt(found.slot.startsAt)
         return
       }
+      // L'ancienne heure ne doit pas pouvoir partir à la place de la nouvelle.
+      setStartsAt('')
       pendingSlotRef.current = { startsAt: found.slot.startsAt }
       setViewStart(found.dateKey > maxViewStart ? maxViewStart : found.dateKey)
     })
@@ -385,6 +396,7 @@ export const CustomerAppointmentCard = ({
             onFindNext={findNextSlot}
             onSelectDate={selectDate}
             onSelectSlot={setStartsAt}
+            onRetry={failed ? () => setRetries(count => count + 1) : undefined}
             ready={weekReady}
             startsAt={startsAt}
             viewStart={viewStart}
