@@ -31,18 +31,34 @@ describe('une panne n’est pas un calendrier vide', () => {
 
   it('rend une réponse vide telle quelle', async () => {
     answer('{"days":{},"next":null}')
-    expect(await read()).toEqual([{ days: {}, visit: null }, {}, null, null])
+    expect(await read()).toEqual([
+      { days: {}, visit: null },
+      { days: {}, next: null },
+      null,
+      { days: {}, next: null },
+    ])
   })
 
   it('dit qu’aucune réponse n’est venue', async () => {
     answer('{"ok":false,"message":"Panne"}', 500)
-    expect(await read()).toEqual([null, null, undefined, undefined])
+    expect(await read()).toEqual([null, undefined, undefined, undefined])
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
         throw new TypeError('Failed to fetch')
       }),
     )
-    expect(await read()).toEqual([null, null, undefined, undefined])
+    expect(await read()).toEqual([null, undefined, undefined, undefined])
+  })
+
+  it('dit pourquoi un rendez-vous ne se déplace pas', async () => {
+    answer('{"ok":false,"message":"Votre session a expiré."}', 401)
+    const refused = { refused: 'Votre session a expiré.' }
+    expect(await getCustomerMoveWeekAvailability('rdv', '2026-08-10')).toEqual(
+      refused,
+    )
+    expect(await getNextCustomerMoveAvailableSlot('rdv', '2026-08-10')).toEqual(
+      refused,
+    )
   })
 })

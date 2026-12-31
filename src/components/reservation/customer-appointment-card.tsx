@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useTransition } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import { WeekAvailabilityPicker } from '@/components/reservation/week-availability-picker'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -138,6 +144,19 @@ export const CustomerAppointmentCard = ({
     lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
   const weekReady = hasCompleteWeek(availability, viewStart)
 
+  const fail = (message: string) => {
+    setRefusals(count => count + 1)
+    onFailed(message)
+    router.refresh()
+  }
+
+  /** Rien à choisir : le calendrier se referme, le message est en haut de page. */
+  const refuseMove = (message: string) => {
+    setMoving(false)
+    fail(message)
+  }
+  const refuseCalendar = useEffectEvent(refuseMove)
+
   // Le serveur renvoie trois semaines pour le prix d'une : la semaine voisine
   // est déjà là quand on y arrive, et la requête qui part alors ne fait que la
   // rafraîchir. Voir `lib/reservation/week-cache.ts`.
@@ -149,7 +168,12 @@ export const CustomerAppointmentCard = ({
 
     const known = hasCompleteWeek(availabilityRef.current, viewStart)
     const run = async () => {
-      const loaded = await getCustomerMoveWeekAvailability(id, viewStart)
+      const answer = await getCustomerMoveWeekAvailability(id, viewStart)
+      if (answer && 'refused' in answer) {
+        if (!left) refuseCalendar(answer.refused)
+        return
+      }
+      const loaded = answer?.days
       if (!loaded) {
         // L'heure choisie reste : le déplacement la revérifie de toute façon.
         if (!left) setFailed(true)
@@ -205,12 +229,6 @@ export const CustomerAppointmentCard = ({
     router.refresh()
   }
 
-  const fail = (message: string) => {
-    setRefusals(count => count + 1)
-    onFailed(message)
-    router.refresh()
-  }
-
   const openMoveCalendar = () => {
     // Il s'ouvre sur la semaine du rendez-vous : décaler d'un jour ne demande
     // alors aucun changement de semaine.
@@ -257,7 +275,12 @@ export const CustomerAppointmentCard = ({
   const findNextSlot = () => {
     setNextSlotNotice(null)
     startNextTransition(async () => {
-      const found = await getNextCustomerMoveAvailableSlot(id, date)
+      const answer = await getNextCustomerMoveAvailableSlot(id, date)
+      if (answer && 'refused' in answer) {
+        refuseMove(answer.refused)
+        return
+      }
+      const found = answer?.next
       if (found === undefined) {
         setNextSlotNotice(SEARCH_UNREACHABLE)
         return

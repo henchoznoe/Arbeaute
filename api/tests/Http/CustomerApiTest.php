@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Arbeaute\Tests\Http;
 
+use Arbeaute\Http\Messages;
 use Arbeaute\Http\Session\Sessions;
 use Arbeaute\Http\Session\SessionToken;
 use Arbeaute\Reservation\LocalTime;
@@ -107,7 +108,35 @@ final class CustomerApiTest extends ApiTestCase
         $this->signInCustomer('autre@example.ch');
 
         self::assertSame(409, $this->call('POST', "/api/me/appointments/{$id}/cancel")->getStatusCode());
-        self::assertSame([], self::at(self::json($this->call('GET', "/api/me/appointments/{$id}/availability?from=2026-08-10")), 'days'));
+        foreach (['availability', 'next'] as $read) {
+            $refused = $this->call('GET', "/api/me/appointments/{$id}/{$read}?from=2026-08-10");
+            self::assertSame(409, $refused->getStatusCode());
+            self::assertSame(Messages::MOVE_UNAVAILABLE, self::at(self::json($refused), 'message'));
+        }
+    }
+
+    /** Un calendrier vide ferait croire que rien n'est libre. */
+    public function testTheMoveCalendarSaysWhenTheSessionIsOver(): void
+    {
+        $this->call('POST', '/api/bookings', self::bookingBody());
+        $id = self::str($this->dashboard(), 'upcoming.0.id');
+        $this->cookies = [];
+
+        foreach (['availability', 'next'] as $read) {
+            $refused = $this->call('GET', "/api/me/appointments/{$id}/{$read}?from=2026-08-10");
+            self::assertSame(401, $refused->getStatusCode());
+            self::assertSame(Messages::CUSTOMER_SESSION_EXPIRED, self::at(self::json($refused), 'message'));
+        }
+    }
+
+    /** De quoi proposer « Réserver pour Léa ? », à elle seule. */
+    public function testTellsTheBookingPageWhoIsSignedIn(): void
+    {
+        $this->call('POST', '/api/bookings', self::bookingBody());
+        self::assertNull(self::at(self::json($this->call('GET', '/api/me/packages')), 'customer'));
+        $this->signInCustomer();
+
+        self::assertSame(['name' => 'Léa', 'email' => 'lea@example.ch'], self::at(self::json($this->call('GET', '/api/me/packages')), 'customer'));
     }
 
     public function testWithdrawsAPendingRequest(): void

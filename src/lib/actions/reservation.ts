@@ -1,6 +1,6 @@
 import { track } from '@/lib/analytics'
 import { bookingOutcome } from '@/lib/analytics/booking'
-import { apiGet, apiSend, query } from '@/lib/api/client'
+import { apiGet, apiRead, apiSend, query } from '@/lib/api/client'
 import { countBooking } from '@/lib/api/visits'
 import type {
   DayAvailability,
@@ -116,26 +116,37 @@ export const createPublicBooking = async (
   )
 }
 
-/** Calendrier de déplacement : heures réservables seulement ; `null` : pas de réponse. */
-export const getCustomerMoveWeekAvailability = async (
-  appointmentId: string,
-  fromDateKey: string,
-): Promise<Record<string, DayAvailability> | null> =>
-  (
-    await apiGet<{ days: Record<string, DayAvailability> }>(
-      `/api/me/appointments/${encodeURIComponent(appointmentId)}/availability${query({ from: fromDateKey })}`,
-    )
-  )?.days ?? null
+/** Session fermée, ou rendez-vous qui ne se déplace plus : le message le dit. */
+interface MoveRefusal {
+  refused: string
+}
 
-export const getNextCustomerMoveAvailableSlot = async (
+const readForMove = async <T>(
+  path: string,
+): Promise<T | MoveRefusal | undefined> => {
+  const read = await apiRead<T>(path)
+  if (read.ok) return read.data
+  return (read.status === 401 || read.status === 409) && read.message
+    ? { refused: read.message }
+    : undefined
+}
+
+/** Calendrier de déplacement : heures réservables seulement ; `undefined` : pas de réponse. */
+export const getCustomerMoveWeekAvailability = (
   appointmentId: string,
   fromDateKey: string,
-): Promise<NextAvailableSlot | null | undefined> =>
-  (
-    await apiGet<{ next: NextAvailableSlot | null }>(
-      `/api/me/appointments/${encodeURIComponent(appointmentId)}/next${query({ from: fromDateKey })}`,
-    )
-  )?.next
+) =>
+  readForMove<{ days: Record<string, DayAvailability> }>(
+    `/api/me/appointments/${encodeURIComponent(appointmentId)}/availability${query({ from: fromDateKey })}`,
+  )
+
+export const getNextCustomerMoveAvailableSlot = (
+  appointmentId: string,
+  fromDateKey: string,
+) =>
+  readForMove<{ next: NextAvailableSlot | null }>(
+    `/api/me/appointments/${encodeURIComponent(appointmentId)}/next${query({ from: fromDateKey })}`,
+  )
 
 const appointmentIdOf = (input: unknown): string =>
   typeof input === 'object' &&
