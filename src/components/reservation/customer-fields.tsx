@@ -70,6 +70,7 @@ export const CustomerDetailsStep = ({
   onBack,
   onDone,
   account,
+  onDeclineAccount,
   children,
 }: Readonly<{
   headingRef?: Ref<HTMLHeadingElement>
@@ -83,16 +84,14 @@ export const CustomerDetailsStep = ({
   onDone: () => void
   /** `null` : personne n'est connecté. */
   account: CustomerAccount | null
+  /** « Ce n'est pas moi » : pour cette réservation, sans déconnecter. */
+  onDeclineAccount: () => void
   children?: ReactNode
 }>) => {
-  // Une autre adresse déjà saisie : on réserve pour quelqu'un d'autre.
-  const [asAccount, setAsAccount] = useState(
-    () =>
-      account !== null &&
-      (customer.email === '' || customer.email === account.email),
-  )
-  const recognized = stage === 'email' && asAccount ? account : null
+  const recognized = stage === 'email' ? account : null
   const [suggestion, setSuggestion] = useState<string | null>(null)
+  /** L'adresse gardée malgré la correction proposée. */
+  const [keptEmail, setKeptEmail] = useState('')
   const [errors, setErrors] = useState<CustomerFormErrors>({})
   const [checking, startChecking] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
@@ -152,8 +151,8 @@ export const CustomerDetailsStep = ({
         finishKnown(email)
         return
       }
-      // Seulement pour une adresse jamais vue, et une seule fois : la
-      // confirmation partirait dans le vide.
+      // Seulement pour une adresse jamais vue : la confirmation partirait
+      // dans le vide.
       const better = suggests ? suggestEmail(email) : null
       setSuggestion(better)
       if (!better) onStageChange('identity')
@@ -172,7 +171,9 @@ export const CustomerDetailsStep = ({
       return
     }
     if (isInvalid(['email'])) return
-    checkEmail(customer.email, suggestion === null)
+    // Proposée puis écartée : on ne la redemande pas.
+    if (suggestion) setKeptEmail(customer.email)
+    checkEmail(customer.email, !suggestion && customer.email !== keptEmail)
   }
 
   return (
@@ -196,7 +197,7 @@ export const CustomerDetailsStep = ({
             type="button"
             onClick={() => {
               onCustomerChange({ ...customer, email: '' })
-              setAsAccount(false)
+              onDeclineAccount()
               requestAnimationFrame(() => {
                 const field = formRef.current?.elements.namedItem('email')
                 if (field instanceof HTMLElement) field.focus()

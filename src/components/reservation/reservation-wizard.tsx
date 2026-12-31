@@ -120,6 +120,7 @@ export interface ReservationWizardProps {
   /** Le soin du lien suivi pour arriver ici. */
   requestedSlug: string | null
   account: CustomerAccount | null
+  onDeclineAccount: () => void
   services: ReservationService[]
   minDate: string
   maxDate: string
@@ -170,6 +171,7 @@ export const ReservationWizard = ({
   notice,
   requestedSlug,
   account,
+  onDeclineAccount,
 }: Readonly<ReservationWizardProps>) => {
   const [initialServiceId] = useState(() =>
     resolveInitialServiceId(services, requestedSlug),
@@ -364,6 +366,16 @@ export const ReservationWizard = ({
     setRequestResult(null)
   }
 
+  /**
+   * L'adresse ne porte que le premier soin de la date au calendrier. Elle doit
+   * suivre chaque changement : au rechargement, un soin absent de la
+   * réservation gardée passerait pour un nouveau lien.
+   */
+  const showInAddress = (shown: VisitDraft) => {
+    const first = services.find(({ id }) => id === shown.services[0]?.serviceId)
+    if (first) setAddress(buildServiceReservationPath(first.slug))
+  }
+
   /** Mettre une date au calendrier, ouvert sur le jour de `around`. */
   const openVisit = (
     { editing, others: kept }: BookingDraft,
@@ -372,6 +384,7 @@ export const ReservationWizard = ({
     resetCalendar(around)
     // Après `resetCalendar`, qui efface l'heure.
     setVisit(editing)
+    showInAddress(editing)
     setOthers(kept)
     setAddingDate(false)
     clearRefusals()
@@ -397,6 +410,7 @@ export const ReservationWizard = ({
       return
     }
     setOthers(others.filter(other => other !== dropped))
+    showInAddress(visit)
     clearRefusals()
   }
 
@@ -409,9 +423,7 @@ export const ReservationWizard = ({
 
   /** D'autres soins, ou un bon coché : l'heure et les refus ne valent plus. */
   const changeServices = (next: VisitDraft) => {
-    // L'adresse ne porte que le premier soin.
-    const first = services.find(({ id }) => id === next.services[0]?.serviceId)
-    if (first) setAddress(buildServiceReservationPath(first.slug))
+    showInAddress(next)
     setVisit(next)
     resetCalendar()
     clearRefusals()
@@ -1012,6 +1024,7 @@ export const ReservationWizard = ({
             onWebsiteChange={setWebsite}
             onBack={() => goToStep(STEPS.slot)}
             account={account}
+            onDeclineAccount={onDeclineAccount}
             onDone={completeDetails}
           >
             {result && !result.ok ? (

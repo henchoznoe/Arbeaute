@@ -58,6 +58,7 @@ export const PackageReservationWizard = ({
   maxDate,
   customerChangeCutoffLabel,
   account,
+  onDeclineAccount,
 }: Readonly<{
   packages: PublicPackage[]
   requestedSlug: string | null
@@ -65,6 +66,7 @@ export const PackageReservationWizard = ({
   maxDate: string
   customerChangeCutoffLabel: string
   account: CustomerAccount | null
+  onDeclineAccount: () => void
 }>) => {
   const requested = packages.find(item => item.slug === requestedSlug) ?? null
   const [restored] = useState(() =>
@@ -365,6 +367,7 @@ export const PackageReservationWizard = ({
             onWebsiteChange={setWebsite}
             onBack={() => setStep(2)}
             account={account}
+            onDeclineAccount={onDeclineAccount}
             onDone={() => {
               setDetailsDone(true)
               setResult(null)

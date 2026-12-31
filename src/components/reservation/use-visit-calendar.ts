@@ -31,9 +31,6 @@ const nothingFreeNotice = ({ services }: Record<string, string>): string =>
     ? 'Rien d’assez long pour ces soins à la suite. Retirez un soin et prenez-le à une autre date, ou appelez Arzu.'
     : 'Rien de libre ces prochains mois pour ce soin. Appelez Arzu, il reste peut-être une solution.'
 
-const SLOT_GONE =
-  'L’heure que vous aviez choisie n’est plus libre. Choisissez-en une autre.'
-
 interface CalendarCache {
   key: string
   days: Record<string, DayAvailability>
@@ -94,6 +91,7 @@ export const useVisitCalendar = ({
   // La dernière lecture est restée sans réponse ; `retries` la relance.
   const [failed, setFailed] = useState(false)
   const [retries, setRetries] = useState(0)
+  const [slotGone, setSlotGone] = useState(false)
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const pendingSlotRef = useRef<{ dateKey: string; startsAt: string } | null>(
@@ -122,6 +120,7 @@ export const useVisitCalendar = ({
   /** Rend le numéro du geste, pour reconnaître plus tard qu'il est le dernier. */
   const startGesture = () => {
     pendingSlotRef.current = null
+    setSlotGone(false)
     gestureRef.current += 1
     return gestureRef.current
   }
@@ -201,7 +200,7 @@ export const useVisitCalendar = ({
       if (stillAvailable) onStartsAtChange(candidate, visit?.offsets ?? [])
       else {
         onStartsAtChange('', [])
-        if (candidate) setNextSlotNotice(SLOT_GONE)
+        if (candidate) setSlotGone(true)
       }
     },
   )
@@ -322,7 +321,6 @@ export const useVisitCalendar = ({
 
   const selectSlot = (slot: string) => {
     startGesture()
-    setNextSlotNotice(current => (current === SLOT_GONE ? null : current))
     onStartsAtChange(slot, cacheRef.current.visit?.offsets ?? [])
   }
 
@@ -385,6 +383,7 @@ export const useVisitCalendar = ({
       onSelectDate: selectDate,
       onSelectSlot: selectSlot,
       onRetry: failed ? () => setRetries(count => count + 1) : undefined,
+      slotGone,
       ready: hasCompleteWeek(weekAvailability, viewStart),
       startsAt,
       viewStart,

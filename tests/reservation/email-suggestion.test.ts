@@ -22,6 +22,9 @@ describe('une faute de frappe dans l’adresse', () => {
     'lea@example.ch',
     'lea@arbeaute-bulle.ch',
     'lea@societe.co',
+    'lea@gmx.co',
+    'lea@we.com',
+    'lea@olive.com',
     'lea',
     'lea@',
   ])('ne dit rien de %s', typed => expect(suggestEmail(typed)).toBeNull())

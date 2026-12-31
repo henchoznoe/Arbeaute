@@ -30,6 +30,9 @@ const endingTypos: [RegExp, string][] = [
   [/\.(?:hc|chh|cch)$/, '.ch'],
 ]
 
+/** Trop court pour deviner : « we.com » n'est pas une faute de « me.com ». */
+const SHORTEST_GUESS = 5
+
 /** Une lettre en trop, en moins, fausse, ou deux voisines échangées. */
 const isOneSlipAway = (typed: string, right: string): boolean => {
   if (Math.abs(typed.length - right.length) > 1) return false
@@ -59,6 +62,9 @@ export const suggestEmail = (value: string): string | null => {
   )
   const right = knownDomains.includes(ended)
     ? ended
-    : (knownDomains.find(known => isOneSlipAway(ended, known)) ?? ended)
+    : (knownDomains.find(
+        known =>
+          known.indexOf('.') >= SHORTEST_GUESS && isOneSlipAway(ended, known),
+      ) ?? ended)
   return right === domain ? null : `${email.slice(0, at)}@${right}`
 }

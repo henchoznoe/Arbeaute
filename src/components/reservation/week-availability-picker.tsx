@@ -34,6 +34,8 @@ interface WeekAvailabilityPickerProps {
   suggestedTitle?: string
   onSelectDate: (dateKey: string) => void
   onSelectSlot: (startsAt: string) => void
+  /** L'heure choisie a été prise entre-temps. */
+  slotGone?: boolean
   /** Donné quand la semaine n'a pas pu être lue. */
   onRetry?: () => void
   ready: boolean
@@ -102,6 +104,7 @@ export const WeekAvailabilityPicker = ({
   onSelectDate,
   onSelectSlot,
   onRetry,
+  slotGone = false,
   ready,
   startsAt,
   viewStart,
@@ -131,6 +134,12 @@ export const WeekAvailabilityPicker = ({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      {slotGone ? (
+        <p role="status" className="mb-4 text-lg leading-relaxed">
+          L’heure que vous aviez choisie n’est plus libre. Choisissez-en une
+          autre.
+        </p>
+      ) : null}
       {onRetry && !ready ? (
         <div className="mb-6">
           <ErrorNote>

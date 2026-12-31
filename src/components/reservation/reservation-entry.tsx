@@ -93,7 +93,10 @@ export const ReservationEntry = ({
   maxDate,
   customerChangeCutoffLabel,
 }: Readonly<
-  Omit<ReservationWizardProps, 'packageLinks' | 'notice' | 'requestedSlug'> & {
+  Omit<
+    ReservationWizardProps,
+    'packageLinks' | 'notice' | 'requestedSlug' | 'onDeclineAccount'
+  > & {
     packages: PublicPackage[]
     customerPackages: BookableCustomerPackage[]
     account: CustomerAccount | null
@@ -102,6 +105,9 @@ export const ReservationEntry = ({
   }
 >) => {
   const params = useArrivalParams()
+  const [declined, setDeclined] = useState(false)
+  const bookingAccount = declined ? null : account
+  const declineAccount = () => setDeclined(true)
   const requestedPackage = params.get('forfait')
   const parcours = pathOf(params)
   const requestedCustomerPackage = params.get('utiliserForfait')
@@ -111,7 +117,8 @@ export const ReservationEntry = ({
       <ReservationWizard
         key={params.get('service')}
         requestedSlug={params.get('service')}
-        account={account}
+        account={bookingAccount}
+        onDeclineAccount={declineAccount}
         services={services}
         categories={categories}
         minDate={minDate}
@@ -161,7 +168,8 @@ export const ReservationEntry = ({
         <PackageReservationWizard
           packages={packages}
           requestedSlug={requestedPackage}
-          account={account}
+          account={bookingAccount}
+          onDeclineAccount={declineAccount}
           minDate={minDate}
           maxDate={maxDate}
           customerChangeCutoffLabel={customerChangeCutoffLabel}

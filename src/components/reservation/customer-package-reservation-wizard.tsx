@@ -53,6 +53,11 @@ const describeRemaining = (item: BookableCustomerPackage): string =>
 const onlyServiceId = (item: BookableCustomerPackage | null): string =>
   item?.services.length === 1 ? (item.services[0]?.id ?? '') : ''
 
+const pathTo = (item: BookableCustomerPackage | null): string =>
+  item
+    ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
+    : '/reservation?type=mon-forfait'
+
 export const CustomerPackageReservationWizard = ({
   packages,
   requestedId,
@@ -102,7 +107,12 @@ export const CustomerPackageReservationWizard = ({
     requestedDate <= maxDate
   const [step, setStep] = useState(initialServiceId ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
-  const [address, setAddress] = useState<string | null>(null)
+  // Le soin et l'heure d'un lien se lisent une fois : au rechargement, ils
+  // remplaceraient ce qui a été choisi depuis. Sans session, la connexion
+  // recharge la page et en a encore besoin.
+  const [address, setAddress] = useState(
+    authenticated && initial && requestedStartsAt ? pathTo(initial) : null,
+  )
   const [serviceId, setServiceId] = useState(initialServiceId)
   const [customer, setCustomer] = useState(emptyCustomerForm)
   const [website, setWebsite] = useState('')
@@ -157,11 +167,7 @@ export const CustomerPackageReservationWizard = ({
 
   const openPackage = (item: BookableCustomerPackage | null) => {
     setPackageId(item?.id ?? '')
-    setAddress(
-      item
-        ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
-        : '/reservation?type=mon-forfait',
-    )
+    setAddress(pathTo(item))
   }
 
   useStepHistory({
