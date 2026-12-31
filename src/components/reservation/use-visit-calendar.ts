@@ -14,9 +14,11 @@ import { track } from '@/lib/analytics'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
+  CALENDAR_UNREACHABLE,
   clampDateKey,
   formatCalendarDate,
   formatCalendarPeriod,
+  SEARCH_UNREACHABLE,
 } from '@/lib/reservation/calendar-view'
 import { addLocalDays, getLocalDateKey } from '@/lib/reservation/time'
 import {
@@ -232,13 +234,19 @@ export const useVisitCalendar = ({
     const known = hasCompleteWeek(cache.days, viewStart)
     const run = async () => {
       const gesture = gestureRef.current
-      const { days: loaded, visit } = await getPublicWeekAvailability(
-        requested,
-        viewStart,
-      )
+      const answer = await getPublicWeekAvailability(requested, viewStart)
       // Une réponse arrivée après un changement de soin ne doit rien écrire :
       // elle décrit un autre choix.
       if (cacheRef.current !== cache) return
+      if (!answer) {
+        // L'heure choisie reste : la réservation la revérifie de toute façon.
+        if (!known && !left) setNextSlotNotice(CALENDAR_UNREACHABLE)
+        return
+      }
+      const { days: loaded, visit } = answer
+      setNextSlotNotice(current =>
+        current === CALENDAR_UNREACHABLE ? null : current,
+      )
       cache.days = mergeAvailability(cache.days, loaded)
       setWeekAvailability(cache.days)
       // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
@@ -270,6 +278,10 @@ export const useVisitCalendar = ({
 
       const found = await getNextPublicAvailableSlot(requested, viewStart)
       if (left || gesture !== gestureRef.current) return
+      if (found === undefined) {
+        setNextSlotNotice(SEARCH_UNREACHABLE)
+        return
+      }
       autoSearchedKeyRef.current = availabilityKey
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(requested))
@@ -306,6 +318,10 @@ export const useVisitCalendar = ({
     startNextTransition(async () => {
       const found = await getNextPublicAvailableSlot(params, date)
       if (cacheRef.current !== cache || gesture !== gestureRef.current) return
+      if (found === undefined) {
+        setNextSlotNotice(SEARCH_UNREACHABLE)
+        return
+      }
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(params))
         track('aucune_heure_libre', { soin: serviceSlug })

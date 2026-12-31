@@ -14,9 +14,11 @@ import { contact } from '@/lib/constants/contact'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
   availabilityStateLabels,
+  CALENDAR_UNREACHABLE,
   clampDateKey,
   formatCalendarDate,
   formatCalendarPeriod,
+  SEARCH_UNREACHABLE,
 } from '@/lib/reservation/calendar-view'
 import { describeConfirmationDelivery } from '@/lib/reservation/confirmation-wording'
 import {
@@ -145,6 +147,14 @@ export const CustomerAppointmentCard = ({
       const loaded = await getCustomerMoveWeekAvailability(id, viewStart)
       const pending = pendingSlotRef.current
       pendingSlotRef.current = null
+      if (!loaded) {
+        // L'heure choisie reste : le déplacement la revérifie de toute façon.
+        if (!known) setNextSlotNotice(CALENDAR_UNREACHABLE)
+        return
+      }
+      setNextSlotNotice(current =>
+        current === CALENDAR_UNREACHABLE ? null : current,
+      )
       availabilityRef.current = mergeAvailability(
         availabilityRef.current,
         loaded,
@@ -239,6 +249,10 @@ export const CustomerAppointmentCard = ({
     setNextSlotNotice(null)
     startNextTransition(async () => {
       const found = await getNextCustomerMoveAvailableSlot(id, date)
+      if (found === undefined) {
+        setNextSlotNotice(SEARCH_UNREACHABLE)
+        return
+      }
       if (!found) {
         setNextSlotNotice(
           'Rien de libre ces prochains mois. Appelez Arzu, il reste peut-être une solution.',
