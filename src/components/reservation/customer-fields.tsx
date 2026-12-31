@@ -20,6 +20,7 @@ import {
   validateCustomerField,
   validateCustomerFields,
 } from '@/lib/reservation/customer-form'
+import { suggestEmail } from '@/lib/reservation/email-suggestion'
 import { formatPhoneForDisplay } from '@/lib/reservation/identity'
 import { cn } from '@/lib/utils/cn'
 
@@ -42,6 +43,12 @@ export const Honeypot = ({
 
 export type DetailsStage = 'email' | 'identity'
 
+/** La personne que cet appareil reconnaît déjà. */
+export interface CustomerAccount {
+  name: string
+  email: string
+}
+
 const IDENTITY_FIELDS = [
   { name: 'firstName', label: 'Prénom', autoComplete: 'given-name' },
   { name: 'lastName', label: 'Nom', autoComplete: 'family-name' },
@@ -62,6 +69,8 @@ export const CustomerDetailsStep = ({
   onWebsiteChange,
   onBack,
   onDone,
+  account,
+  onDeclineAccount,
   children,
 }: Readonly<{
   headingRef?: Ref<HTMLHeadingElement>
@@ -73,8 +82,16 @@ export const CustomerDetailsStep = ({
   onWebsiteChange: (value: string) => void
   onBack: () => void
   onDone: () => void
+  /** `null` : personne n'est connecté. */
+  account: CustomerAccount | null
+  /** « Ce n'est pas moi » : pour cette réservation, sans déconnecter. */
+  onDeclineAccount: () => void
   children?: ReactNode
 }>) => {
+  const recognized = stage === 'email' ? account : null
+  const [suggestion, setSuggestion] = useState<string | null>(null)
+  /** L'adresse gardée malgré la correction proposée. */
+  const [keptEmail, setKeptEmail] = useState('')
   const [errors, setErrors] = useState<CustomerFormErrors>({})
   const [checking, startChecking] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
@@ -82,6 +99,7 @@ export const CustomerDetailsStep = ({
   const update = (field: CustomerFormField, value: string) => {
     const next = { ...customer, [field]: value }
     onCustomerChange(next)
+    if (field === 'email') setSuggestion(null)
     if (errors[field])
       setErrors(current => ({
         ...current,
@@ -112,8 +130,40 @@ export const CustomerDetailsStep = ({
     return true
   }
 
+  /** Déjà connue, cette adresse suffit : le serveur a son nom et son numéro. */
+  const finishKnown = (email: string) => {
+    onCustomerChange({
+      ...customer,
+      email,
+      firstName: '',
+      lastName: '',
+      phone: '',
+    })
+    onDone()
+  }
+
+  // Une recherche qui échoue répond « inconnue » : le second écran s'affiche
+  // et la réservation aboutit quand même.
+  const checkEmail = (email: string, suggests: boolean) =>
+    startChecking(async () => {
+      const { known } = await lookupCustomerByEmail(email)
+      if (known) {
+        finishKnown(email)
+        return
+      }
+      // Seulement pour une adresse jamais vue : la confirmation partirait
+      // dans le vide.
+      const better = suggests ? suggestEmail(email) : null
+      setSuggestion(better)
+      if (!better) onStageChange('identity')
+    })
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (recognized) {
+      finishKnown(recognized.email)
+      return
+    }
     if (stage === 'identity') {
       if (isInvalid(['firstName', 'lastName', 'phone'])) return
       onCustomerChange(normalizeCustomerFormDisplay(customer))
@@ -121,17 +171,9 @@ export const CustomerDetailsStep = ({
       return
     }
     if (isInvalid(['email'])) return
-    // Une recherche qui échoue répond « inconnue » : le second écran s'affiche
-    // et la réservation aboutit quand même.
-    startChecking(async () => {
-      const { known } = await lookupCustomerByEmail(customer.email)
-      if (!known) {
-        onStageChange('identity')
-        return
-      }
-      onCustomerChange({ ...customer, firstName: '', lastName: '', phone: '' })
-      onDone()
-    })
+    // Proposée puis écartée : on ne la redemande pas.
+    if (suggestion) setKeptEmail(customer.email)
+    checkEmail(customer.email, !suggestion && customer.email !== keptEmail)
   }
 
   return (
@@ -139,7 +181,34 @@ export const CustomerDetailsStep = ({
       <BackButton
         onClick={() => (stage === 'email' ? onBack() : onStageChange('email'))}
       />
-      {stage === 'email' ? (
+      {recognized ? (
+        <>
+          <StepHeading ref={headingRef}>
+            Réserver pour{' '}
+            <span className="ph-no-capture wrap-anywhere">
+              {recognized.name}
+            </span>{' '}
+            ?
+          </StepHeading>
+          <p className="ph-no-capture text-lg leading-relaxed wrap-anywhere">
+            La confirmation part à {recognized.email}.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              onCustomerChange({ ...customer, email: '' })
+              onDeclineAccount()
+              requestAnimationFrame(() => {
+                const field = formRef.current?.elements.namedItem('email')
+                if (field instanceof HTMLElement) field.focus()
+              })
+            }}
+            className="mt-2 inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+          >
+            Ce n’est pas moi
+          </button>
+        </>
+      ) : stage === 'email' ? (
         <>
           <StepHeading
             ref={headingRef}
@@ -169,6 +238,32 @@ export const CustomerDetailsStep = ({
               className={formControlClass}
             />
           </FormField>
+          {suggestion ? (
+            <div
+              role="alert"
+              className="ph-no-capture mt-5 max-w-md rounded-lg bg-brand-subtle p-4 leading-relaxed"
+            >
+              <p className="text-lg wrap-anywhere">
+                Vouliez-vous dire{' '}
+                <span className="font-medium">{suggestion}</span> ?
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3"
+                disabled={checking}
+                onClick={() => {
+                  onCustomerChange({ ...customer, email: suggestion })
+                  checkEmail(suggestion, false)
+                }}
+              >
+                Oui, corriger
+              </Button>
+              <p className="mt-3">
+                Votre adresse est juste ? Appuyez sur « Continuer ».
+              </p>
+            </div>
+          ) : null}
           <Honeypot value={website} onChange={onWebsiteChange} />
         </>
       ) : (

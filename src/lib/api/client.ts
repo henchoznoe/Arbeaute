@@ -26,21 +26,25 @@ export const apiGet = async <T>(path: string): Promise<T | null> => {
   return read.ok ? read.data : null
 }
 
-type ApiRead<T> = { ok: true; data: T } | { ok: false; status: number | null }
+type ApiRead<T> =
+  { ok: true; data: T } | { ok: false; status: number | null; message?: string }
 
 /** Comme `apiGet`, en disant pourquoi rien n'est venu ; `null` : réseau coupé. */
 export const apiRead = async <T>(path: string): Promise<ApiRead<T>> => {
   let status: number | null = null
+  let message: string | undefined
   try {
     const response = await apiFetch(path, {
       headers: { Accept: 'application/json' },
     })
     status = response.status
-    if (response.ok) return { ok: true, data: (await response.json()) as T }
+    const body = await response.json()
+    if (response.ok) return { ok: true, data: body as T }
+    if (typeof body?.message === 'string') message = body.message
   } catch {
     // Réseau coupé, ou réponse illisible.
   }
-  return { ok: false, status }
+  return { ok: false, status, message }
 }
 
 export const apiSend = async <T>(

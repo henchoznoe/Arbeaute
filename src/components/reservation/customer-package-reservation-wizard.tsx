@@ -32,6 +32,11 @@ import {
   emptyCustomerForm,
   validateCustomerField,
 } from '@/lib/reservation/customer-form'
+import {
+  readSavedBooking,
+  restorePackageBooking,
+  saveBooking,
+} from '@/lib/reservation/saved-booking'
 import { formatServiceLabel } from '@/lib/reservation/service-label'
 import {
   formatAppointmentDate,
@@ -47,6 +52,11 @@ const describeRemaining = (item: BookableCustomerPackage): string =>
 
 const onlyServiceId = (item: BookableCustomerPackage | null): string =>
   item?.services.length === 1 ? (item.services[0]?.id ?? '') : ''
+
+const pathTo = (item: BookableCustomerPackage | null): string =>
+  item
+    ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
+    : '/reservation?type=mon-forfait'
 
 export const CustomerPackageReservationWizard = ({
   packages,
@@ -67,15 +77,28 @@ export const CustomerPackageReservationWizard = ({
   maxDate: string
   customerChangeCutoffLabel: string
 }>) => {
+  // Un lien qui donne déjà l'heure passe avant le choix gardé.
+  const [restored] = useState(() =>
+    requestedStartsAt
+      ? null
+      : restorePackageBooking(
+          readSavedBooking('mon-forfait'),
+          packages,
+          requestedId,
+          Date.now(),
+        ),
+  )
+  const wantedStartsAt = requestedStartsAt ?? restored?.startsAt ?? null
   const initial =
-    packages.find(item => item.id === requestedId) ??
+    packages.find(item => item.id === (restored?.packageId ?? requestedId)) ??
     (packages.length === 1 ? (packages[0] ?? null) : null)
   const initialServiceId =
-    initial?.services.find(service => service.id === requestedServiceId)?.id ??
-    onlyServiceId(initial)
+    initial?.services.find(
+      service => service.id === (restored?.serviceId ?? requestedServiceId),
+    )?.id ?? onlyServiceId(initial)
   const requestedDate = (() => {
-    if (!requestedStartsAt) return null
-    const value = new Date(requestedStartsAt)
+    if (!wantedStartsAt) return null
+    const value = new Date(wantedStartsAt)
     return Number.isNaN(value.getTime()) ? null : getLocalDateKey(value)
   })()
   const dateIsBookable =
@@ -84,7 +107,12 @@ export const CustomerPackageReservationWizard = ({
     requestedDate <= maxDate
   const [step, setStep] = useState(initialServiceId ? 2 : 1)
   const [packageId, setPackageId] = useState(initial?.id ?? '')
-  const [address, setAddress] = useState<string | null>(null)
+  // Le soin et l'heure d'un lien se lisent une fois : au rechargement, ils
+  // remplaceraient ce qui a été choisi depuis. Sans session, la connexion
+  // recharge la page et en a encore besoin.
+  const [address, setAddress] = useState(
+    authenticated && initial && requestedStartsAt ? pathTo(initial) : null,
+  )
   const [serviceId, setServiceId] = useState(initialServiceId)
   const [customer, setCustomer] = useState(emptyCustomerForm)
   const [website, setWebsite] = useState('')
@@ -104,8 +132,18 @@ export const CustomerPackageReservationWizard = ({
     minDate,
     maxDate: packageMaxDate < maxDate ? packageMaxDate : maxDate,
     initialDate: dateIsBookable ? requestedDate : minDate,
-    initialStartsAt: dateIsBookable ? (requestedStartsAt ?? '') : '',
+    initialStartsAt: dateIsBookable ? (wantedStartsAt ?? '') : '',
   })
+
+  const finished = Boolean(result?.appointment)
+  useEffect(() => {
+    // Avant la connexion, rien n'est encore choisi : garder ce qui l'était.
+    if (authenticated)
+      saveBooking(
+        'mon-forfait',
+        finished ? null : { packageId, serviceId, startsAt },
+      )
+  }, [authenticated, finished, packageId, serviceId, startsAt])
 
   const focusKey = `${step}:${packageId}:${Boolean(result?.appointment)}`
   const focusedRef = useRef(focusKey)
@@ -129,11 +167,7 @@ export const CustomerPackageReservationWizard = ({
 
   const openPackage = (item: BookableCustomerPackage | null) => {
     setPackageId(item?.id ?? '')
-    setAddress(
-      item
-        ? `/reservation?type=mon-forfait&utiliserForfait=${encodeURIComponent(item.id)}`
-        : '/reservation?type=mon-forfait',
-    )
+    setAddress(pathTo(item))
   }
 
   useStepHistory({
@@ -146,7 +180,7 @@ export const CustomerPackageReservationWizard = ({
           : 'confirmation',
     path: address,
     locked: submitting,
-    done: Boolean(result?.appointment),
+    done: finished,
     canShow: next =>
       next.startsWith('soin') ||
       (selectedService !== undefined && (next === 'date' || startsAt !== '')),

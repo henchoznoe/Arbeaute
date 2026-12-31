@@ -19,7 +19,7 @@ export const NextFreeHour = ({
     setNext(null)
     getNextPublicAvailableSlot({ serviceId }, getLocalDateKey(new Date())).then(
       found => {
-        if (current) setNext(found)
+        if (current) setNext(found ?? null)
       },
     )
     return () => {

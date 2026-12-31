@@ -143,6 +143,10 @@ Cascading foreign-key actions do not fire triggers in MariaDB.
   `use-step-history.ts` from the name of the current view (rules and tests in
   `src/lib/reservation/step-history.ts`). A new step needs a name, a `canShow`
   condition and an `onShow` branch; never call `window.history` there.
+- The booking in progress lives in `sessionStorage` through
+  `src/lib/reservation/saved-booking.ts`: services, dates and hours only, never
+  contact details (the privacy page says so). It always resumes on the
+  calendar, which checks the hour again.
 - E-mails go through `Notifier` (`MailNotifier` when `MAIL_HOST` is set,
   `SilentNotifier` otherwise): templates in `api/src/Mail/Templates.php` are
   pure and tested; messages are queued in `email_delivery` with their body in

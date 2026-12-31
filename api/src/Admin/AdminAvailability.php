@@ -220,40 +220,24 @@ final class AdminAvailability
     }
 
     /**
-     * Ferme ce qui reste ouvert d'une journée, à partir de `$from` : une pause
-     * déjà posée ne doit pas empêcher de fermer le reste.
+     * Ferme une journée à partir de `$from`, d'un seul tenant : une pause déjà
+     * posée est couverte, pour que la retirer ne rouvre pas son heure.
      */
     public static function closeDay(PDO $pdo, string $dateKey, string $label, DateTimeImmutable $from): void
     {
         ['start' => $dayStart, 'end' => $dayEnd] = LocalTime::localDayBounds($dateKey);
-        Transaction::run($pdo, static function (PDO $pdo) use ($label, $from, $dayStart, $dayEnd): void {
-            $cursor = max($dayStart, $from);
-            $gaps = [];
-            $closures = Sql::rows($pdo, "SELECT startsAt, endsAt FROM availability_exception WHERE type = 'UNAVAILABLE' AND startsAt < ? AND endsAt > ? ORDER BY startsAt FOR UPDATE", [LocalTime::toDatabase($dayEnd), LocalTime::toDatabase($cursor)]);
-            foreach ($closures as $closure) {
-                $start = LocalTime::fromDatabase(Row::string($closure, 'startsAt'));
-                if ($start > $cursor) {
-                    $gaps[] = [$cursor, $start];
-                }
-                $cursor = max($cursor, LocalTime::fromDatabase(Row::string($closure, 'endsAt')));
-            }
-            if ($cursor < $dayEnd) {
-                $gaps[] = [$cursor, $dayEnd];
-            }
-            if ($gaps === []) {
+        $start = max($dayStart, $from);
+        Transaction::run($pdo, static function (PDO $pdo) use ($label, $start, $dayEnd): void {
+            // Vrai aussi pour un jour passé, où il ne reste rien à fermer.
+            if (self::isClosed($pdo, $start, $dayEnd)) {
                 return;
             }
-            $groupId = Id::generate();
-            $firstId = '';
-            foreach ($gaps as [$start, $end]) {
-                $id = Id::generate();
-                $firstId = $firstId === '' ? $id : $firstId;
-                Sql::run($pdo, "INSERT INTO availability_exception (id, groupId, type, startsAt, endsAt, label) VALUES (?, ?, 'UNAVAILABLE', ?, ?, ?)", [$id, $groupId, LocalTime::toDatabase($start), LocalTime::toDatabase($end), $label]);
-            }
-            Audit::write($pdo, 'ADMIN', 'admin', 'AVAILABILITY_EXCEPTION', $firstId, 'CREATED', $label, after: [
+            $id = Id::generate();
+            Sql::run($pdo, "INSERT INTO availability_exception (id, groupId, type, startsAt, endsAt, label) VALUES (?, ?, 'UNAVAILABLE', ?, ?, ?)", [$id, Id::generate(), LocalTime::toDatabase($start), LocalTime::toDatabase($dayEnd), $label]);
+            Audit::write($pdo, 'ADMIN', 'admin', 'AVAILABILITY_EXCEPTION', $id, 'CREATED', $label, after: [
                 'type' => 'UNAVAILABLE',
-                'from' => LocalTime::toIso($gaps[0][0]),
-                'to' => LocalTime::toIso($gaps[count($gaps) - 1][1]),
+                'from' => LocalTime::toIso($start),
+                'to' => LocalTime::toIso($dayEnd),
                 'count' => 1,
             ]);
         });

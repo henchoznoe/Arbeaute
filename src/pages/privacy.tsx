@@ -166,7 +166,9 @@ const PrivacyPage = () => (
         Votre navigateur peut par ailleurs mémoriser localement que vous avez
         écarté une annonce ou la proposition d’installer le site en application,
         et votre réponse sur l’enregistrement des visites. Ces informations ne
-        quittent jamais votre appareil.
+        quittent jamais votre appareil. Jusqu’à la fermeture de l’onglet, il
+        garde aussi le soin, la date et l’heure d’une réservation en cours,
+        jamais vos coordonnées.
       </p>
     </section>
 

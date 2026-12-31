@@ -16,6 +16,7 @@ import { CancellationPolicy } from '@/components/reservation/cancellation-policy
 import { ChosenVisits } from '@/components/reservation/chosen-visits'
 import { ConsentFormNotice } from '@/components/reservation/consent-form-notice'
 import {
+  type CustomerAccount,
   CustomerDetailsStep,
   type DetailsStage,
   ReviewFields,
@@ -71,6 +72,11 @@ import {
   REALDEALS_NAME,
 } from '@/lib/reservation/realdeals'
 import {
+  readSavedBooking,
+  restoreVisits,
+  saveBooking,
+} from '@/lib/reservation/saved-booking'
+import {
   describeService,
   formatServiceLabel,
 } from '@/lib/reservation/service-label'
@@ -113,6 +119,8 @@ export interface ReservationService {
 export interface ReservationWizardProps {
   /** Le soin du lien suivi pour arriver ici. */
   requestedSlug: string | null
+  account: CustomerAccount | null
+  onDeclineAccount: () => void
   services: ReservationService[]
   minDate: string
   maxDate: string
@@ -162,19 +170,31 @@ export const ReservationWizard = ({
   packageLinks,
   notice,
   requestedSlug,
+  account,
+  onDeclineAccount,
 }: Readonly<ReservationWizardProps>) => {
   const [initialServiceId] = useState(() =>
     resolveInitialServiceId(services, requestedSlug),
   )
+  const [restored] = useState(() =>
+    restoreVisits(
+      readSavedBooking('soin'),
+      services,
+      requestedSlug,
+      Date.now(),
+    ),
+  )
   const [step, setStep] = useState<WizardStep>(
-    initialServiceId ? STEPS.slot : STEPS.service,
+    restored || initialServiceId ? STEPS.slot : STEPS.service,
   )
   const [address, setAddress] = useState<string | null>(null)
   // La date au calendrier, à part de celles déjà choisies.
-  const [visit, setVisit] = useState(() => visitFor(initialServiceId))
-  const [others, setOthers] = useState<VisitDraft[]>([])
+  const [visit, setVisit] = useState(
+    () => restored?.editing ?? visitFor(initialServiceId),
+  )
+  const [others, setOthers] = useState<VisitDraft[]>(restored?.others ?? [])
   // La date au calendrier vient d'être ajoutée : on peut encore y renoncer.
-  const [addingDate, setAddingDate] = useState(false)
+  const [addingDate, setAddingDate] = useState(restored?.addingDate ?? false)
   // La liste des soins sert aussi à en ajouter un à la date en cours.
   const [adding, setAdding] = useState(false)
   // … ou à changer ceux d'une date, quand d'autres sont déjà choisies.
@@ -249,6 +269,7 @@ export const ReservationWizard = ({
     minDate,
     maxDate,
     startsAt,
+    initialStartsAt: restored?.editing.startsAt,
     onStartsAtChange: (next, offsets) =>
       setVisit(current => ({
         ...current,
@@ -345,6 +366,16 @@ export const ReservationWizard = ({
     setRequestResult(null)
   }
 
+  /**
+   * L'adresse ne porte que le premier soin de la date au calendrier. Elle doit
+   * suivre chaque changement : au rechargement, un soin absent de la
+   * réservation gardée passerait pour un nouveau lien.
+   */
+  const showInAddress = (shown: VisitDraft) => {
+    const first = services.find(({ id }) => id === shown.services[0]?.serviceId)
+    if (first) setAddress(buildServiceReservationPath(first.slug))
+  }
+
   /** Mettre une date au calendrier, ouvert sur le jour de `around`. */
   const openVisit = (
     { editing, others: kept }: BookingDraft,
@@ -353,6 +384,7 @@ export const ReservationWizard = ({
     resetCalendar(around)
     // Après `resetCalendar`, qui efface l'heure.
     setVisit(editing)
+    showInAddress(editing)
     setOthers(kept)
     setAddingDate(false)
     clearRefusals()
@@ -378,6 +410,7 @@ export const ReservationWizard = ({
       return
     }
     setOthers(others.filter(other => other !== dropped))
+    showInAddress(visit)
     clearRefusals()
   }
 
@@ -390,9 +423,7 @@ export const ReservationWizard = ({
 
   /** D'autres soins, ou un bon coché : l'heure et les refus ne valent plus. */
   const changeServices = (next: VisitDraft) => {
-    // L'adresse ne porte que le premier soin.
-    const first = services.find(({ id }) => id === next.services[0]?.serviceId)
-    if (first) setAddress(buildServiceReservationPath(first.slug))
+    showInAddress(next)
     setVisit(next)
     resetCalendar()
     clearRefusals()
@@ -430,6 +461,12 @@ export const ReservationWizard = ({
   // liste, elle, remplacerait tous les soins sans dire de quelle date.
   const editServices = () =>
     goToStep(several || severalDates ? STEPS.slot : STEPS.service)
+
+  const finished = confirmed || requested
+  useEffect(
+    () => saveBooking('soin', finished ? null : { visit, others, addingDate }),
+    [finished, visit, others, addingDate],
+  )
 
   // `date+2` : une date de plus au calendrier, deux déjà choisies.
   const view =
@@ -485,7 +522,7 @@ export const ReservationWizard = ({
     view,
     path: address,
     locked: submitting,
-    done: confirmed || requested,
+    done: finished,
     canShow,
     onShow: showView,
   })
@@ -568,9 +605,10 @@ export const ReservationWizard = ({
       })
       if (response.reason === 'PACKAGE_AVAILABLE' && response.redirectPath) {
         // Le renvoi ferait perdre le reste : la personne décide.
-        if (visits.length === 1 && !several)
+        if (visits.length === 1 && !several) {
+          saveBooking('soin', null)
           window.location.assign(response.redirectPath)
-        else {
+        } else {
           const refused = pickVisit(visits, response.visitIndex)
           if (refused) openVisit(refused)
           goToStep(STEPS.slot)
@@ -985,6 +1023,8 @@ export const ReservationWizard = ({
             website={website}
             onWebsiteChange={setWebsite}
             onBack={() => goToStep(STEPS.slot)}
+            account={account}
+            onDeclineAccount={onDeclineAccount}
             onDone={completeDetails}
           >
             {result && !result.ok ? (

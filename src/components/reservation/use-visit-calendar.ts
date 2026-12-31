@@ -17,6 +17,7 @@ import {
   clampDateKey,
   formatCalendarDate,
   formatCalendarPeriod,
+  SEARCH_UNREACHABLE,
 } from '@/lib/reservation/calendar-view'
 import { addLocalDays, getLocalDateKey } from '@/lib/reservation/time'
 import {
@@ -50,6 +51,7 @@ export const useVisitCalendar = ({
   minDate,
   maxDate,
   startsAt,
+  initialStartsAt = '',
   onStartsAtChange,
 }: {
   /** Voir `availabilityParams`. */
@@ -61,12 +63,17 @@ export const useVisitCalendar = ({
   minDate: string
   maxDate: string
   startsAt: string
+  /** Une réservation reprise : le calendrier s'ouvre sur ce jour. */
+  initialStartsAt?: string
   /** `offsets` vient de la réponse qui a donné ou confirmé cette heure. */
   onStartsAtChange: (startsAt: string, offsets: number[]) => void
 }) => {
   // `params` change d'identité à chaque rendu ; son texte, non.
   const availabilityKey = JSON.stringify(params)
-  const [date, setDate] = useState(minDate)
+  const [initialDate] = useState(() =>
+    initialStartsAt ? getLocalDateKey(new Date(initialStartsAt)) : minDate,
+  )
+  const [date, setDate] = useState(initialDate)
   const [weekAvailability, setWeekAvailability] = useState<
     Record<string, DayAvailability>
   >({})
@@ -81,6 +88,10 @@ export const useVisitCalendar = ({
   const cacheKey = `${resetCount}:${availabilityKey}`
   const [loadingSlots, startSlotsTransition] = useTransition()
   const [searchingNext, startNextTransition] = useTransition()
+  // La dernière lecture est restée sans réponse ; `retries` la relance.
+  const [failed, setFailed] = useState(false)
+  const [retries, setRetries] = useState(0)
+  const [slotGone, setSlotGone] = useState(false)
   const [nextSlotNotice, setNextSlotNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const pendingSlotRef = useRef<{ dateKey: string; startsAt: string } | null>(
@@ -97,7 +108,7 @@ export const useVisitCalendar = ({
   const maxViewStart =
     lastCompleteWeekStart < minDate ? minDate : lastCompleteWeekStart
   // Bornée à la lecture : d'une date à l'autre, un bon change la dernière semaine.
-  const [wantedViewStart, setViewStart] = useState(minDate)
+  const [wantedViewStart, setViewStart] = useState(initialDate)
   const viewStart = clampDateKey(wantedViewStart, minDate, maxViewStart)
   // L'heure choisie décide de tout l'écran de vérification : réserver, ou
   // demander. Elle se relit dans la semaine chargée, jamais dans un état à part
@@ -109,6 +120,7 @@ export const useVisitCalendar = ({
   /** Rend le numéro du geste, pour reconnaître plus tard qu'il est le dernier. */
   const startGesture = () => {
     pendingSlotRef.current = null
+    setSlotGone(false)
     gestureRef.current += 1
     return gestureRef.current
   }
@@ -186,7 +198,10 @@ export const useVisitCalendar = ({
         day.slots.some(slot => slot.startsAt === candidate),
       )
       if (stillAvailable) onStartsAtChange(candidate, visit?.offsets ?? [])
-      else onStartsAtChange('', [])
+      else {
+        onStartsAtChange('', [])
+        if (candidate) setSlotGone(true)
+      }
     },
   )
 
@@ -211,6 +226,7 @@ export const useVisitCalendar = ({
   // s'affiche donc sans attendre, et une requête de rafraîchissement part en
   // arrière-plan pour cette semaine-là. Le chargement visible n'apparaît que
   // lorsque la semaine demandée est réellement inconnue.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retries` force la relecture.
   useEffect(() => {
     if (!active) {
       // Avancer dans le parcours est aussi un choix.
@@ -223,6 +239,7 @@ export const useVisitCalendar = ({
       cacheRef.current = emptyCache(cacheKey)
       setWeekAvailability({})
       setVisitTimings(null)
+      setFailed(false)
     }
     const cache = cacheRef.current
     const requested: Record<string, string> = JSON.parse(availabilityKey)
@@ -232,13 +249,17 @@ export const useVisitCalendar = ({
     const known = hasCompleteWeek(cache.days, viewStart)
     const run = async () => {
       const gesture = gestureRef.current
-      const { days: loaded, visit } = await getPublicWeekAvailability(
-        requested,
-        viewStart,
-      )
+      const answer = await getPublicWeekAvailability(requested, viewStart)
       // Une réponse arrivée après un changement de soin ne doit rien écrire :
       // elle décrit un autre choix.
       if (cacheRef.current !== cache) return
+      if (!answer) {
+        // L'heure choisie reste : la réservation la revérifie de toute façon.
+        setFailed(true)
+        return
+      }
+      const { days: loaded, visit } = answer
+      setFailed(false)
       cache.days = mergeAvailability(cache.days, loaded)
       setWeekAvailability(cache.days)
       // Un rafraîchissement sans réponse n'efface pas les durées déjà connues.
@@ -270,6 +291,10 @@ export const useVisitCalendar = ({
 
       const found = await getNextPublicAvailableSlot(requested, viewStart)
       if (left || gesture !== gestureRef.current) return
+      if (found === undefined) {
+        setNextSlotNotice(SEARCH_UNREACHABLE)
+        return
+      }
       autoSearchedKeyRef.current = availabilityKey
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(requested))
@@ -292,7 +317,7 @@ export const useVisitCalendar = ({
     return () => {
       left = true
     }
-  }, [active, availabilityKey, cacheKey, viewStart])
+  }, [active, availabilityKey, cacheKey, viewStart, retries])
 
   const selectSlot = (slot: string) => {
     startGesture()
@@ -306,6 +331,10 @@ export const useVisitCalendar = ({
     startNextTransition(async () => {
       const found = await getNextPublicAvailableSlot(params, date)
       if (cacheRef.current !== cache || gesture !== gestureRef.current) return
+      if (found === undefined) {
+        setNextSlotNotice(SEARCH_UNREACHABLE)
+        return
+      }
       if (!found) {
         setNextSlotNotice(nothingFreeNotice(params))
         track('aucune_heure_libre', { soin: serviceSlug })
@@ -353,6 +382,8 @@ export const useVisitCalendar = ({
       onFindNext: findNextSlot,
       onSelectDate: selectDate,
       onSelectSlot: selectSlot,
+      onRetry: failed ? () => setRetries(count => count + 1) : undefined,
+      slotGone,
       ready: hasCompleteWeek(weekAvailability, viewStart),
       startsAt,
       viewStart,

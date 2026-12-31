@@ -70,10 +70,16 @@ final class AdminDayApiTest extends ApiTestCase
         self::assertSame(200, $this->call('POST', '/api/admin/availability-exceptions', $pause)->getStatusCode());
 
         self::assertSame(200, $this->call('POST', '/api/admin/day', self::form(['appointmentIds' => []]))->getStatusCode());
-        self::assertSame(3, $this->rowCount('availability_exception', "type = 'UNAVAILABLE'"));
+        self::assertSame(2, $this->rowCount('availability_exception', "type = 'UNAVAILABLE'"));
         // Une seconde fois : tout est déjà fermé.
         $this->call('POST', '/api/admin/day', self::form(['appointmentIds' => []]));
-        self::assertSame(3, $this->rowCount('availability_exception'));
+        self::assertSame(2, $this->rowCount('availability_exception'));
+
+        // Retirer la pause ne rouvre pas son heure.
+        $groupId = Sql::scalar($this->pdo, "SELECT groupId FROM availability_exception WHERE label = 'Pause'");
+        self::assertIsString($groupId);
+        self::assertSame(200, $this->call('DELETE', "/api/admin/availability-exception-groups/{$groupId}")->getStatusCode());
+        self::assertSame('CLOSED', self::at(self::json($this->call('GET', '/api/admin/free-hours?serviceId=svc&date=2026-08-10')), 'days.2026-08-10.state'));
     }
 
     public function testWritesWithoutCancelling(): void

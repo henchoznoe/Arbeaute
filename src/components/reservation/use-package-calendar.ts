@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useTransition } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import { getPublicWeekAvailability } from '@/lib/actions/reservation'
 import type { DayAvailability } from '@/lib/reservation/availability'
 import {
@@ -62,11 +68,29 @@ export const usePackageCalendar = ({
     Record<string, DayAvailability>
   >({})
   const [loading, startLoading] = useTransition()
-  // Avance quand une heure vient d'être prise : la semaine est relue.
+  const [failed, setFailed] = useState(false)
+  const [slotGone, setSlotGone] = useState(false)
+  const chooseSlot = (slot: string) => {
+    setStartsAt(slot)
+    setSlotGone(false)
+  }
+  // Avance quand une heure vient d'être prise, ou sur demande : la semaine est relue.
   const [revision, setRevision] = useState(0)
   const requestRef = useRef(0)
   const lastWeekStart = addLocalDays(maxDate, -6)
   const maxViewStart = lastWeekStart < minDate ? minDate : lastWeekStart
+
+  // L'heure a pu changer pendant le chargement : c'est la dernière qui compte.
+  const keepSlotIfFree = useEffectEvent(
+    (loaded: Record<string, DayAvailability>) => {
+      const free = Object.values(loaded).some(day =>
+        day.slots.some(slot => slot.startsAt === startsAt),
+      )
+      if (free || !startsAt) return
+      chooseSlot('')
+      setSlotGone(true)
+    },
+  )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` force la relecture.
   useEffect(() => {
@@ -74,20 +98,17 @@ export const usePackageCalendar = ({
     requestRef.current = request
     if (!serviceId) return
     startLoading(async () => {
-      const { days } = await getPublicWeekAvailability(
+      const answer = await getPublicWeekAvailability(
         { services: serviceId },
         viewStart,
       )
-      const loaded = keepOpenSlots(days, maxDate)
       if (requestRef.current !== request) return
+      setFailed(!answer)
+      // Sans réponse, l'heure choisie reste : la réservation la revérifie.
+      if (!answer) return
+      const loaded = keepOpenSlots(answer.days, maxDate)
       setAvailability(current => mergeAvailability(current, loaded))
-      setStartsAt(current =>
-        Object.values(loaded).some(day =>
-          day.slots.some(slot => slot.startsAt === current),
-        )
-          ? current
-          : '',
-      )
+      keepSlotIfFree(loaded)
       setDate(current =>
         weekDateKeys(viewStart).includes(current) &&
         (loaded[current]?.slots.length ?? 0) > 0
@@ -100,7 +121,8 @@ export const usePackageCalendar = ({
   /** Un autre soin a d'autres durées, donc d'autres heures. */
   const reset = () => {
     setAvailability({})
-    setStartsAt('')
+    setFailed(false)
+    chooseSlot('')
     setRevision(current => current + 1)
   }
 
@@ -122,13 +144,15 @@ export const usePackageCalendar = ({
         )
         setViewStart(next)
         setDate(firstFreeDay(availability, next) ?? next)
-        setStartsAt('')
+        chooseSlot('')
       },
       onSelectDate: (dateKey: string) => {
         setDate(dateKey)
-        setStartsAt('')
+        chooseSlot('')
       },
-      onSelectSlot: setStartsAt,
+      onSelectSlot: chooseSlot,
+      onRetry: failed ? () => setRevision(current => current + 1) : undefined,
+      slotGone,
       ready: hasCompleteWeek(availability, viewStart),
       startsAt,
       viewStart,

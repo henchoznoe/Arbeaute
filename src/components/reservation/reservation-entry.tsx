@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Link } from '@/components/ui/link'
@@ -6,15 +6,47 @@ import type { BookingPath } from '@/lib/analytics/events'
 import type { PublicPackage } from '@/lib/catalog/types'
 import type { BookableCustomerPackage } from '@/lib/packages/customer-packages'
 import { readStepEntry } from '@/lib/reservation/step-history'
+import type { CustomerAccount } from './customer-fields'
 import { CustomerPackageReservationWizard } from './customer-package-reservation-wizard'
 import { PackageReservationWizard } from './package-reservation-wizard'
 import {
   ReservationWizard,
   type ReservationWizardProps,
 } from './reservation-wizard'
+import { ErrorNote, StepHeading } from './wizard-parts'
 
 const linkClass =
   'inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-6 hover:decoration-foreground'
+
+/** `offline` : réseau coupé ; `down` : l'API ne répond pas comme prévu. */
+export type CustomerAccess = 'open' | 'signed-out' | 'offline' | 'down'
+
+const PackagesUnreachable = ({
+  offline,
+  onRetry,
+}: Readonly<{ offline: boolean; onRetry: () => Promise<void> }>) => {
+  const [retrying, startRetry] = useTransition()
+  return (
+    <section className="mx-auto max-w-2xl">
+      <StepHeading>Réserver une séance de mon forfait</StepHeading>
+      <ErrorNote>
+        {offline
+          ? 'Pas de connexion internet. Vérifiez-la, puis réessayez.'
+          : 'Votre forfait ne s’affiche pas pour le moment. Réessayez dans un instant.'}
+      </ErrorNote>
+      <Button
+        type="button"
+        size="lg"
+        aria-disabled={retrying}
+        onClick={() => {
+          if (!retrying) startRetry(onRetry)
+        }}
+      >
+        {retrying ? 'Un instant…' : 'Réessayer'}
+      </Button>
+    </section>
+  )
+}
 
 /** Sans ce rappel, on paierait le soin au lieu d'utiliser une séance. */
 const ActivePackageNotice = () => (
@@ -54,18 +86,28 @@ export const ReservationEntry = ({
   categories,
   packages,
   customerPackages,
-  customerAuthenticated,
+  account,
+  customerAccess,
+  onRetryPackages,
   minDate,
   maxDate,
   customerChangeCutoffLabel,
 }: Readonly<
-  Omit<ReservationWizardProps, 'packageLinks' | 'notice' | 'requestedSlug'> & {
+  Omit<
+    ReservationWizardProps,
+    'packageLinks' | 'notice' | 'requestedSlug' | 'onDeclineAccount'
+  > & {
     packages: PublicPackage[]
     customerPackages: BookableCustomerPackage[]
-    customerAuthenticated: boolean
+    account: CustomerAccount | null
+    customerAccess: CustomerAccess
+    onRetryPackages: () => Promise<void>
   }
 >) => {
   const params = useArrivalParams()
+  const [declined, setDeclined] = useState(false)
+  const bookingAccount = declined ? null : account
+  const declineAccount = () => setDeclined(true)
   const requestedPackage = params.get('forfait')
   const parcours = pathOf(params)
   const requestedCustomerPackage = params.get('utiliserForfait')
@@ -75,6 +117,8 @@ export const ReservationEntry = ({
       <ReservationWizard
         key={params.get('service')}
         requestedSlug={params.get('service')}
+        account={bookingAccount}
+        onDeclineAccount={declineAccount}
         services={services}
         categories={categories}
         minDate={minDate}
@@ -100,7 +144,13 @@ export const ReservationEntry = ({
 
   return (
     <>
-      {parcours === 'mon-forfait' ? (
+      {parcours === 'mon-forfait' &&
+      (customerAccess === 'offline' || customerAccess === 'down') ? (
+        <PackagesUnreachable
+          offline={customerAccess === 'offline'}
+          onRetry={onRetryPackages}
+        />
+      ) : parcours === 'mon-forfait' ? (
         <div className="ph-no-capture">
           <CustomerPackageReservationWizard
             key={`${requestedCustomerPackage ?? ''}:${params.get('serviceId') ?? ''}:${params.get('startsAt') ?? ''}`}
@@ -108,7 +158,7 @@ export const ReservationEntry = ({
             requestedId={requestedCustomerPackage}
             requestedServiceId={params.get('serviceId')}
             requestedStartsAt={params.get('startsAt')}
-            authenticated={customerAuthenticated}
+            authenticated={customerAccess === 'open'}
             minDate={minDate}
             maxDate={maxDate}
             customerChangeCutoffLabel={customerChangeCutoffLabel}
@@ -118,6 +168,8 @@ export const ReservationEntry = ({
         <PackageReservationWizard
           packages={packages}
           requestedSlug={requestedPackage}
+          account={bookingAccount}
+          onDeclineAccount={declineAccount}
           minDate={minDate}
           maxDate={maxDate}
           customerChangeCutoffLabel={customerChangeCutoffLabel}

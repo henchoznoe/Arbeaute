@@ -146,3 +146,7 @@ export const formatCalendarPeriod = (
   }).format(to)
   return `${fromLabel} – ${toLabel}`
 }
+
+/** Sans réponse, on ne sait pas s'il reste de la place : ne jamais dire « rien de libre ». */
+export const SEARCH_UNREACHABLE =
+  'La recherche n’a pas abouti. Vérifiez votre connexion internet, puis réessayez.'

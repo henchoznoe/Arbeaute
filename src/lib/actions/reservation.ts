@@ -1,6 +1,6 @@
 import { track } from '@/lib/analytics'
 import { bookingOutcome } from '@/lib/analytics/booking'
-import { apiGet, apiSend, query } from '@/lib/api/client'
+import { apiGet, apiRead, apiSend, query } from '@/lib/api/client'
 import { countBooking } from '@/lib/api/visits'
 import type {
   DayAvailability,
@@ -63,30 +63,34 @@ export interface MutationResult {
 
 const offline = (message: string) => ({ ok: false, message }) as const
 
-/** Trois semaines autour de `fromDateKey`, en un seul aller-retour. */
+/**
+ * Trois semaines autour de `fromDateKey`, en un seul aller-retour. `null` : pas
+ * de réponse, ce qui ne dit rien des heures libres.
+ */
 export const getPublicWeekAvailability = async (
   params: Record<string, string>,
   fromDateKey: string,
 ): Promise<{
   days: Record<string, DayAvailability>
   visit: VisitTimings | null
-}> => {
+} | null> => {
   const loaded = await apiGet<{
     days: Record<string, DayAvailability>
     visit?: VisitTimings
   }>(`/api/availability${query({ ...params, from: fromDateKey })}`)
-  return { days: loaded?.days ?? {}, visit: loaded?.visit ?? null }
+  return loaded && { days: loaded.days, visit: loaded.visit ?? null }
 }
 
+/** `null` : rien de libre ; `undefined` : pas de réponse. */
 export const getNextPublicAvailableSlot = async (
   params: Record<string, string>,
   fromDateKey: string,
-): Promise<NextAvailableSlot | null> =>
+): Promise<NextAvailableSlot | null | undefined> =>
   (
     await apiGet<{ next: NextAvailableSlot | null }>(
       `/api/availability/next${query({ ...params, from: fromDateKey })}`,
     )
-  )?.next ?? null
+  )?.next
 
 /** Ne renvoie qu'un booléen ; « inconnu » au moindre doute, jamais bloquant. */
 export const lookupCustomerByEmail = async (
@@ -112,26 +116,37 @@ export const createPublicBooking = async (
   )
 }
 
-/** Calendrier de déplacement : heures réservables seulement. */
-export const getCustomerMoveWeekAvailability = async (
-  appointmentId: string,
-  fromDateKey: string,
-): Promise<Record<string, DayAvailability>> =>
-  (
-    await apiGet<{ days: Record<string, DayAvailability> }>(
-      `/api/me/appointments/${encodeURIComponent(appointmentId)}/availability${query({ from: fromDateKey })}`,
-    )
-  )?.days ?? {}
+/** Session fermée, ou rendez-vous qui ne se déplace plus : le message le dit. */
+interface MoveRefusal {
+  refused: string
+}
 
-export const getNextCustomerMoveAvailableSlot = async (
+const readForMove = async <T>(
+  path: string,
+): Promise<T | MoveRefusal | undefined> => {
+  const read = await apiRead<T>(path)
+  if (read.ok) return read.data
+  return (read.status === 401 || read.status === 409) && read.message
+    ? { refused: read.message }
+    : undefined
+}
+
+/** Calendrier de déplacement : heures réservables seulement ; `undefined` : pas de réponse. */
+export const getCustomerMoveWeekAvailability = (
   appointmentId: string,
   fromDateKey: string,
-): Promise<NextAvailableSlot | null> =>
-  (
-    await apiGet<{ next: NextAvailableSlot | null }>(
-      `/api/me/appointments/${encodeURIComponent(appointmentId)}/next${query({ from: fromDateKey })}`,
-    )
-  )?.next ?? null
+) =>
+  readForMove<{ days: Record<string, DayAvailability> }>(
+    `/api/me/appointments/${encodeURIComponent(appointmentId)}/availability${query({ from: fromDateKey })}`,
+  )
+
+export const getNextCustomerMoveAvailableSlot = (
+  appointmentId: string,
+  fromDateKey: string,
+) =>
+  readForMove<{ next: NextAvailableSlot | null }>(
+    `/api/me/appointments/${encodeURIComponent(appointmentId)}/next${query({ from: fromDateKey })}`,
+  )
 
 const appointmentIdOf = (input: unknown): string =>
   typeof input === 'object' &&

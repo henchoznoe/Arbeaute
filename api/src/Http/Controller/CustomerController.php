@@ -319,7 +319,11 @@ final readonly class CustomerController
             return Json::write($response, ['ok' => false, 'message' => Messages::PACKAGE_SESSION_EXPIRED], 401);
         }
 
-        return Json::write($response, ['ok' => true, 'packages' => CustomerPackages::bookable($this->services->pdo(), $customer->id, $this->services->clock->now())]);
+        return Json::write($response, [
+            'ok' => true,
+            'customer' => ['name' => $customer->firstName ?? $customer->lastName, 'email' => $customer->email],
+            'packages' => CustomerPackages::bookable($this->services->pdo(), $customer->id, $this->services->clock->now()),
+        ]);
     }
 
     /**
@@ -335,9 +339,9 @@ final readonly class CustomerController
             return Json::write($response, ['days' => (object) []]);
         }
         $start = LocalTime::addLocalDays($from, -PublicController::WEEK);
-        $window = $this->moveRequest($request, $args['id'], $start, LocalTime::addLocalDays($start, PublicController::WINDOW - 1));
-        if ($window === null) {
-            return Json::write($response, ['days' => (object) []]);
+        $window = $this->moveRequest($request, $response, $args['id'], $start, LocalTime::addLocalDays($start, PublicController::WINDOW - 1));
+        if ($window instanceof ResponseInterface) {
+            return $window;
         }
         $days = (new Availability(new PdoWindowLoader($this->services->pdo())))->availabilityByDate(
             $window,
@@ -352,9 +356,14 @@ final readonly class CustomerController
     public function moveNextSlot(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $from = $request->getQueryParams()['from'] ?? null;
-        $window = is_string($from) && LocalTime::isDateKey($from) ? $this->moveRequest($request, $args['id'], $from, $from) : null;
-        $next = $window === null ? null
-            : (new Availability(new PdoWindowLoader($this->services->pdo())))->nextAvailable($window, $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
+        if (!is_string($from) || !LocalTime::isDateKey($from)) {
+            return Json::write($response, ['next' => null]);
+        }
+        $window = $this->moveRequest($request, $response, $args['id'], $from, $from);
+        if ($window instanceof ResponseInterface) {
+            return $window;
+        }
+        $next = (new Availability(new PdoWindowLoader($this->services->pdo())))->nextAvailable($window, $this->services->clock->now(), BookingSettings::load($this->services->pdo()));
 
         return Json::write($response, ['next' => PublicController::nextPayload($next)]);
     }
@@ -509,14 +518,21 @@ final readonly class CustomerController
             : Json::write($response, ['ok' => false, 'reason' => 'TOO_MANY', 'message' => Messages::CHANGES_TOO_MANY], 429);
     }
 
-    /** Les heures où déplacer la visite de ce rendez-vous ; `null` si elle n'est pas déplaçable. */
-    private function moveRequest(ServerRequestInterface $request, string $appointmentId, string $from, string $to): ?WindowRequest
+    /**
+     * Les heures où déplacer la visite de ce rendez-vous ; sinon, le refus à
+     * renvoyer : un calendrier vide ferait croire que rien n'est libre.
+     */
+    private function moveRequest(ServerRequestInterface $request, ResponseInterface $response, string $appointmentId, string $from, string $to): WindowRequest|ResponseInterface
     {
         $customer = $this->sessionCustomer($request);
+        if ($customer === null) {
+            return Json::write($response, ['ok' => false, 'message' => Messages::CUSTOMER_SESSION_EXPIRED], 401);
+        }
         $pdo = $this->services->pdo();
-        $members = $customer === null ? [] : Appointments::changeable($pdo, $appointmentId, $customer->id, $this->services->clock->now());
+        $members = Appointments::changeable($pdo, $appointmentId, $customer->id, $this->services->clock->now());
 
-        return $members === [] ? null : Visit::moveRequest($pdo, $members, $from, $to);
+        return ($members === [] ? null : Visit::moveRequest($pdo, $members, $from, $to))
+            ?? Json::write($response, ['ok' => false, 'message' => Messages::MOVE_UNAVAILABLE], 409);
     }
 
     /**
